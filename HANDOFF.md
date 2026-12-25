@@ -55,6 +55,14 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - `tests/foundation.test.mjs`, `scripts/verify-browser.mjs`, `package.json`: menambahkan tes konfigurasi 5 wilayah aktif & keutuhan `baturraden.json` di disk, serta menyesuaikan verifikasi browser Chrome WebGL2 ke 5 wilayah aktif.
     - **Verifikasi lulus penuh**: `npm run check` (`12/12` tes, `audit:perf` OK 15 src / 11 script / 16 file mentah SHA-256 utuh, `audit:geo` OK 6/6 data kompilasi utuh di disk termasuk cadangan Baturraden & DEM Gunung Slamet 3.428 mdpl, `vite build` 3,18 dtk) dan Chrome WebGL2 (`verify-browser.mjs`: `0` page error, `0` console error, `5/5` distrik aktif dimuat berurutan, `baturraden.json` tidak di-fetch, `92.062` bangunan prosedural, `24.535` pohon/semak, `77` kendaraan, `397` pejalan kaki, JS heap turun dari `449 MiB` → `281 MiB`).
     - Bukti Mode Cerah miring terinspeksi penuh di `docs/screenshots/v01-5wilayah-overview-5wilayah-slamet.png` dan `docs/screenshots/v01-5wilayah-alun-slamet.png`.
+25. **Audit & Pendaftaran Sumber Referensi Foto Resmi `D:\PurwokertoMiniatur\bahan`** (25 Desember 2026):
+    - Audit baca-saja terhadap `D:\PurwokertoMiniatur\bahan`: total **42 file** (`3` `00-readme.md` + `39` foto `.jpg`, Google Maps satelit & Google Street View April–Mei 2026, dengan item bertanda 2024 dan 2017):
+      - `bahan/alun-alun-rita/`: `00-readme.md` + `8` foto `.jpg` (April 2026) — Bagian 4 Purwokerto Selatan (termasuk `#08` `Makam Ragasemangsang`).
+      - `bahan/kampus-ump-unsoed/unsoed-grendeng/`: `00-readme.md` + `13` foto `.jpg` (10 foto Mei 2026 + 3 foto 2024: `#04` Jan 2024, `#09` Mar 2024, `#13` Feb 2024) — Bagian 3 Purwokerto Utara.
+      - `bahan/kampus-ump-unsoed/ump-dukuhwaluh/`: `00-readme.md` + `18` foto `.jpg` (13 foto Mei 2026 + 5 foto Mei 2017 bertanda khusus: `#10`–`#13`, `#18`) — Bagian 5 Dukuhwaluh & UMP.
+      - `bahan/stasiun-tugu/`: **belum ada di disk** (menunggu disalin Paduka Raja; menjadi gerbang wajib sebelum Bagian 2 Purwokerto Barat).
+    - Perbaikan nama file foto `#08` di `bahan/alun-alun-rita/00-readme.md` dari `08-sudut-jl-kabupaten-raga-semangsang.jpg` menjadi `08-makam-ragasemangsang-di-pertigaan-jl-kabupaten-raga-semangsang.jpg` agar cocok persis dengan file aktual di disk (tidak ada teks lain yang diubah).
+    - Pencatatan resmi `D:\PurwokertoMiniatur\bahan`, inventaris folder, 6 aturan pakai resmi (termasuk aturan ikonik `Makam Ragasemangsang` dan gerbang `bahan/stasiun-tugu/`) ke `AGENTS.md` serta sinkronisasi identik byte-for-byte di ketiga file handoff (`HANDOFF.md`, `docs/08-handoff.md`, dan `08-handoff.md` di vault Obsidian).
 
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
@@ -73,19 +81,20 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 
 ## Sedang dikerjakan
 
-Tahap **Penonaktifan Baturraden dari v0.1** selesai dan menunggu persetujuan Paduka Raja sebelum masuk ke **Bagian 1: Detailing Purwokerto Timur**.
+Tahap **Penonaktifan Baturraden dari v0.1** serta **audit & pendaftaran sumber referensi foto resmi `D:\PurwokertoMiniatur\bahan`** selesai; menunggu persetujuan Paduka Raja sebelum masuk ke **Bagian 1: Detailing Purwokerto Timur**.
 
 ## Belum dikerjakan
 
 1. **Detailing v0.1 per bagian (urutan tetap, satu per satu menunggu persetujuan):**
-   - **Bagian 1 — Purwokerto Timur:** GOR Satria dan sekitarnya, bangunan biasa bervariasi, jalan/gang OSM, vegetasi rapat, sungai/jembatan, nol tanah krem kosong.
-   - **Bagian 2 — Purwokerto Barat:** Stasiun Purwokerto & rel aktif saja (saring `disused`/`abandoned`/`demolished`/`razed`/`construction`), bangunan/jalan/vegetasi/sungai/jembatan (termasuk perbaikan mikro Jembatan Kranji pada wilayah terkait bila masuk koridornya).
-   - **Bagian 3 — Purwokerto Utara:** koridor Jl. HR Bunyamin dan kampus Unsoed (signage Unsoed 3D), bangunan/jalan/vegetasi/sungai/jembatan.
-   - **Bagian 4 — Purwokerto Selatan:** Alun-alun kondisi sekarang, Masjid Agung, Pendopo, Menara Teratai, Rita SuperMall + signage 3D, jalan belakang Rita tetap terbuka tidak menyatu gedung, perbaikan mikro Jembatan Kranji (di koridor Jl. Jend. Soedirman/Kali Kranji), bangunan/jalan/vegetasi/sungai/jembatan.
-   - **Bagian 5 — Dukuhwaluh & UMP:** UMP Kampus I, Masjid K.H. Ahmad Dahlan, auditorium, rektorat, gerbang, signage UMP 3D, bangunan/jalan/vegetasi/sungai/jembatan.
-2. Item `UNKNOWN` terverifikasi jujur: `5` perpotongan air tanpa tag jembatan di 5 wilayah aktif (tidak dikarang jembatannya), profil kedalaman sungai terukur, sisi belakang/atap landmark yang belum punya foto, dan logo SVG resmi `Trans Banyumas` / `UMP` / `Unsoed` / `KAI`.
-3. Pengaktifan kembali **Baturraden** (46,10 km²) sebagai update versi berikutnya, serta perluasan kecamatan baru (`Sokaraja` termasuk Kampus II UMP, `Karanglewas`, `Sumbang`, dll.) — **hanya atas perintah eksplisit Paduka Raja** setelah 5 wilayah v0.1 selesai dan diterima.
-4. Nama proyek final, sementara PurwokertoSim (folder kerja `D:\PurwokertoMiniatur`).
+   - **Bagian 1 — Purwokerto Timur:** GOR Satria dan sekitarnya, bangunan biasa bervariasi, jalan/gang OSM, vegetasi rapat, sungai/jembatan, nol tanah krem kosong. *(Belum ada folder di `bahan/` → riset foto 2022–2026 via web search.)*
+   - **Bagian 2 — Purwokerto Barat:** Stasiun Purwokerto & rel aktif saja (saring `disused`/`abandoned`/`demolished`/`razed`/`construction`), bangunan/jalan/vegetasi/sungai/jembatan (termasuk perbaikan mikro Jembatan Kranji pada wilayah terkait bila masuk koridornya). **[GERBANG WAJIB: `bahan/stasiun-tugu/` belum ada — menunggu disalin Paduka Raja. DILARANG mulai Bagian 2 sebelum folder `bahan/stasiun-tugu/` ada di disk serta `00-readme.md` dan seluruh fotonya dibaca.]**
+   - **Bagian 3 — Purwokerto Utara:** koridor Jl. HR Bunyamin dan kampus Unsoed (signage Unsoed 3D), bangunan/jalan/vegetasi/sungai/jembatan. *(Wajib baca `bahan/kampus-ump-unsoed/unsoed-grendeng/00-readme.md` + 13 foto; ikuti gerbang lengkung merah-putih Mei 2026 `#05`, bukan abu-abu Feb 2024 `#13`; lengkapi sudut kosong seperti rektorat dekat & belakang/atap via web search.)*
+   - **Bagian 4 — Purwokerto Selatan:** Alun-alun kondisi sekarang, Masjid Agung, Pendopo, Menara Teratai, Rita SuperMall + signage 3D, jalan belakang Rita tetap terbuka tidak menyatu gedung, **`Makam Ragasemangsang`** persis di tengah pertigaan Jl. Kabupaten × Jl. Raga Semangsang (jalan membelah mengitarinya, jangan digeser/dihilangkan, label `Makam Ragasemangsang`, kisah asal-usul sebagai legenda warga), perbaikan mikro Jembatan Kranji (di koridor Jl. Jend. Soedirman/Kali Kranji), bangunan/jalan/vegetasi/sungai/jembatan. *(Wajib baca `bahan/alun-alun-rita/00-readme.md` + 8 foto; lengkapi Menara Teratai & belakang/atap via web search.)*
+   - **Bagian 5 — Dukuhwaluh & UMP:** UMP Kampus I, Masjid K.H. Ahmad Dahlan, auditorium, rektorat/Kantor Pusat, Gedung Prof. Baedhowi, UMP Tower, gerbang, signage UMP 3D, bangunan/jalan/vegetasi/sungai/jembatan. *(Wajib baca `bahan/kampus-ump-unsoed/ump-dukuhwaluh/00-readme.md` + 18 foto; 5 foto Mei 2017 `#10`–`#13` & `#18` hanya acuan bentuk dasar & nama — wajib cek warna/keadaan sekarang terhadap foto 2026/web search; nama gedung `#13` tetap `UNKNOWN`.)*
+2. **Menunggu salinan `bahan/stasiun-tugu/` dari Paduka Raja** (gerbang prasyarat mutlak sebelum memulai Bagian 2 Purwokerto Barat).
+3. Item `UNKNOWN` terverifikasi jujur: `5` perpotongan air tanpa tag jembatan di 5 wilayah aktif (tidak dikarang jembatannya), profil kedalaman sungai terukur, sisi belakang/atap landmark yang belum punya foto, gedung tanpa nama pada `bahan/kampus-ump-unsoed/ump-dukuhwaluh/13-gedung-atap-limasan-parkir-motor-2017.jpg`, dan logo SVG resmi `Trans Banyumas` / `UMP` / `Unsoed` / `KAI`.
+4. Pengaktifan kembali **Baturraden** (46,10 km²) sebagai update versi berikutnya, serta perluasan kecamatan baru (`Sokaraja` termasuk Kampus II UMP, `Karanglewas`, `Sumbang`, dll.) — **hanya atas perintah eksplisit Paduka Raja** setelah 5 wilayah v0.1 selesai dan diterima.
+5. Nama proyek final, sementara PurwokertoSim (folder kerja `D:\PurwokertoMiniatur`).
 
 ## Keputusan yang sudah diambil
 
@@ -100,14 +109,28 @@ Tahap **Penonaktifan Baturraden dari v0.1** selesai dan menunggu persetujuan Pad
   - **Riset foto asli wajib (2022–2026, utamakan 2026 bila ada):** foto hanya sebagai referensi riset, tidak ditempel jadi tekstur. Sumber dan tanggal foto dicatat di `docs/research/`. Bagian tanpa bukti ditandai `UNKNOWN`, dilarang menebak atau mengarang nama tenant/signage.
   - **Pengecualian merek dagang:** **Gacoan** dan **Dikichi** dikecualikan dulu, jangan dibuat signage-nya.
   - **Standar detailing tiap bagian:** variasi bentuk & warna atap (limasan/pelana/datar, tidak seragam merah), warna dinding bervariasi, jendela & pintu geometri 3D menonjol/menjorok, pembedaan rumah/ruko/gedung besar & koridor komersial; landmark kode khusus semua sisi + signage 3D huruf timbul (bukan PNG datar); jalan belakang Rita tetap terbuka; nol tanah krem kosong; semua jalan & gang OSM tampil di semua zoom (laporkan jumlah segmen & kekurangan data OSM tanpa mengarang gang); vegetasi rapat bervariasi (bukan titik jarang & bukan bola permen karet); sungai cekung bertebing/tanggul + jembatan OSM lengkap; **penyeberangan air tanpa tag jembatan jangan dikarang jembatannya, laporkan sebagai `UNKNOWN`**; perbaikan mikro Jembatan Kranji dikerjakan nanti di bagian wilayahnya.
+- **25 Desember 2026 — Sumber referensi foto resmi `D:\PurwokertoMiniatur\bahan` & 6 aturan pakainya:**
+  - **Inventaris teraudit:** `42` file (`3` `00-readme.md` + `39` foto `.jpg`, Google Maps satelit & Street View Apr–Mei 2026, dengan item bertanda 2024 & 2017):
+    - `bahan/alun-alun-rita/`: `8` foto (Apr 2026) + `00-readme.md` (Bagian 4 Purwokerto Selatan).
+    - `bahan/kampus-ump-unsoed/unsoed-grendeng/`: `13` foto (10 Mei 2026 + 3 bertanda Jan/Feb/Mar 2024) + `00-readme.md` (Bagian 3 Purwokerto Utara).
+    - `bahan/kampus-ump-unsoed/ump-dukuhwaluh/`: `18` foto (13 Mei 2026 + 5 bertanda Mei 2017: `#10`–`#13`, `#18`) + `00-readme.md` (Bagian 5 Dukuhwaluh & UMP).
+    - `bahan/stasiun-tugu/`: **belum ada** — menunggu disalin Paduka Raja (Bagian 2 Purwokerto Barat).
+    - Bagian 1 Purwokerto Timur: belum ada folder di `bahan/` (pakai web search).
+  - **Aturan 1 (Referensi mata saja):** Foto hanya acuan mata — **dilarang menempel sebagai tekstur** dan **dilarang didistribusikan sebagai aset**; bangun ulang bangunan, atap, warna, jendela, dan signage 3D di kode mengikuti foto.
+  - **Aturan 2 (Wajib baca `00-readme.md` + seluruh foto & gerbang Bagian 2):** Sebelum detailing tiap bagian, wajib membaca `00-readme.md` dan menginspeksi seluruh foto di folder bagian tersebut (mapping: Bagian 1 web search; Bagian 2 `bahan/stasiun-tugu/` — **DILARANG mulai Bagian 2 sebelum Paduka Raja menyalin folder ini dan `00-readme.md` + seluruh fotonya dibaca**; Bagian 3 `unsoed-grendeng/` 13 foto; Bagian 4 `alun-alun-rita/` 8 foto; Bagian 5 `ump-dukuhwaluh/` 18 foto).
+  - **Aturan 3 (Web search pelengkap & prioritas konflik):** Web search tetap melengkapi sudut yang belum ada (terutama belakang & atap landmark, 2022 ke atas utamakan 2026, sumber & tanggal dicatat di `docs/research/`). Jika foto `bahan/` bertentangan dengan web search, **foto `bahan/` menang** (lebih baru & pilihan langsung Paduka Raja). Bagian tak terverifikasi tetap `UNKNOWN`; dilarang menebak/mengarang tenant atau signage.
+  - **Aturan 4 (Disiplin foto 2017 & 2024 vs 2026):** 5 foto Mei 2017 di `ump-dukuhwaluh/` (`#10`–`#13`, `#18`) hanya acuan bentuk dasar & nama — wajib cek warna/keadaan sekarang terhadap foto 2026 atau web search terlebih dahulu (`#13` nama tak terbaca tetap `UNKNOWN`). Di `unsoed-grendeng/`, foto `#13` Feb 2024 (busur abu-abu) kalah oleh `#05` Mei 2026 (busur merah-putih) → **ikuti Mei 2026**.
+  - **Aturan 5 (`Makam Ragasemangsang` ikonik):** Modelkan `Makam Ragasemangsang` **PERSIS di tengah pertigaan Jl. Kabupaten × Jl. Raga Semangsang**, **JANGAN** digeser ke tepi jalan, **JANGAN** dihilangkan demi kelancaran jalan; jalan memang membelah mengitarinya; beri label `Makam Ragasemangsang`; perlakukan cerita asal-usulnya sebagai **legenda warga**, bukan fakta pasti.
+  - **Aturan 6 (Pencatatan resmi):** `D:\PurwokertoMiniatur\bahan` tercatat resmi di `AGENTS.md` dan ketiga file handoff yang selalu sinkron sebagai sumber referensi foto resmi untuk sesi-sesi berikutnya.
 
 ## Langkah berikutnya yang persis
 
-1. **Menunggu persetujuan Paduka Raja** atas hasil penonaktifan Baturraden dari v0.1 (cek bukti di `docs/screenshots/v01-5wilayah-overview-5wilayah-slamet.png` dan `docs/screenshots/v01-5wilayah-alun-slamet.png`, atau jalankan `npm run dev` di `D:\PurwokertoMiniatur` lalu buka `http://127.0.0.1:8098/`).
+1. **Menunggu persetujuan Paduka Raja** atas hasil penonaktifan Baturraden dari v0.1 dan pendaftaran resmi `D:\PurwokertoMiniatur\bahan` (cek bukti di `docs/screenshots/v01-5wilayah-overview-5wilayah-slamet.png` dan `docs/screenshots/v01-5wilayah-alun-slamet.png`, atau jalankan `npm run dev` di `D:\PurwokertoMiniatur` lalu buka `http://127.0.0.1:8098/`).
 2. Setelah disetujui, mulai **Bagian 1 — Detailing Purwokerto Timur** (jangan menyentuh bagian lain):
-   - Riset foto asli 2022–2026 semua sisi (termasuk belakang dan atap) untuk **GOR Satria Purwokerto** dan koridor/kawasan Purwokerto Timur, catat sumber dan tanggal foto di `docs/research/gor-satria.md` (dan dokumen riset kawasan bila diperlukan); tandai bagian tanpa bukti sebagai `UNKNOWN`.
+   - Karena belum ada folder untuk Purwokerto Timur di `bahan/`, lakukan riset foto asli 2022–2026 semua sisi (termasuk belakang dan atap) via web search untuk **GOR Satria Purwokerto** dan koridor/kawasan Purwokerto Timur, catat sumber dan tanggal foto di `docs/research/gor-satria.md` (dan dokumen riset kawasan bila diperlukan); tandai bagian tanpa bukti sebagai `UNKNOWN`.
    - Audit kepemilikan (`scripts/who-owns.mjs`, `scripts/inspect-zone.mjs`), hitung & laporkan jumlah bangunan OSM + Overture, segmen jalan/gang, rel tersaring, sungai, jembatan OSM, dan kekurangan data di Purwokerto Timur.
    - Kerjakan detailing Purwokerto Timur sampai tuntas (GOR Satria & sekitarnya, bangunan biasa, koridor komersial tanpa signage Gacoan/Dikichi, tanah/jalan/gang/marka/zebra cross, vegetasi rapat, sungai & jembatan), verifikasi `npm run check` + screenshot Mode Cerah miring beberapa sudut, sinkronkan ketiga handoff, commit bersih, lalu berhenti dan laporkan untuk persetujuan sebelum lanjut ke Bagian 2 (Purwokerto Barat).
+3. **Gerbang prasyarat Bagian 2–5:** **DILARANG memulai Bagian 2 (Purwokerto Barat)** sebelum Paduka Raja menyalin folder `bahan/stasiun-tugu/` ke `D:\PurwokertoMiniatur\bahan\stasiun-tugu\` dan agent membaca `00-readme.md` beserta seluruh fotonya. Untuk Bagian 3 (`unsoed-grendeng/`), Bagian 4 (`alun-alun-rita/` termasuk aturan ikonik `Makam Ragasemangsang`), dan Bagian 5 (`ump-dukuhwaluh/` termasuk verifikasi 5 foto 2017), wajib membaca `00-readme.md` dan menginspeksi seluruh foto di folder terkait sebelum mulai mengedit.
 
 ## Aturan memperbarui file ini
 

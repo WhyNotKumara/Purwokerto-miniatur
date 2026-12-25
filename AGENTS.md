@@ -11,11 +11,11 @@ Rules ini diadaptasi dari AGENTS.md JakSim, https://github.com/alexandephilia/Ja
 File ini titik masuk. Rules rinci ada di folder catatan purwokertosim, agent wajib membaca yang relevan sebelum edit: gaya di 02, bangunan di 03, tools di 04, rules asal di 05, wilayah di 06, keputusan di 07, status di 08, perintah di 09.
 
 Detailing v0.1 dikerjakan **per bagian satu per satu** dengan urutan tetap:
-1. **Purwokerto Timur** (GOR Satria dan sekitarnya)
-2. **Purwokerto Barat** (Stasiun Purwokerto & rel aktif saja; saring `disused`, `abandoned`, `demolished`, `razed`, `construction`)
-3. **Purwokerto Utara** (koridor Jl. HR Bunyamin dan kampus Unsoed, signage Unsoed)
-4. **Purwokerto Selatan** (Alun-alun kondisi sekarang, Masjid Agung, Pendopo, Menara Teratai, Rita SuperMall + signage, jalan belakang Rita tetap terbuka)
-5. **Dukuhwaluh & UMP** (UMP Kampus I, Masjid K.H. Ahmad Dahlan, auditorium, rektorat, gerbang, signage UMP)
+1. **Purwokerto Timur** (GOR Satria dan sekitarnya; belum ada folder di `bahan/` → riset via web search foto 2022–2026)
+2. **Purwokerto Barat** (Stasiun Purwokerto & rel aktif saja; saring `disused`, `abandoned`, `demolished`, `razed`, `construction`; **gerbang wajib**: menunggu Paduka Raja menyalin `bahan/stasiun-tugu/` — dilarang mulai Bagian 2 sebelum folder ada dan `00-readme.md` beserta seluruh fotonya dibaca)
+3. **Purwokerto Utara** (koridor Jl. HR Bunyamin dan kampus Unsoed, signage Unsoed; wajib baca `bahan/kampus-ump-unsoed/unsoed-grendeng/00-readme.md` + 13 foto)
+4. **Purwokerto Selatan** (Alun-alun kondisi sekarang, Masjid Agung, Pendopo, Menara Teratai, Rita SuperMall + signage, jalan belakang Rita tetap terbuka, serta **Makam Ragasemangsang** persis di tengah pertigaan Jl. Kabupaten × Jl. Raga Semangsang; wajib baca `bahan/alun-alun-rita/00-readme.md` + 8 foto)
+5. **Dukuhwaluh & UMP** (UMP Kampus I, Masjid K.H. Ahmad Dahlan, auditorium, rektorat, gerbang, signage UMP; wajib baca `bahan/kampus-ump-unsoed/ump-dukuhwaluh/00-readme.md` + 18 foto)
 
 Satu bagian wajib dikerjakan tuntas ujung ke ujung, diverifikasi, di-commit bersih, disinkronkan di ketiga handoff, lalu **berhenti dan laporkan untuk menunggu persetujuan Paduka Raja** sebelum pindah ke bagian berikutnya. Dilarang detailing semua wilayah sekaligus, dilarang menambah kecamatan baru sebelum lima wilayah ini diterima, dan dilarang klaim selesai hanya dari build yang lolos.
 
@@ -25,11 +25,27 @@ Download, clone, install, atau menjalankan kode luar hanya atas perintah eksplis
 
 ## 2. Riset wajib, menebak dilarang
 
-Sebelum memodelkan tempat nyata atau melakukan detailing kawasan mana pun, kumpulkan bukti foto asli keadaan sekarang (**2022 ke atas, utamakan 2026 bila ada**): web search foto asli, atlas OSM lokal, satelit/oblique, Street View, foto pengguna Places (termasuk belakang dan atap), Mapillary/KartaView, Wikimedia, atau sumber resmi. Foto hanya dipakai sebagai referensi riset, **tidak ditempel jadi tekstur**.
+Sebelum memodelkan tempat nyata atau melakukan detailing kawasan mana pun, kumpulkan bukti foto asli keadaan sekarang (**2022 ke atas, utamakan 2026 bila ada**): utamakan folder referensi foto resmi `D:\PurwokertoMiniatur\bahan`, dilengkapi web search foto asli, atlas OSM lokal, satelit/oblique, Street View, foto pengguna Places (termasuk belakang dan atap), Mapillary/KartaView, Wikimedia, atau sumber resmi. Foto hanya dipakai sebagai referensi riset, **tidak ditempel jadi tekstur** dan **tidak didistribusikan sebagai aset**.
+
+### Sumber referensi foto resmi: `D:\PurwokertoMiniatur\bahan`
+
+Folder `D:\PurwokertoMiniatur\bahan` adalah **sumber referensi foto primer resmi** yang disediakan langsung oleh Paduka Raja (Google Maps satelit dan Google Street View April–Mei 2026, dengan beberapa item bertanda 2024 dan 2017). Enam aturan wajib berikut mengikat setiap sesi dan agent:
+
+1. **Hanya referensi mata — tidak pernah jadi tekstur atau aset:** Foto hanya menjadi acuan mata untuk membangun ulang bangunan, bentuk dan warna atap, warna dinding, jendela/pintu 3D, serta signage 3D di kode. Dilarang menempel foto sebagai tekstur dan dilarang mendistribusikan foto sebagai aset.
+2. **Wajib baca `00-readme.md` dan inspeksi seluruh foto sebelum detailing tiap bagian:**
+   - **Bagian 1 — Purwokerto Timur:** belum ada folder di `bahan/` → gunakan web search foto asli 2022–2026 (utamakan 2026).
+   - **Bagian 2 — Purwokerto Barat:** `bahan/stasiun-tugu/` — status: **menunggu disalin Paduka Raja**. **DILARANG mulai Bagian 2** sebelum folder `bahan/stasiun-tugu/` ada di disk dan `00-readme.md` beserta seluruh fotonya sudah dibaca.
+   - **Bagian 3 — Purwokerto Utara:** `bahan/kampus-ump-unsoed/unsoed-grendeng/` (`13` foto + `00-readme.md`).
+   - **Bagian 4 — Purwokerto Selatan:** `bahan/alun-alun-rita/` (`8` foto + `00-readme.md`).
+   - **Bagian 5 — Dukuhwaluh & UMP:** `bahan/kampus-ump-unsoed/ump-dukuhwaluh/` (`18` foto + `00-readme.md`).
+3. **Web search sebagai pelengkap & prioritas konflik:** Web search tetap melengkapi sudut yang belum tercakup di `bahan/` (terutama sisi belakang dan atap landmark, foto 2022 ke atas utamakan 2026; sumber, sudut pandang, dan tanggal dicatat di `docs/research/<slug>.md`). Jika foto di `bahan/` bertentangan dengan hasil web search, **foto `bahan/` menang** (lebih baru dan pilihan langsung Paduka Raja). Bagian tanpa bukti tetap ditandai `UNKNOWN`; dilarang menebak atau mengarang nama penyewa maupun signage.
+4. **Disiplin foto lama (2017 & 2024 vs 2026):** Lima foto bertanda Mei 2017 di `ump-dukuhwaluh/` (`10-papan-petunjuk-fakultas-2017.jpg`, `11-fakultas-teknik-2017.jpg`, `12-gedung-q-fakultas-kedokteran-2017.jpg`, `13-gedung-atap-limasan-parkir-motor-2017.jpg`, `18-auditorium-ukhuwah-islamiyah-2017.jpg`) hanya acuan **bentuk dasar dan nama**; wajib verifikasi warna dan keadaan sekarang terhadap foto 2026 atau web search terlebih dahulu (nama gedung `#13` yang tidak terbaca tetap `UNKNOWN`). Di `unsoed-grendeng/`, perhatikan 3 foto 2024 (`#04` Jan 2024, `#09` Mar 2024, `#13` Feb 2024 busur abu-abu) dibanding `#05` Mei 2026 (busur merah-putih) → **ikuti keadaan Mei 2026**.
+5. **Aturan ikonik `Makam Ragasemangsang`:** `Makam Ragasemangsang` adalah landmark kecil ikonik — wajib dimodelkan **PERSIS di tengah pertigaan Jl. Kabupaten × Jl. Raga Semangsang** (`bahan/alun-alun-rita/08-makam-ragasemangsang-di-pertigaan-jl-kabupaten-raga-semangsang.jpg`). **JANGAN** digeser ke tepi jalan dan **JANGAN** dihilangkan demi kelancaran jalan; jalan memang membelah mengitarinya. Beri label `Makam Ragasemangsang`, dan perlakukan cerita asal-usulnya sebagai **legenda warga**, bukan fakta pasti.
+6. **Tercatat resmi lintas sesi:** `D:\PurwokertoMiniatur\bahan` dicatat resmi di `AGENTS.md` dan di ketiga file handoff yang selalu sinkron sebagai sumber referensi foto resmi untuk sesi-sesi berikutnya.
 
 Dilarang bypass CAPTCHA. Dilarang mengarang elevasi, jembatan tanpa tag jembatan di OSM, tenant, signage, atau detail yang tidak terlihat; bagian tanpa bukti ditandai `UNKNOWN`. Sumber, sudut pandang, dan tanggal foto dicatat di `docs/research/<slug>.md`.
 
-Landmark v0.1 yang wajib riset foto semua sisi sebelum dikode/didetail: GOR Satria, Stasiun Purwokerto, koridor Jl. HR Bunyamin & Unsoed, Alun-alun Purwokerto, Masjid Agung, Pendopo, Menara Teratai, Rita SuperMall, serta Kampus I UMP di Dukuhwaluh (Masjid K.H. Ahmad Dahlan, auditorium, rektorat, gerbang, tower). Lokawisata Baturraden menyusul saat Baturraden diaktifkan kembali di versi berikutnya.
+Landmark v0.1 yang wajib riset foto semua sisi sebelum dikode/didetail: GOR Satria, Stasiun Purwokerto, koridor Jl. HR Bunyamin & Unsoed, Alun-alun Purwokerto, Masjid Agung, Pendopo, Makam Ragasemangsang (persis di tengah pertigaan Jl. Kabupaten × Jl. Raga Semangsang), Menara Teratai, Rita SuperMall, serta Kampus I UMP di Dukuhwaluh (Masjid K.H. Ahmad Dahlan, auditorium, rektorat/Kantor Pusat, gerbang, tower, Gedung Prof. Baedhowi). Lokawisata Baturraden menyusul saat Baturraden diaktifkan kembali di versi berikutnya.
 
 ## 3. Kepemilikan dan OSM dulu
 
@@ -47,14 +63,14 @@ Setiap rekonstruksi dan detailing per bagian wajib mencakup:
 2. Persil: setback, apron, driveway, parkir, gerbang, pos jaga.
 3. Lingkungan: nol tanah krem kosong / lahan tak terklasifikasi; sawah, rumput, pekarangan, trotoar, marka jalan, zebra cross nyata; pohon dan vegetasi rapat di pekarangan, pinggir jalan, dan ruang terbuka dengan variasi ukuran dan bentuk (bukan titik jarang dan bukan bola permen karet).
 4. Kompleks: relasi podium dan menara, lubang nyata untuk atrium dan halaman dalam, jalan belakang Rita SuperMall tetap terbuka dan tidak menyatu dengan gedung.
-5. Koridor dan jaringan: semua jalan dan gang dari OSM tampil di semua tingkat zoom (laporkan jumlah segmen jalan dan gang tiap bagian; gang yang tidak ada di OSM jangan dikarang, laporkan sebagai kekurangan data), halte Trans Banyumas, rel dan Stasiun Purwokerto aktif saja. Sungai turun ke dasar alur di bawah permukaan tanah dengan tebing dan tanggul sehingga air tidak menimpa jalan/bangunan; jembatan di setiap penyeberangan jalan, gang, dan rel bertag jembatan di OSM (dek setinggi jalan, pagar pembatas, tiang penyangga jika lebar, kendaraan & pejalan kaki lewat di atas dek). Penyeberangan air tanpa tag jembatan jangan dikarang jembatannya — laporkan sebagai `UNKNOWN`.
+5. Koridor dan jaringan: semua jalan dan gang dari OSM tampil di semua tingkat zoom (laporkan jumlah segmen jalan dan gang tiap bagian; gang yang tidak ada di OSM jangan dikarang, laporkan sebagai kekurangan data), halte Trans Banyumas, rel dan Stasiun Purwokerto aktif saja. Di pertigaan Jl. Kabupaten × Jl. Raga Semangsang, jalur jalan wajib membelah mengitari **Makam Ragasemangsang** yang berdiri persis di tengah pertigaan (jangan digeser ke tepi jalan dan jangan dihilangkan demi kelancaran jalan). Sungai turun ke dasar alur di bawah permukaan tanah dengan tebing dan tanggul sehingga air tidak menimpa jalan/bangunan; jembatan di setiap penyeberangan jalan, gang, dan rel bertag jembatan di OSM (dek setinggi jalan, pagar pembatas, tiang penyangga jika lebar, kendaraan & pejalan kaki lewat di atas dek). Penyeberangan air tanpa tag jembatan jangan dikarang jembatannya — laporkan sebagai `UNKNOWN`.
 6. Distrik: tata bahasa kawasan Purwokerto dan Dukuhwaluh, elevasi tanah akurat dari data Copernicus. Gunung Slamet wajib tetap ada sejak versi 0.1 sebagai latar utara dari data elevasi Copernicus, puncaknya penanda arah utara kota. Baturraden (dan datanya) disimpan utuh untuk diaktifkan kembali sebagai update versi berikutnya; penambahan wilayah lain juga dilakukan satu per satu menaikkan versi dan dicatat di ketiga handoff.
 
 ## 5. Signage dan penyewa autentik, provenance wajib
 
 Tiap penyewa dan tempat membawa provenance: `verified`, `named`, atau `simulated`. Situs Tier A, landmark, dan tempat resmi hanya identitas berbasis bukti, tanpa penyewa atau signage karangan. Merek dagang **Gacoan** dan **Dikichi** dikecualikan dulu, jangan dibuat signage-nya.
 
-Signage harus emblem pahatan 3D, huruf channel/timbul 3D, atau lightbox resmi berbingkai. Logo Trans Banyumas, UMP, Unsoed diambil dari sumber resmi. Dilarang papan stiker PNG datar.
+Signage harus emblem pahatan 3D, huruf channel/timbul 3D, atau lightbox resmi berbingkai, dibangun ulang di kode mengacu foto referensi resmi `D:\PurwokertoMiniatur\bahan` dan sumber resmi (bukan tempelan foto). Logo Trans Banyumas, UMP, Unsoed diambil dari sumber resmi. Dilarang papan stiker PNG datar. Untuk `Makam Ragasemangsang`, gunakan label `Makam Ragasemangsang` dan perlakukan cerita asal-usulnya sebagai legenda warga, bukan fakta pasti.
 
 Yang tidak disalin dari JakSim: zonasi RDTR DKI Jakarta, logo brand Jakarta, TransJakarta, KRL, MRT. Penggantinya Trans Banyumas, angkot, kereta di Stasiun Purwokerto.
 
