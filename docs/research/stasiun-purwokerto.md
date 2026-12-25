@@ -49,3 +49,11 @@ Provenance: `verified` (OSM lokal + publikasi resmi PT KAI/berita 2023–2026; r
 ## Sumber Rujukan (diakses `2026-12-25`)
 - Atlas OSM lokal: `data/raw/osm/purwokerto-barat.raw.json` (`w190400100`, `w867542859`, `w874773228`, `w1573340770`)
 - Publikasi resmi & media: `kai.id`, `kompas.com`, `detik.com`, `beritasatu.com`, `idxchannel.com`, `viva.co.id`, `rri.co.id`, `inews.id`, `tribunnews.com`, `suaramerdeka.com`, `wartaevent.com`, `tirto.id`, `asianpost.id`, `semboyan35.com`, `thalita-rentcar.com`, `anindyakarya.co.id`, `wikipedia.org`, `scribd.com`
+
+## Audit operasi 25 Desember 2026
+
+DJKA mendokumentasikan layanan Daop 5 pada Nataru 2025/2026. Dokumentasi Skybridge Holiday pertengahan 2026 menunjukkan Stasiun Purwokerto (PWT) beroperasi. RRI pada 2026 mendokumentasikan eks Stasiun Timur sebagai situs sejarah. Atlas OSM lokal menandai bangunan bekas stasiun sebagai w1137973194 (disused:railway=station) dan segmen Purwokerto–Wonosobo serta Maos–Purwokerto Timur sebagai rel lama. Saringan diterapkan sebelum pembuatan jembatan rel, ballast, dan rute kereta. Status operasi setiap jalur servis tanpa tag lifecycle tetap **UNKNOWN** bila sumber operasi tidak merinci jalurnya.
+
+- [DJKA, laporan angkutan Nataru 2025/2026](https://djka.kemenhub.go.id/files/202602/Laporan%20Posko%20Angkutan%20Nataru%2020252026.pdf#page=41)
+- [Dokumentasi Skybridge Holiday 2026](https://www.youtube.com/watch?v=ZTlDxHKNrQc)
+- [RRI, riwayat eks Stasiun Timur Purwokerto](https://rri.co.id/purwokerto/regional/2723614/mengenal-kembali-bangunan-heritage-purwokerto-lewat-pemodelan-3d)

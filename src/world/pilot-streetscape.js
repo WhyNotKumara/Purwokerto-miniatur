@@ -164,6 +164,40 @@ function samplePolylineDist(poly, dist) {
   return { x, z, ang };
 }
 
+function joinRailWays(ways) {
+  const ends = new Map();
+  const used = new Set();
+  const key = (x, z) => `${x},${z}`;
+  for (const way of ways) {
+    for (const end of [key(way.p[0], way.p[1]), key(way.p.at(-2), way.p.at(-1))]) {
+      if (!ends.has(end)) ends.set(end, new Set());
+      ends.get(end).add(way);
+    }
+  }
+  const extend = (route) => {
+    while (true) {
+      const end = key(...route.at(-1));
+      const links = ends.get(end);
+      if (links?.size !== 2) return;
+      const next = [...links].find((way) => !used.has(way));
+      if (!next) return;
+      used.add(next);
+      const points = compilePolyline(next, 0).pts;
+      if (key(...points[0]) !== end) points.reverse();
+      route.push(...points.slice(1));
+    }
+  };
+  return ways.filter((way) => way.p?.length >= 4).flatMap((way) => {
+    if (used.has(way)) return [];
+    used.add(way);
+    const route = compilePolyline(way, 0).pts;
+    extend(route);
+    route.reverse();
+    extend(route);
+    return [route.reverse()];
+  });
+}
+
 /**
  * Builds crisp Alun-alun zebra crosswalks (yLift = 0.48 m) + deterministic animated
  * Purwokerto vehicles (Trans Banyumas, Angkot, Cars, 5-car KAI train) at yLift = 0.38 m.
@@ -245,11 +279,14 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   const activeRoads = [...bridgeRoads, ...roadPolys].slice(0, 48);
 
   const railPolys = [];
-  for (const rl of railLines || []) {
+  const distinctRail = [...new Map(railLines.filter((r) => !r.underground && r.p?.length >= 4)
+    .map((r) => [r.id, r])).values()];
+  for (const rl of joinRailWays(distinctRail)) {
     const poly = compilePolyline(rl);
     if (poly && poly.totalLen >= 220) railPolys.push(poly);
   }
-  railPolys.sort((a, b) => b.totalLen - a.totalLen);
+  const stationDistance = (poly) => Math.min(...poly.pts.map(([x, z]) => Math.hypot(x + 1377, z + 547)));
+  railPolys.sort((a, b) => (stationDistance(a) > 120) - (stationDistance(b) > 120) || b.totalLen - a.totalLen);
   const mainRail = railPolys[0] || null;
 
   // -------------------------------------------------------------------------

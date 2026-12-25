@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { inactiveOsmKinds } from './lib/osm-lifecycle.mjs';
 
 /**
  * Compile untouched raw sources in data/raw/ (HDX/BPS/Kemendagri admin GeoJSONs,
@@ -947,6 +948,8 @@ function main() {
   const districtDataList = [];
   const osmById = new Map();
   const osmBldgGrid = createSpatialGrid(32);
+  const inactiveBldgGrid = createSpatialGrid(32);
+  const inactiveBuildingIds = new Set();
   const infraSegGrid = createSpatialGrid(32);
   const waterPolyGrid = createSpatialGrid(64);
   const bespokeGrid = createSpatialGrid(64);
@@ -991,13 +994,16 @@ function main() {
     const buildings = [];
     const namedPoints = [];
     const unknownWaterCrossings = [];
+    const lifecycleFiltered = { buildings: 0, roads: 0, rails: 0, stations: 0, overture: 0 };
     const heightCounts = { osmHeight: 0, osmLevels: 0, overtureHeight: 0, overtureFloors: 0, estimated: 0 };
 
     for (const el of rawData.elements || []) {
       const tags = el.tags || {};
+      const inactive = inactiveOsmKinds(tags);
       if (el.type === 'node' && tags.railway === 'station' && tags.name) {
         const [x, z] = toXZ(el.lon, el.lat);
         if (pointInRings(x, z, villageRingsXZ)) {
+          if (inactive.has('rails')) { lifecycleFiltered.stations++; continue; }
           namedPoints.push({ id: `n${el.id}`, name: tags.name, kind: 'station', x: +x.toFixed(1), z: +z.toFixed(1), provenance: 'verified' });
         }
         continue;
@@ -1007,9 +1013,27 @@ function main() {
       const wid = `w${el.id}`;
       const ptsXZ = el.geometry.map((p) => roundPt(...toXZ(p.lon, p.lat), 1));
       const isClosed = ptsXZ.length >= 4 && samePt(ptsXZ[0], ptsXZ[ptsXZ.length - 1], 0.5);
+      const mid = ptsXZ[Math.floor(ptsXZ.length / 2)];
+      const inside = pointInRings(mid[0], mid[1], villageRingsXZ);
+      if (inactive.size) {
+        for (const kind of inactive) {
+          if (kind === 'buildings') {
+            if (isClosed && inside) lifecycleFiltered.buildings++;
+          } else if (tags.railway === 'station' || /^(station|halt)$/.test(tags['disused:railway'] || '')) {
+            if (inside && !isClosed) lifecycleFiltered.stations++;
+          } else if (inside || lineTouchesDistrict(ptsXZ, outerRingsXZ)) {
+            lifecycleFiltered[kind]++;
+          }
+        }
+        if (inactive.has('buildings') && isClosed && !inactiveBuildingIds.has(wid)) {
+          inactiveBuildingIds.add(wid);
+          const poly = makePolyEntry(ensureCCW(ptsXZ.slice(0, -1)));
+          inactiveBldgGrid.insert(poly.aabb, poly);
+        }
+      }
 
       // Capture exact projected polygon for every Tier A bespoke ID regardless of district clip
-      if (BESPOKE_SET.has(wid) && ptsXZ.length >= 3) {
+      if (!inactive.has('buildings') && BESPOKE_SET.has(wid) && ptsXZ.length >= 3) {
         const ring = isClosed ? ptsXZ.slice(0, -1) : ptsXZ;
         const ca = ringCentroidAndArea(ring);
         const existing = bespokeShapes[wid];
@@ -1025,10 +1049,7 @@ function main() {
         }
       }
 
-      const mid = ptsXZ[Math.floor(ptsXZ.length / 2)];
-      const inside = pointInRings(mid[0], mid[1], villageRingsXZ);
-
-      if (tags.highway) {
+      if (tags.highway && !inactive.has('roads')) {
         const info = classifyRoad(tags.highway);
         if (!info) continue;
         if (!inside && info.priority < 3) continue;
@@ -1066,7 +1087,7 @@ function main() {
         continue;
       }
 
-      if (tags.railway && /^(rail|narrow_gauge|light_rail|disused)$/.test(tags.railway)) {
+      if (!inactive.has('rails') && /^(rail|narrow_gauge|light_rail)$/.test(tags.railway || '')) {
         const bridge = isTagged(tags, 'bridge');
         const simp = simplifyLine(ptsXZ, bridge ? 0.4 : 4.0);
         if (simp.length >= 2) {
@@ -1145,7 +1166,7 @@ function main() {
         continue;
       }
 
-      if (tags.building && isClosed && ptsXZ.length >= 4) {
+      if (!inactive.has('buildings') && tags.building && isClosed && ptsXZ.length >= 4) {
         if (!inside) continue;
         if (BESPOKE_SET.has(wid)) continue;
         if (globalAssignedBuildings.has(wid)) continue;
@@ -1204,6 +1225,7 @@ function main() {
       buildings,
       namedPoints,
       unknownWaterCrossings,
+      lifecycleFiltered,
       heightCounts,
       osmBuildings: buildings.length,
       overtureEnriched: 0,
@@ -1419,6 +1441,11 @@ function main() {
         continue;
       }
       const dObj = districtDataList[dIdx];
+      const inactiveMatches = inactiveBldgGrid.query(ov.aabb, 0);
+      if (inactiveMatches.some((polygon) => polyIntersectionArea(ov, polygon) >= Math.min(ov.area, polygon.area) * 0.7)) {
+        dObj.lifecycleFiltered.overture++;
+        continue;
+      }
 
       // Bespoke landmark compound guard
       let hitsBespoke = false;
@@ -1617,6 +1644,7 @@ function main() {
       elevation: d.elevation,
       counts,
       unknownWaterCrossings: d.unknownWaterCrossings,
+      lifecycleFiltered: d.lifecycleFiltered,
       osmGapReport,
       file: `/data/districts/${d.reg.slug}.json`,
       sizeKB: +(Buffer.byteLength(distText, 'utf8') / 1024).toFixed(1),

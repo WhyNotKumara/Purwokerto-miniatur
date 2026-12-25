@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { inactiveOsmKinds } from './lib/osm-lifecycle.mjs';
 
 /**
  * Compile high-detail, strictly deduplicated pilot dataset for Kawasan
@@ -183,6 +184,7 @@ function main() {
       const pts = el.geometry.map((p) => toXZ(p.lon, p.lat));
       const mid = pts[Math.floor(pts.length / 2)];
       const tags = el.tags || {};
+      const inactive = inactiveOsmKinds(tags);
 
       if (BESPOKE_SET.has(wid)) {
         seen.add(wid);
@@ -203,7 +205,7 @@ function main() {
       if (!inPilot(mid[0], mid[1])) continue;
       seen.add(wid);
 
-      if (tags.highway) {
+      if (tags.highway && !inactive.has('roads')) {
         const info = classifyRoad(tags.highway);
         if (!info) continue;
         const simp = simplifyLine(pts, 1.8);
@@ -213,7 +215,7 @@ function main() {
         continue;
       }
 
-      if (tags.railway && /^(rail|narrow_gauge|light_rail|service|spur|siding)$/.test(tags.railway)) {
+      if (!inactive.has('rails') && /^(rail|narrow_gauge|light_rail)$/.test(tags.railway || '')) {
         const simp = simplifyLine(pts, 2.5);
         if (simp.length >= 2) {
           rails.push({ id: wid, n: tags.name || '', p: simp.flat() });
@@ -231,7 +233,7 @@ function main() {
       }
 
       const isClosed = pts.length >= 4 && samePt(pts[0], pts[pts.length - 1], 0.6);
-      if (tags.building && isClosed) {
+      if (!inactive.has('buildings') && tags.building && isClosed) {
         const ring = pts.slice(0, -1);
         const ca = ringCentroidAndArea(ring);
         if (ca.area < 14) continue;

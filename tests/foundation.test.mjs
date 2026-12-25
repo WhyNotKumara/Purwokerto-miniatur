@@ -8,6 +8,7 @@ import { hashString, mulberry32, pointInFlatRing } from '../src/core/math.js';
 import { createTerrainSampler } from '../src/core/terrain-sampler.js';
 import { DEFAULT_VISUAL_MODE } from '../src/config.js';
 import { buildRiverChannels, cutTerrainChannels } from '../src/world/river-channels.js';
+import { inactiveOsmKinds } from '../scripts/lib/osm-lifecycle.mjs';
 
 const ROOT = process.cwd();
 
@@ -89,6 +90,22 @@ test('compiled world contains all 6 regions + Gunung Slamet north backdrop', () 
   assert.ok(wi.slametSummit.elevationM >= 3000);
   assert.ok(wi.slametSummit.z < btr.centroid[1], 'Gunung Slamet must be north of Baturraden');
   assert.ok(btr.elevation.maxM > pwtSel.elevation.meanM + 100, 'Baturraden must rise above Purwokerto');
+});
+
+test('lifecycle flags exclude old rail infrastructure without suppressing buildings with only a former shop', () => {
+  assert.deepEqual([...inactiveOsmKinds({ railway: 'rail', 'abandoned:railway': 'rail' })], ['rails']);
+  assert.deepEqual([...inactiveOsmKinds({ building: 'yes', 'disused:railway': 'station' })], ['rails', 'buildings']);
+  assert.deepEqual([...inactiveOsmKinds({ highway: 'construction', construction: 'tertiary' })], ['roads']);
+  assert.equal(inactiveOsmKinds({ building: 'yes', 'disused:shop': 'clothes' }).size, 0);
+  const read = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data', name + '.json'), 'utf8'));
+  const world = read('world-index');
+  assert.ok(world.spine.rails.every((rail) => !/Purwokerto[–-]Wonosobo|Jalur Trem Maos|Lori PLTA/i.test(rail.n)));
+  assert.ok(world.spine.rails.length > 0);
+  for (const district of world.districts) {
+    assert.ok(district.lifecycleFiltered);
+    const data = read(`districts/${district.slug}`);
+    assert.ok(data.buildings.every((b) => b.id !== 'w1137973194' && !/Bekas Stasiun Purwokerto Timur/i.test(b.n)));
+  }
 });
 
 test('bespoke-shapes.json exists, zero BESPOKE_IDS leak into districts, buildings have varied heights/roofs/v, and osmGapReport covers all 6 districts', () => {
