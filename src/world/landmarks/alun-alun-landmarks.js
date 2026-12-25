@@ -578,9 +578,9 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
   const tileDarkMat = makeTileMaterial(textures, '#582c1c', true);
   const roofDeckMat = makeRoofDeckMaterial(textures);
 
-  const greenConcreteDomeMat = new THREE.MeshStandardMaterial({ color: '#266b48', roughness: 0.62, metalness: 0.08 });
+  const greenConcreteDomeMat = new THREE.MeshStandardMaterial({ color: '#2d7a52', roughness: 0.58, metalness: 0.08 });
   const silverSteelDomeMat = new THREE.MeshStandardMaterial({ color: '#d8e0e8', roughness: 0.16, metalness: 0.88 });
-  const greenTrimMat = new THREE.MeshStandardMaterial({ color: '#1f5e3e', roughness: 0.65 });
+  const greenTrimMat = new THREE.MeshStandardMaterial({ color: '#246c47', roughness: 0.60 });
   const goldMat = new THREE.MeshStandardMaterial({ color: '#d7b04e', roughness: 0.32, metalness: 0.74 });
 
   const blueGlassMat = new THREE.MeshStandardMaterial({ color: '#286492', roughness: 0.2, metalness: 0.58 });

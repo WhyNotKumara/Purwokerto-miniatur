@@ -155,11 +155,11 @@ export function buildMiniatureClouds(sampler) {
       const cx = wrap(cd.x0 + t * 3.2 * cd.speedScale, X_MIN, SPAN_X);
       const cz = wrap(cd.z0 + t * 1.4 * cd.speedScale, Z_MIN, SPAN_Z);
       const cy = isMacro ? cd.yMacro : cd.yClose;
-      const sc = cd.scale * (isMacro ? 3.4 : 1.0);
+      const sc = cd.scale * (isMacro ? 5.8 : 1.0);
 
       dummy.position.set(cx, cy, cz);
       dummy.rotation.set(0, cd.rotY, 0);
-      dummy.scale.set(sc, sc * 0.9, sc);
+      dummy.scale.set(sc, sc * (isMacro ? 0.62 : 0.85), sc);
       dummy.updateMatrix();
       cloudInst.setMatrixAt(i, dummy.matrix);
 
@@ -188,7 +188,7 @@ export function buildMiniatureClouds(sampler) {
     }
     group.visible = true;
     const isCloudy = weather === 'berawan';
-    cloudMat.opacity = (isCloudy ? 0.92 : 0.86) * (1 - nightAmt * 0.45);
+    cloudMat.opacity = (isCloudy ? 0.86 : 0.74) * (1 - nightAmt * 0.45);
     cloudMat.color.set(isCloudy ? '#dce4ec' : nightAmt > 0.5 ? '#6e7e98' : '#ffffff');
     shadowMat.opacity = (isCloudy ? 0.11 : 0.08) * (1 - nightAmt * 0.85);
   }

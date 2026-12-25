@@ -291,11 +291,11 @@ export function createEngine(canvas) {
     sunLight.intensity = (isIlus ? 5.6 : 6.4) * weatherDim * (1 - nightAmt * 0.78);
     hemiLight.color.setHex(0x96cdfa);
     hemiLight.groundColor.setHex(0x7d6d56);
-    hemiLight.intensity = (isIlus ? 0.95 : 0.76) * (0.72 + weatherDim * 0.28) * (1 - nightAmt * 0.62);
+    hemiLight.intensity = (isIlus ? 0.72 : 0.62) * (0.72 + weatherDim * 0.28) * (1 - nightAmt * 0.62);
     // Cool cerulean fill positioned opposite sun to lift shaded facades cleanly
     rimLight.color.setHex(0x8fbdf0);
     rimLight.position.set(-sunDir.x * 1600, 950, -sunDir.z * 1600);
-    rimLight.intensity = (isIlus ? 0.48 : 0.36) * (1 - nightAmt * 0.5);
+    rimLight.intensity = (isIlus ? 0.28 : 0.22) * (1 - nightAmt * 0.5);
     renderer.toneMappingExposure = isNight
       ? 0.92
       : currentWeather === 'hujan'

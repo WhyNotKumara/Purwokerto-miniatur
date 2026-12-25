@@ -58,10 +58,10 @@ function computePresetCamera(presetId, sampler) {
         shadows: true,
       };
     case 'dukuhwaluh':
-      // Oblique over Dukuhwaluh & Kampus I UMP
+      // Tight oblique over Dukuhwaluh & Kampus I UMP
       return {
-        pos: [4620, umpY + 290, -760],
-        target: [4230, umpY + 18, -1240],
+        pos: [4520, umpY + 245, -830],
+        target: [4215, umpY + 18, -1245],
         shadows: true,
       };
     case 'baturraden':

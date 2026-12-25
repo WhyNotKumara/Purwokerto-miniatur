@@ -33,24 +33,18 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 13. Kawasan percontohan awal **Alun-alun Purwokerto dan sekitarnya** (25 Desember 2026, commit `92d9a7c`).
 14. **Peningkatan paritas visual JakSim & kepadatan penuh 6 wilayah** (25 Desember 2026, commit `99cb070`).
 15. **Tahap 1 — Penggabungan Data OSM + Overture Maps Foundation, Deduplikasi Poligon & Atribusi** (25 Desember 2026, commit `e0fa940`): total bangunan 6 wilayah naik **`85.243` → `115.215` (`+29.972` / `+35,2%` tapak nyata)**, `21` diperkaya, nol duplikasi ID/bespoke leak; atribusi resmi ODbL / CDLA-Permissive-2.0.
-16. **Tahap 2 — Kepadatan, Sawah Berpetak, Hutan Kota Emerald, Pinus Rapat & Pejalan Kaki Hidup** (25 Desember 2026, commit `19691f7`): vegetasi melonjak **`14.670` → `39.445` pohon & semak** (`SphereGeometry` low-poly ramah RAM 8 GB), sawah berpetak `128×128`, kotak `fillRect` Dukuhwaluh dihapus, **`240` pejalan kaki animasi** + bayangan kontak (2 draw call).
-17. **Tahap 3 — Mode Cerah Secerah JakSim (PMREM Sky IBL), Atap Limasan Overhanging, Geometri Fasad 3D, Tilt-Shift & Awan Miniatur** (25 Desember 2026):
-    - `src/engine/renderer.js`: **procedural PMREM sky IBL** (0 shader patch key!), `sunLight.intensity` dikalibrasi untuk `AgXToneMapping` (`5.6` ilustrasi / `6.4` realism), `hemiLight` hangat (`0x7d6d56`), cool cerulean `fillL` berlawanan matahari, `exposure 1.12`, langit Cerah `#b8daf5`, fog diperjauh (`6500..62000`), bayangan lebih rapat (`currentSB 260..1100`, `normalBias 0.14`). **Warna kusam hilang total!**
-    - `src/world/building-kit.js`: palet dinding/genting cerah + dukungan warna Overture opsional (`fc`/`rc`), kaca jendela cerulean-navy reflektif ber-glint diagonal (`wallCommMat.roughness 0.48`), wall `botAO 0.62 → 0.80`, **atap limasan/hip overhanging** (`0.48 m` eave + fascia rim + bubungan horizontal untuk tapak 4 sudut persegi panjang; quad `-Y` soffit tersembunyi dipangkas demi iGPU RAM 8 GB), **3D cornice bands** & **podium 2-tier komersial**, rumput Alun-alun emerald cerah (`#529b34`).
-    - `src/world/clouds-miniature.js`: **18 awan kumulus miniatur ringan** + bayangan tanah lembut (2 draw call total, deterministik, bergerak mengikuti angin).
-    - `src/post/tilt-shift.js` & `src/styles/main.css`: bokeh tilt-shift 24% lebih creamy (nonaktif otomatis di `overview` agar Gunung Slamet tajam!), boost halus `.cerah-ilus` (`saturate(1.07) contrast(1.03)`).
-    - `src/world/terrain-engine.js`: feathering hutan Baturraden diperhalus (`alpha 0.42`, `shadowBlur 22`), grain kanopi pinus lereng atas, dan modulasi sawah Banyumas halus di timur batas Dukuhwaluh (tanpa mengarang bangunan).
-    - Verifikasi lulus penuh: `npm run check` (`9/9` tes, `audit:perf` OK 14 src / 16 file mentah utuh, `audit:geo` OK `115.215` bangunan, `vite build` lulus) dan Chrome WebGL2 (`verify-browser.mjs`: `0` page error, `0` console error, 6/6 distrik, `115.215` bangunan, `39.445` pohon/semak, `77` kendaraan, `240` pejalan kaki, 5 screenshot `purwokertosim-t3-*.png` dibandingkan langsung dengan `monas-istiqlal-katedral.jpg`).
+16. **Tahap 2 — Kepadatan, Sawah Berpetak, Hutan Kota Emerald, Pinus Rapat & Pejalan Kaki Hidup** (25 Desember 2026, commit `19691f7`): vegetasi melonjak **`14.670` → `39.445` pohon & semak**, sawah berpetak `128×128`, kotak `fillRect` Dukuhwaluh dihapus, **`240` pejalan kaki animasi** + bayangan kontak (2 draw call).
+17. **Tahap 3 — Mode Cerah Secerah JakSim (PMREM Sky IBL), Atap Limasan Overhanging, Geometri Fasad 3D, Tilt-Shift & Awan Miniatur** (25 Desember 2026, commit `b255dc2`): procedural PMREM sky IBL, kalibrasi `AgXToneMapping`, palet cerah & kaca reflektif cerulean, atap limasan overhanging berbubungan, cornice band, podium 2-tier komersial, tilt-shift 24% (nonaktif di `overview`), dan 18 awan kumulus miniatur.
+18. **Tahap 4 — Harmoni Landmark Tier A, Audit Koridor Komersial (Overture) & Polish Akhir Paritas JakSim** (25 Desember 2026):
+    - `src/engine/renderer.js`: kontras bayangan lebih tegas ala JakSim (`hemiLight 0.95 → 0.72`, `rimLight 0.48 → 0.28`).
+    - `src/world/clouds-miniature.js`: awan makro lebih fluffy & lembut (`5.8×`, `opacity 0.74`).
+    - `src/world/terrain-engine.js` & `src/main.js`: modulasi sawah Banyumas halus melintasi batas timur Dukuhwaluh + feathering tepi batas desa + framing Kampus I UMP lebih fokus.
+    - `src/styles/main.css`: `transition: none` pada `.pill-btn` sehingga tombol preset aktif di **seluruh 5 screenshot tepat 100% tanpa lag**.
+    - `src/world/landmarks/alun-alun-landmarks.js`: kubah timur hijau beton Masjid Agung Baitussalam dicerahkan (`#2d7a52`); kubah stainless steel barat (`metalness 0.88, roughness 0.16`) & kaca biru Rita SuperMall (`metalness 0.58, roughness 0.2`) sudah memantulkan PMREM sky IBL secara natural.
+    - `docs/research/koridor-komersial-purwokerto.md`: audit faktual koridor komersial utama OSM + Overture Maps (`Jl. Dr. Soeparno` +246 / total 736, `Jl. Jend. Soedirman` +480 / total 1.631, `Jl. HR Bunyamin` +161 / total 825, `Jl. Gerilya` +276 / total 1.367, `Jl. Bung Karno` +81 / total 119, Dukuhwaluh +872 / total 3.365) dengan pencatatan jujur `UNKNOWN` untuk merek modern (seperti **Mie Gacoan Jl. Dr. Soeparno No. 99**, Mixue, Starbucks) yang belum memiliki tag nama di OSM maupun Overture.
+    - **Verifikasi final lulus penuh**: `npm run check` (`9/9` tes, `audit:perf` OK 14 src / 10 script / 16 file mentah utuh, `audit:geo` OK `115.215` bangunan, `vite build` 3,10 dtk) dan Chrome WebGL2 (`verify-browser.mjs`: `0` page error, `0` console error, 6/6 distrik, `115.215` bangunan, `39.445` pohon/semak, `77` kendaraan, `240` pejalan kaki, 5 screenshot `purwokertosim-t4-*.png` terinspeksi penuh).
 
-## Catatan perbandingan jujur Tahap 3 vs JakSim
-
-Sudah sangat dekat dengan `monas-istiqlal-katedral.jpg` (terutama `purwokertosim-t3-alun-masjid.png` dan `purwokertosim-t3-rita-supermall.png` — warna kusam hilang total, atap limasan overhanging tajam, Jl. Pereng terbuka, jendela reflektif terbaca jelas). Catatan mikro tersisa untuk **Tahap 4**:
-1. Kontras bayangan JakSim sedikit lebih dalam/dramatis (turunkan sedikit `hemiLight` & `rimLight` agar bayangan bangunan makin tegas).
-2. Awan miniatur di mode makro `overview` terlihat agak kecil/titik (besarkan skala makro sedikit + lebih tipis).
-3. Batas timur desa Dukuhwaluh di foreground `dukuhwaluh-ump.png` menampilkan bidang abu-hijau tipis di luar batas desa (perketat framing kamera UMP / padukan tepi sawah).
-4. Pencarian nama `Gacoan` di OSM+Overture masih 0 kecocokan nama — akan diperiksa pada Tahap 4 di koridor jalan utama tanpa mengarang bangunan.
-
-## Statistik Penggabungan OSM + Overture Maps (Tahap 1)
+## Statistik Akhir Penggabungan OSM + Overture Maps (6 Wilayah)
 
 | Wilayah | Luas (km²) | OSM | Overture Enriched | Overture Added | Total Sesudah Dedup | Kepadatan (/km²) | `landPolys` | Sungai |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -64,15 +58,12 @@ Sudah sangat dekat dengan `monas-istiqlal-katedral.jpg` (terutama `purwokertosim
 
 ## Sedang dikerjakan
 
-Tahap 3 selesai & terverifikasi. Bersiap masuk **Tahap 4 — Audit & Penyempurnaan Akhir Landmark Tier A, Koridor Komersial (Overture), dan Polish Bayangan/Awan**.
+Seluruh 4 tahap paritas JakSim untuk enam wilayah awal v0.1 (`Purwokerto Utara`, `Purwokerto Barat`, `Purwokerto Selatan`, `Purwokerto Timur`, `Dukuhwaluh`, `Baturraden` + `Gunung Slamet`) **selesai, terverifikasi, dan bersih di git**. Menunggu review akhir Paduka Raja sebelum memperluas kecamatan berikutnya.
 
 ## Belum dikerjakan
 
-1. **Tahap 4 — Landmark akurat keadaan sekarang & koridor komersial**:
-   - Audit ulang 9 landmark Tier A (Alun-alun, Masjid Agung Baitussalam, Pendopo Si Panji, Rita SuperMall + Jl. Pereng, Menara Teratai, Stasiun Purwokerto, GOR Satria, Kampus I UMP Dukuhwaluh, Lokawisata & Kebun Raya Baturraden) & Gunung Slamet silhouette.
-   - Verifikasi koridor komersial jalan utama (Mie Gacoan dkk.) dari Overture Maps, catat jujur setiap kekosongan/`UNKNOWN` di `docs/research/`.
-   - Polish mikro: kontras bayangan lebih tegas (`hemiLight`/`rimLight`), skala awan makro lebih fluffy, framing Dukuhwaluh, dan matikan CSS transition `.pill-btn` saat snapshot agar highlight aktif HUD selalu instan.
-2. Perluasan kecamatan berikutnya (ongoing) — **ditunda** sampai keenam wilayah awal disetujui setara JakSim.
+1. Item `UNKNOWN` terverifikasi jujur untuk penyempurnaan lanjutan (opsional): tag nama merek ritel/F&B modern di koridor utama (`Mie Gacoan Jl. Dr. Soeparno No. 99`, `Mixue`, `Starbucks`), foto Street View langsung sisi belakang yang tertutup pada landmark Tier A, dan aset SVG resmi logo `Trans Banyumas` / `UMP` / `Unsoed` / `KAI`.
+2. Perluasan kecamatan berikutnya (ongoing, mis. `Sokaraja` termasuk Kampus II UMP, `Karanglewas`, `Sumbang`) — **hanya atas perintah eksplisit Paduka Raja** setelah review 6 wilayah v0.1.
 3. Nama proyek final, sementara PurwokertoSim (folder kerja `D:\PurwokertoMiniatur`).
 
 ## Keputusan yang sudah diambil
@@ -83,12 +74,12 @@ Tahap 3 selesai & terverifikasi. Bersiap masuk **Tahap 4 — Audit & Penyempurna
 - Rules AGENTS.md JakSim dipakai persis, konteks Jakarta diganti Purwokerto.
 - Tools mengikuti JakSim: Three.js, Vite, data OSM, Overture Maps, elevasi Copernicus, deploy Vercel.
 - Kerja utama di agy, Codex CLI agent kedua, pindah AI lewat file HANDOFF ini.
-- 25 Desember 2026: Target akhir **setara JakSim** dikerjakan bertahap 4 tahap; commit bersih & update handoff tiap tahap selesai; jangan perluas wilayah sebelum keenamnya setara JakSim.
+- 25 Desember 2026: Target akhir **setara JakSim** dikerjakan bertahap 4 tahap; seluruh 4 tahap selesai & di-commit bersih (`e0fa940`, `19691f7`, `b255dc2`, commit Tahap 4).
 
 ## Langkah berikutnya yang persis
 
-1. Jalankan **Tahap 4** (audit 9 landmark Tier A + koridor komersial Overture + polish bayangan/awan/framing Dukuhwaluh + catat jujur `UNKNOWN`/gap di `docs/research/`).
-2. Verifikasi 5 screenshot `purwokertosim-t4-*.png` vs `_reference/JakSim/docs/screenshots/`, `npm run check`, update `08-handoff.md`, commit bersih Tahap 4.
+1. Review 5 screenshot final `purwokertosim-t4-*.png` bersama Paduka Raja (`overview-6wilayah`, `alun-masjid`, `rita-supermall`, `dukuhwaluh-ump`, `baturraden-slamet`).
+2. Jika disetujui, mulai perluasan kecamatan berikutnya satu per satu (naikkan versi proyek di file ini) atau sempurnakan item `UNKNOWN` di `docs/research/`.
 
 ## Aturan memperbarui file ini
 

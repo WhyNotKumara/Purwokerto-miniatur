@@ -199,8 +199,8 @@ function bakeElevationBase(targetCtx, targetSize, bounds, sampler, addParcelGrai
           g = clamp(Math.round(g * mShade), 0, 255);
           b = clamp(Math.round(b * mShade), 0, 255);
 
-          // Continuous subtle Banyumas sawah-petak modulation east of Dukuhwaluh border (no invented buildings)
-          if (wx > 4240 && wz > -1880 && wz < 480) {
+          // Continuous subtle Banyumas sawah-petak modulation across Dukuhwaluh border (no invented buildings)
+          if (wx > 3950 && wz > -2000 && wz < 480) {
             const sx = Math.floor(wx / 46);
             const sz = Math.floor(wz / 32);
             const sHash = hash2D(sx + 101, sz - 47);
@@ -210,7 +210,7 @@ function bakeElevationBase(targetCtx, targetSize, bounds, sampler, addParcelGrai
             const sr = sHash > 0.65 ? 142 : sHash > 0.35 ? 114 : 96;
             const sg = sHash > 0.65 ? 178 : sHash > 0.35 ? 162 : 142;
             const sb = sHash > 0.65 ? 74 : sHash > 0.35 ? 62 : 76;
-            const blend = 0.52 * edgeFade;
+            const blend = 0.62 * edgeFade;
             r = clamp(Math.round(lerp(r, isBund ? 78 : sr, blend)), 0, 255);
             g = clamp(Math.round(lerp(g, isBund ? 94 : sg, blend)), 0, 255);
             b = clamp(Math.round(lerp(b, isBund ? 54 : sb, blend)), 0, 255);
@@ -326,7 +326,9 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
   if (districtData.slug === 'dukuhwaluh' && districtData.boundary && districtData.boundary.length > 0) {
     ctx.save();
     ctx.fillStyle = sawahPattern || '#74a13c';
-    ctx.globalAlpha = 0.88;
+    ctx.shadowColor = '#74a13c';
+    ctx.shadowBlur = isUrbanDetail ? 16 : 8;
+    ctx.globalAlpha = 0.80;
     for (const ring of districtData.boundary) {
       if (traceFlatRing(ctx, ring, bx0, bz0, sx, sz)) ctx.fill();
     }
