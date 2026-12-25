@@ -12,7 +12,7 @@ import { createTiltShiftController } from './post/tilt-shift.js';
 import { createHud } from './ui/hud.js';
 import { createProceduralTextures } from './world/building-kit.js';
 import { buildBaseSpineGroup, buildDistrictLayer } from './world/district-builder.js';
-import { buildAlunAlunLandmarks } from './world/landmarks/alun-alun-landmarks.js';
+import { buildAlunAlunLandmarks, buildPurwokertoTimurLandmarks } from './world/landmarks/alun-alun-landmarks.js';
 import { buildOuterLandmarks } from './world/landmarks/outer-landmarks.js';
 import { buildPilotStreetscape } from './world/pilot-streetscape.js';
 import { buildMiniatureClouds } from './world/clouds-miniature.js';
@@ -120,6 +120,9 @@ const URBAN_CORE_SLUGS = new Set([
   'purwokerto-selatan',
 ]);
 
+// Purwokerto Timur tertiary corridors carrying lively civic/campus/GOR Satria traffic
+const PWT_TIMUR_PRIORITY_TERTIARY_RE = /soeharso|suharso|soeparno|d(?:r|okt(?:o|e)r)\.?\s*angka/i;
+
 function computePresetCamera(presetId, sampler) {
   const alunY = sampler.getTerrainHeight(-510, 15);
   const ritaY = sampler.getTerrainHeight(-465, 185);
@@ -176,9 +179,10 @@ function computePresetCamera(presetId, sampler) {
         shadows: true,
       };
     case 'gor':
+      // Mode Cerah oblique framing Stadion Gelora Satria + Gerbang Utama Jl. Prof. Dr. Suharso + Gedung Sasana Krida Raga
       return {
-        pos: [2160, gorY + 290, -490],
-        target: [1792.3, gorY + 10, -898.2],
+        pos: [2095, gorY + 265, -495],
+        target: [1768, gorY + 10, -915],
         shadows: true,
       };
     case 'overview':
@@ -217,6 +221,7 @@ async function boot() {
   let spineRig = null;
   let landmarkRig = null;
   let outerLandmarkRig = null;
+  let pwtTimurLandmarkRig = null;
   let pilotStreetRig = null;
   let cloudRig = null;
   const districtRigs = new Map();
@@ -311,6 +316,7 @@ async function boot() {
     for (const rig of districtRigs.values()) rig.setNightGlow(nightAmt);
     if (landmarkRig) landmarkRig.setDuskGlow(nightAmt);
     if (outerLandmarkRig) outerLandmarkRig.setDuskGlow(nightAmt);
+    if (pwtTimurLandmarkRig) pwtTimurLandmarkRig.setDuskGlow(nightAmt);
     if (cloudRig) cloudRig.setWeather(engine.getWeather(), nightAmt);
     syncCanvasGrade();
   };
@@ -354,6 +360,9 @@ async function boot() {
       districtVisible.set(slug, visible);
       const rig = districtRigs.get(slug);
       if (rig) rig.group.visible = visible;
+      if (slug === 'purwokerto-timur' && pwtTimurLandmarkRig) {
+        pwtTimurLandmarkRig.group.visible = visible;
+      }
       if (spineRig?.districtBorderGroups?.[slug]) {
         spineRig.districtBorderGroups[slug].visible =
           visible && currentPreset === 'overview' && hud.isBoundariesVisible();
@@ -501,6 +510,13 @@ async function boot() {
     engine.scene.add(rig.group);
     districtRigs.set(d.slug, rig);
 
+    if (d.slug === 'purwokerto-timur' && !pwtTimurLandmarkRig) {
+      pwtTimurLandmarkRig = buildPurwokertoTimurLandmarks(payload, sampler, textures);
+      pwtTimurLandmarkRig.group.visible = districtVisible.get(d.slug) !== false;
+      pwtTimurLandmarkRig.setDuskGlow(lastNightAmt);
+      engine.scene.add(pwtTimurLandmarkRig.group);
+    }
+
     totalBuildings += rig.renderedBuildings || 0;
     totalTrees += rig.renderedTrees || 0;
     hud.setDistrictStatus(d.slug, `${(rig.renderedBuildings || 0).toLocaleString('id-ID')} bgn`);
@@ -508,7 +524,13 @@ async function boot() {
     if (URBAN_CORE_SLUGS.has(d.slug)) {
       if (Array.isArray(payload.roads)) {
         for (const r of payload.roads) {
-          if (r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary') {
+          if (r.underground) continue;
+          const isCoreArterial = r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary';
+          const isPwtTimurCorridor =
+            d.slug === 'purwokerto-timur' &&
+            r.c === 'tertiary' &&
+            PWT_TIMUR_PRIORITY_TERTIARY_RE.test(r.n || '');
+          if (isCoreArterial || isPwtTimurCorridor) {
             arterialRoads.push(r);
           }
         }

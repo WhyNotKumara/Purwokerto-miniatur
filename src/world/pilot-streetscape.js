@@ -265,18 +265,117 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   group.add(cwMesh);
 
   // -------------------------------------------------------------------------
+  // 1b. Purwokerto Timur Zebra Crosswalks & Left-Hand Stop Lines (yLift = 0.48 m)
+  //     Exact OSM road coordinates & unit tangents (tx, tz) along carriageway:
+  //     - Stripes run parallel to traffic (length along tangent) and repeat
+  //       across the asphalt width (normal = (-tz, tx)), keeping inside curbs.
+  //     - Crisp stop lines on both incoming left-hand approach lanes.
+  // -------------------------------------------------------------------------
+  const pwtCwPos = [];
+  const pushOrientedQuad = (arr, cx, cz, ux, uz, halfLenU, halfLenV, yLift) => {
+    const vx = -uz;
+    const vz = ux;
+    const y = sampler.getTerrainHeight(cx, cz) + yLift;
+    const ax = cx - ux * halfLenU - vx * halfLenV;
+    const az = cz - uz * halfLenU - vz * halfLenV;
+    const bx = cx + ux * halfLenU - vx * halfLenV;
+    const bz = cz + uz * halfLenU - vz * halfLenV;
+    const cxp = cx + ux * halfLenU + vx * halfLenV;
+    const czp = cz + uz * halfLenU + vz * halfLenV;
+    const dxp = cx - ux * halfLenU + vx * halfLenV;
+    const dzp = cz - uz * halfLenU + vz * halfLenV;
+    arr.push(
+      ax, y, az, bx, y, bz, cxp, y, czp,
+      ax, y, az, cxp, y, czp, dxp, y, dzp
+    );
+  };
+
+  // [cx, cz, roadTangentX, roadTangentZ, roadWidthM, stripeCount, stripeLenM]
+  const pwtTimurCrosswalks = [
+    // Jl. Prof. Dr. Soeharso (w182797763, tertiary rw=6.6m) — GOR Satria SW gate & Stadium main entrance
+    [1713.9, -754.7, 0.9970, 0.0774, 6.6, 6, 3.4],
+    [1821.5, -744.1, 0.9941, 0.1086, 6.6, 6, 3.4],
+    // Jl. Prof. Dr. Soeharso × Jl. Dr. Soeparno intersection ([2184.9, -711.2])
+    [2172.9, -712.1, 0.9972, 0.0753, 6.6, 6, 3.4], // West leg (Jl. Soeharso)
+    [2186.3, -699.3, 0.1204, 0.9927, 6.6, 6, 3.4], // South leg (Jl. Soeparno)
+    // Jl. Jend. Sudirman timur near Pasar Wage (w190144901) & MT Haryono junction
+    [1765.0, 393.8, 0.9998, -0.0193, 11.5, 9, 4.0], // Pasar Wage main south frontage
+    [1835.1, 392.4, 0.9998, -0.0177, 11.5, 9, 4.0], // Sudirman × MT Haryono (West leg)
+    [1848.0, 378.2, 0.0137, 0.9999, 11.5, 9, 4.0],  // Sudirman × MT Haryono (North leg)
+    // Simpang Kebondalem ([1050.3, -95.2]) — Jl. Kombas / Jl. Overste Isdiman / Suprapto / Gatot Subroto
+    [1064.0, -92.2, 0.9770, 0.2131, 11.5, 9, 4.0],  // East leg (Jl. Komisaris Bambang Suprapto)
+    [1052.0, -109.1, 0.1246, -0.9922, 8.5, 7, 3.6], // North leg (Jl. Overste Isdiman)
+    [1048.6, -81.3, 0.1184, -0.9930, 8.5, 7, 3.6],  // South leg (Jl. Letjend Suprapto)
+    [1036.7, -98.5, 0.9711, 0.2385, 11.5, 9, 4.0],  // West leg (Jl. Gatot Subroto)
+  ];
+
+  for (const [cx, cz, tx, tz, rw, count, sLen] of pwtTimurCrosswalks) {
+    // Unit left-hand normal relative to +tangent: (lx, lz) = (tz, -tx)
+    const lx = tz;
+    const lz = -tx;
+    const usableSpan = Math.max(3.6, rw - 1.2);
+    const pitch = usableSpan / Math.max(1, count - 1);
+    const halfStripeW = Math.min(0.27, pitch * 0.26);
+    const half = (count - 1) * 0.5;
+    for (let i = 0; i < count; i++) {
+      const off = (i - half) * pitch;
+      pushOrientedQuad(pwtCwPos, cx + lx * off, cz + lz * off, tx, tz, sLen * 0.5, halfStripeW, 0.48);
+    }
+    // Left-hand approach stop lines 2.1 m upstream of crosswalk on both travel directions
+    const stopDist = sLen * 0.5 + 2.1;
+    const laneHalfW = Math.max(1.2, (rw * 0.5 - 0.65) * 0.5);
+    const laneCenterOff = laneHalfW + 0.22;
+    // Direction +tangent stops at -stopDist on +left side
+    pushOrientedQuad(
+      pwtCwPos,
+      cx - tx * stopDist + lx * laneCenterOff,
+      cz - tz * stopDist + lz * laneCenterOff,
+      tx, tz, 0.24, laneHalfW, 0.48
+    );
+    // Direction -tangent stops at +stopDist on -left side
+    pushOrientedQuad(
+      pwtCwPos,
+      cx + tx * stopDist - lx * laneCenterOff,
+      cz + tz * stopDist - lz * laneCenterOff,
+      tx, tz, 0.24, laneHalfW, 0.48
+    );
+  }
+
+  const pwtCwGeo = new THREE.BufferGeometry();
+  pwtCwGeo.setAttribute('position', new THREE.Float32BufferAttribute(pwtCwPos, 3));
+  pwtCwGeo.computeVertexNormals();
+  const pwtCwMesh = new THREE.Mesh(pwtCwGeo, cwMat);
+  pwtCwMesh.name = 'purwokerto-timur-zebra-crosswalks';
+  group.add(pwtCwMesh);
+
+  // -------------------------------------------------------------------------
   // 2. Compile Arterial Road & Rail Polylines (constant-speed arc-length)
   // -------------------------------------------------------------------------
+  const PWT_TIMUR_CORRIDOR_RE = /soeharso|suharso|soeparno|bambang\s+suprapto|kombas|overste\s+isdiman|d(?:r|okt(?:o|e)r)\.?\s*angka/i;
+  const priorityRoads = [];
   const roadPolys = [];
+  const seenRoadIds = new Set();
   const bridgeRoads = bridges.filter((b) => ['trunk', 'primary', 'secondary'].includes(b.c))
     .map((b) => compilePolyline(b, 18)).filter(Boolean);
   for (const r of arterialRoads || []) {
+    if (r?.underground) continue;
+    if (r?.id) {
+      if (seenRoadIds.has(r.id)) continue;
+      seenRoadIds.add(r.id);
+    }
     const poly = compilePolyline(r);
-    if (poly && poly.totalLen >= 110) roadPolys.push(poly);
+    if (!poly || poly.totalLen < 110) continue;
+    const isEastSudirman = /sudirman|soedirman/i.test(r?.n || '') && poly.pts.some(([x]) => x > 250);
+    if (PWT_TIMUR_CORRIDOR_RE.test(r?.n || '') || isEastSudirman) {
+      priorityRoads.push(poly);
+    } else {
+      roadPolys.push(poly);
+    }
   }
-  // Prefer longer urban arterial corridors deterministically
+  // Prefer longer urban arterial corridors deterministically while NEVER starving Purwokerto Timur corridors
+  priorityRoads.sort((a, b) => b.totalLen - a.totalLen);
   roadPolys.sort((a, b) => b.totalLen - a.totalLen);
-  const activeRoads = [...bridgeRoads, ...roadPolys].slice(0, 48);
+  const activeRoads = [...priorityRoads, ...bridgeRoads, ...roadPolys].slice(0, 64);
 
   const railPolys = [];
   const distinctRail = [...new Map(railLines.filter((r) => !r.underground && r.p?.length >= 4)
@@ -297,7 +396,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   const carItems = [];
 
   if (activeRoads.length > 0) {
-    const totalRoadVehicles = Math.min(72, Math.max(28, activeRoads.length * 2));
+    const totalRoadVehicles = Math.min(96, Math.max(36, activeRoads.length * 2));
     const carPalette = ['#ebeae2', '#353c44', '#b84239', '#386c9c', '#8b9299', '#d2a644', '#4e7e67'];
     for (let i = 0; i < totalRoadVehicles; i++) {
       const poly = activeRoads[i % activeRoads.length];
@@ -307,7 +406,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
         dir: rng() > 0.5 ? 1 : -1,
         laneOff: 1.75,
       };
-      if (i % 9 === 0) {
+      if (i % 8 === 0) {
         busItems.push({ ...rec, speedMps: 8.0 + rng() * 3.5 });
       } else if (i % 4 === 0) {
         angkotItems.push({ ...rec, speedMps: 9.5 + rng() * 4.0 });
@@ -316,6 +415,35 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
           ...rec,
           speedMps: 11.0 + rng() * 5.5,
           color: carPalette[i % carPalette.length],
+        });
+      }
+    }
+    // Guarantee lively Trans Banyumas + Angkot + Cars on Purwokerto Timur priority corridors
+    // (Jl. Prof. Dr. Soeharso, Jl. Dr. Soeparno, Jl. Jend. Sudirman timur, Jl. Kombas, Jl. Ovis)
+    for (let pIdx = 0; pIdx < Math.min(priorityRoads.length, 10); pIdx++) {
+      const poly = priorityRoads[pIdx];
+      busItems.push({
+        poly,
+        dist0: rng() * poly.totalLen,
+        dir: pIdx % 2 === 0 ? 1 : -1,
+        laneOff: 1.65,
+        speedMps: 8.2 + rng() * 2.8,
+      });
+      angkotItems.push({
+        poly,
+        dist0: rng() * poly.totalLen,
+        dir: pIdx % 2 === 0 ? -1 : 1,
+        laneOff: 1.65,
+        speedMps: 9.6 + rng() * 3.2,
+      });
+      for (let c = 0; c < 2; c++) {
+        carItems.push({
+          poly,
+          dist0: rng() * poly.totalLen,
+          dir: c === 0 ? 1 : -1,
+          laneOff: 1.65,
+          speedMps: 11.2 + rng() * 4.8,
+          color: carPalette[(pIdx * 3 + c) % carPalette.length],
         });
       }
     }
@@ -413,6 +541,36 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     { count: 32, yLift: 0.52, pts: [[4145, -1295], [4280, -1295], [4280, -1195], [4145, -1195], [4145, -1295]] },
     { count: 14, yLift: 0.52, pts: [[4228, -1288], [4228, -1252], [4192, -1218]] },
     { count: 14, yLift: 0.52, pts: [[4165, -1245], [4268, -1245]] },
+    // Hub 5: Purwokerto Timur — GOR Satria jogging perimeter & Jl. Prof. Dr. Soeharso sidewalks (~106 peds/joggers)
+    {
+      count: 26, yLift: 0.34, spread: 0.9,
+      pts: [[1560, -768.6], [1686, -761.7], [1778, -753.2], [1883, -741.4], [2050, -725.8], [2180, -715.8]],
+    },
+    {
+      count: 22, yLift: 0.34, spread: 0.9,
+      pts: [[1560, -759.8], [1686, -752.9], [1778, -744.4], [1883, -732.6], [2050, -717.0], [2180, -707.0]],
+    },
+    {
+      count: 34, yLift: 0.40, spread: 1.6, speedMin: 1.45, speedSpan: 0.85,
+      pts: [[1836, -783], [1769, -788], [1706, -792], [1707, -847], [1723, -979], [1746, -1015], [1778, -1051]],
+    },
+    {
+      count: 24, yLift: 0.40, spread: 1.4, speedMin: 1.35, speedSpan: 0.75,
+      pts: [[1686, -758], [1687, -792], [1688, -824], [1708, -955], [1712, -981], [1699, -1021], [1677, -1063], [1676, -1125]],
+    },
+    // Hub 6: Purwokerto Timur — Jl. Jend. Sudirman timur / Pasar Wage & Simpang Kebondalem sidewalks (~74 peds)
+    {
+      count: 32, yLift: 0.34, spread: 0.95,
+      pts: [[1326, 395.2], [1575, 391.4], [1728, 387.7], [1840, 385.5], [2007, 380.0]],
+    },
+    {
+      count: 24, yLift: 0.34, spread: 0.95,
+      pts: [[1326, 408.8], [1575, 405.0], [1728, 401.3], [1848, 399.0], [2007, 393.6]],
+    },
+    {
+      count: 18, yLift: 0.34, spread: 0.9,
+      pts: [[1080, -95.5], [1168, -80.1], [1309, -83.5], [1546, -93.3]],
+    },
   ];
   for (const bridge of bridges) {
     if (!bridge.c) continue;
@@ -425,13 +583,16 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   for (const rt of pedRoutes) {
     const poly = compilePolyline(rt.path || rt.pts, rt.path ? 2 : 15);
     if (!poly) continue;
+    const spread = rt.spread ?? 2.4;
+    const speedMin = rt.speedMin ?? 1.1;
+    const speedSpan = rt.speedSpan ?? 0.45;
     for (let i = 0; i < rt.count; i++) {
       pedItems.push({
         poly,
         dist0: rng() * poly.totalLen,
-        speedMps: 1.1 + rng() * 0.45,
+        speedMps: speedMin + rng() * speedSpan,
         dir: rng() > 0.5 ? 1 : -1,
-        lateralOff: rt.path ? (i % 2 ? -rt.offset : rt.offset) : (rng() - 0.5) * 2.4,
+        lateralOff: rt.path ? (i % 2 ? -rt.offset : rt.offset) : (rng() - 0.5) * spread,
         phase: rng() * Math.PI * 2,
         yLift: rt.yLift,
         scale: 0.94 + rng() * 0.18,

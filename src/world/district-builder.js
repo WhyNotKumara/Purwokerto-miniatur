@@ -32,7 +32,12 @@ const LANDMARK_TREE_EXCLUSIONS = Object.freeze([
   [-545, 116, -368, 234],    // Rita SuperMall
   [-248, 766, -156, 858],    // Menara Pandang Teratai plaza
   [-1565, -645, -1175, -445],// Stasiun Purwokerto complex
-  [1655, -1035, 1935, -760], // GOR Satria oval
+  [1712, -1005, 1874, -795], // GOR Satria stadium oval (w194870438)
+  [1686, -1120, 1778, -1050], // Gedung Sasana Krida Raga Satria (w850612421)
+  [1628, -826, 1672, -782],  // Satria Beach Volleyball Arena (w190867771)
+  [1736, -1245, 1802, -1195], // GOR Satria Tennis Court North (w190867769)
+  [1727, -1192, 1793, -1141], // GOR Satria Tennis Court South (w190867773)
+  [1672, -796, 1702, -752],  // GOR Satria Main Gate & western entry apron
   [4195, -1285, 4278, -1210],// Masjid UMP & UMP central core (allows campus perimeter trees!)
   [4217, -1142, 4247, -1090],// UMP Tower w863181568
   [1215, -2142, 1270, -2092],// Rektorat Unsoed w190030574 and entry apron
@@ -221,9 +226,31 @@ function mergeIndexedPartsWithAO(parts, minY, maxY, minAO = 0.50, maxAO = 1.05) 
 }
 
 let _cachedPineGeo = null;
-let _cachedBroadleafCanopyGeo = null;
+let _cachedBroadleafVariants = null;
 let _cachedBroadleafTrunkGeo = null;
 let _cachedShrubGeo = null;
+
+/**
+ * Deterministically perturbs an organic foliage puff so crowns read as natural
+ * layered tropical foliage rather than uniform spheres / bubblegum balls.
+ */
+function makeFoliagePuff(radius, sx, sy, sz, tx, ty, tz, seed, detail = 1) {
+  const g = new THREE.IcosahedronGeometry(radius, detail);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i);
+    const vy = p.getY(i);
+    const vz = p.getZ(i);
+    const w1 = Math.sin(vx * 1.45 + seed * 1.7 + vz * 1.15);
+    const w2 = Math.cos(vy * 1.85 - seed * 2.3 + vx * 0.9);
+    const jitter = 0.86 + (w1 * 0.11 + w2 * 0.08);
+    // Slightly flatten underside of each crown pad like real tropical leaf layers
+    const flatY = vy < 0 ? vy * 0.72 : vy * 1.06;
+    p.setXYZ(i, vx * sx * jitter + tx, flatY * sy * jitter + ty, vz * sz * jitter + tz);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 /**
  * 3-tier conifer pine geometry at true scale (base height ~18.5 m, base radius ~4.8 m).
@@ -246,46 +273,76 @@ function getPineGeometry() {
 }
 
 /**
- * 3-lobe broadleaf canopy geometry at true scale (base height ~10 m, radius ~4.6 m).
+ * Three distinct asymmetric multi-crown tropical broadleaf silhouettes:
+ *   0. Angsana / Trembesi — wide layered umbrella shade canopy
+ *   1. Ketapang — 3-tier horizontal pagoda foliage whorls
+ *   2. Beringin — dense irregular multi-lobe banyan crown
  */
-function getBroadleafCanopyGeometry() {
-  if (_cachedBroadleafCanopyGeo) return _cachedBroadleafCanopyGeo;
-  const lobe1 = new THREE.SphereGeometry(3.55, 6, 4);
-  lobe1.scale(1.14, 0.86, 1.08);
-  lobe1.translate(0, 7.2, 0);
+function getBroadleafCanopyVariants() {
+  if (_cachedBroadleafVariants) return _cachedBroadleafVariants;
 
-  const lobe2 = new THREE.SphereGeometry(2.8, 6, 4);
-  lobe2.scale(1.08, 0.82, 1.04);
-  lobe2.translate(1.9, 6.3, 1.3);
+  // Variant 0: Angsana / Trembesi wide spreading layered umbrella crown
+  const angsanaParts = [
+    makeFoliagePuff(3.2, 1.48, 0.56, 1.32, 0.1, 6.3, -0.1, 1.1, 1),
+    makeFoliagePuff(2.5, 1.34, 0.58, 1.18, 2.3, 6.8, 1.4, 2.3, 1),
+    makeFoliagePuff(2.4, 1.28, 0.56, 1.24, -2.2, 6.6, -1.2, 3.7, 1),
+    makeFoliagePuff(2.2, 1.22, 0.62, 1.16, -1.4, 7.6, 1.7, 4.9, 1),
+    makeFoliagePuff(2.3, 1.24, 0.68, 1.18, 1.2, 8.2, -1.3, 6.1, 1),
+    makeFoliagePuff(2.1, 1.18, 0.72, 1.12, 0.0, 8.9, 0.3, 7.4, 1),
+  ];
+  const angsanaGeo = mergeIndexedPartsWithAO(angsanaParts, 4.4, 10.6, 0.54, 1.16);
 
-  const lobe3 = new THREE.SphereGeometry(2.7, 6, 4);
-  lobe3.scale(1.06, 0.84, 1.1);
-  lobe3.translate(-1.8, 6.5, -1.2);
+  // Variant 1: Ketapang tiered pagoda horizontal whorls
+  const ketapangParts = [
+    makeFoliagePuff(3.3, 1.42, 0.42, 1.38, 0.0, 5.2, 0.0, 11.2, 1),
+    makeFoliagePuff(2.1, 1.25, 0.44, 1.18, 2.1, 5.4, -1.0, 12.6, 1),
+    makeFoliagePuff(2.6, 1.32, 0.44, 1.26, -0.5, 7.2, 0.4, 13.9, 1),
+    makeFoliagePuff(1.9, 1.18, 0.48, 1.15, 1.4, 7.5, 1.1, 15.1, 1),
+    makeFoliagePuff(1.9, 1.16, 0.54, 1.12, 0.2, 9.2, -0.3, 16.5, 1),
+  ];
+  const ketapangGeo = mergeIndexedPartsWithAO(ketapangParts, 4.0, 10.6, 0.56, 1.16);
 
-  _cachedBroadleafCanopyGeo = mergeIndexedPartsWithAO([lobe1, lobe2, lobe3], 3.8, 10.2, 0.64, 1.14);
-  return _cachedBroadleafCanopyGeo;
+  // Variant 2: Beringin dense deep multi-crown cluster
+  const beringinParts = [
+    makeFoliagePuff(3.1, 1.22, 0.84, 1.18, 0.0, 6.8, 0.0, 21.3, 1),
+    makeFoliagePuff(2.5, 1.18, 0.78, 1.12, 2.2, 6.0, 1.1, 22.8, 1),
+    makeFoliagePuff(2.4, 1.16, 0.80, 1.22, -2.1, 6.2, -1.3, 24.1, 1),
+    makeFoliagePuff(2.1, 1.15, 0.76, 1.10, -1.6, 5.9, 1.8, 25.4, 1),
+    makeFoliagePuff(2.2, 1.12, 0.82, 1.16, 1.5, 8.2, -1.1, 26.7, 1),
+    makeFoliagePuff(2.0, 1.14, 0.86, 1.08, -0.7, 8.9, 0.7, 28.0, 1),
+  ];
+  const beringinGeo = mergeIndexedPartsWithAO(beringinParts, 4.0, 10.9, 0.52, 1.16);
+
+  _cachedBroadleafVariants = [angsanaGeo, ketapangGeo, beringinGeo];
+  return _cachedBroadleafVariants;
 }
 
 function getBroadleafTrunkGeometry() {
   if (_cachedBroadleafTrunkGeo) return _cachedBroadleafTrunkGeo;
-  const trunk = new THREE.CylinderGeometry(0.32, 0.52, 5.2, 5);
-  trunk.translate(0, 2.4, 0);
-  _cachedBroadleafTrunkGeo = trunk;
+  const stem = new THREE.CylinderGeometry(0.30, 0.54, 5.4, 5);
+  stem.translate(0, 2.5, 0);
+  const limbA = new THREE.CylinderGeometry(0.14, 0.24, 2.5, 4);
+  limbA.rotateZ(-0.55);
+  limbA.rotateY(0.4);
+  limbA.translate(0.75, 4.9, 0.3);
+  const limbB = new THREE.CylinderGeometry(0.14, 0.22, 2.3, 4);
+  limbB.rotateZ(0.52);
+  limbB.rotateY(-0.6);
+  limbB.translate(-0.7, 4.7, -0.35);
+  _cachedBroadleafTrunkGeo = mergeIndexedPartsWithAO([stem, limbA, limbB], 0.0, 6.2, 0.68, 1.0);
   return _cachedBroadleafTrunkGeo;
 }
 
 /**
- * Low understory / ketapang shrub cluster (height ~3.4 m) to soften bare edges.
+ * Low irregular multi-tuft understory shrub cluster (height ~3.2 m) for yards & park edges.
  */
 function getShrubGeometry() {
   if (_cachedShrubGeo) return _cachedShrubGeo;
-  const p1 = new THREE.SphereGeometry(2.1, 5, 3);
-  p1.scale(1.18, 0.72, 1.1);
-  p1.translate(0, 1.5, 0);
-  const p2 = new THREE.SphereGeometry(1.6, 5, 3);
-  p2.scale(1.1, 0.68, 1.08);
-  p2.translate(1.45, 1.15, 0.8);
-  _cachedShrubGeo = mergeIndexedPartsWithAO([p1, p2], 0.0, 3.3, 0.62, 1.14);
+  const p1 = makeFoliagePuff(1.65, 1.26, 0.74, 1.18, 0.0, 1.25, 0.0, 31.1, 0);
+  const p2 = makeFoliagePuff(1.35, 1.18, 0.68, 1.12, 1.4, 1.05, 0.75, 32.7, 0);
+  const p3 = makeFoliagePuff(1.25, 1.15, 0.72, 1.16, -1.25, 1.0, -0.65, 34.3, 0);
+  const p4 = makeFoliagePuff(1.05, 1.12, 0.78, 1.08, 0.3, 1.85, -0.4, 35.9, 0);
+  _cachedShrubGeo = mergeIndexedPartsWithAO([p1, p2, p3, p4], 0.0, 3.0, 0.58, 1.14);
   return _cachedShrubGeo;
 }
 
@@ -466,7 +523,10 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
 // --- Public API 2: Full-Detail Per-District Layer ---
 
 const PINE_PALETTE = ['#1f4f32', '#29633d', '#347548', '#3f8452'];
-const BROADLEAF_PALETTE = ['#2d6e28', '#3c852e', '#4fa036', '#62b33d', '#3e7d3a', '#78ba42'];
+const BROADLEAF_PALETTE = [
+  '#265f27', '#2f722c', '#3c8532', '#4a9836',
+  '#5aa63c', '#376f3b', '#69ae3e', '#2c6835',
+];
 
 export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilustrasi') {
   const pal = PALETTE[mode] || PALETTE.ilustrasi;
@@ -489,7 +549,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const dashPos = [];
 
   for (const r of districtData.roads || []) {
-    if (!r.p || r.p.length < 4) continue;
+    if (r.underground || !r.p || r.p.length < 4) continue;
     const c = r.c;
     if (c === 'trunk' || c === 'primary' || c === 'secondary' || c === 'tertiary') {
       const rw =
@@ -506,8 +566,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     } else if (c === 'residential') {
       pushTexturedRibbon(localRoadPos, localRoadUv, r.p, Math.max(r.w || 4.5, 4.6), 0.30, sampler, 16, null, 34);
     } else if (c === 'service' || c === 'path') {
-      // Narrow muted service lanes (3.5 m) seated cleanly on baked asphalt pads
-      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, c === 'path' ? r.w : 3.5, 0.28, sampler, 14, null, 34);
+      // Narrow muted service lanes (3.5 m) & alleys/paths seated cleanly on baked pads
+      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, c === 'path' ? (r.w || 2.0) : 3.5, 0.28, sampler, 14, null, 34);
     }
   }
 
@@ -566,7 +626,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const railTrackPos = [];
   const railTrackUv = [];
   for (const rl of districtData.rails || []) {
-    if (!rl.p || rl.p.length < 4) continue;
+    if (rl.underground || !rl.p || rl.p.length < 4) continue;
     pushTexturedRibbon(ballastPos, ballastUv, rl.p, 5.4, 0.28, sampler, 14, null, 34);
     for (const offset of [-0.5335, 0.5335]) {
       pushTexturedRibbon(railTrackPos, railTrackUv, rl.p, 0.15, 0.36, sampler, 14, null, 24, offset);
@@ -604,9 +664,10 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const shrubCellSet = new Set();
 
   const isBaturraden = slug === 'baturraden';
+  const isPwtTimur = slug === 'purwokerto-timur';
   const targetPines = isBaturraden ? 12500 : 0;
-  const targetBroadleaf = isBaturraden ? 1400 : slug === 'dukuhwaluh' ? 2200 : 4200;
-  const targetShrubs = isBaturraden ? 1200 : slug === 'dukuhwaluh' ? 900 : 1200;
+  const targetBroadleaf = isBaturraden ? 1400 : slug === 'dukuhwaluh' ? 2200 : isPwtTimur ? 6400 : 4200;
+  const targetShrubs = isBaturraden ? 1200 : slug === 'dukuhwaluh' ? 900 : isPwtTimur ? 2400 : 1200;
 
   const tryAddShrub = (sx, sz, minSpacingM = 5) => {
     if (shrubList.length >= targetShrubs) return false;
@@ -674,22 +735,25 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       if (lp.r[i + 1] < minZ) minZ = lp.r[i + 1];
       if (lp.r[i + 1] > maxZ) maxZ = lp.r[i + 1];
     }
-    const maxTries = Math.min(isBaturraden ? 420 : 140, Math.max(12, Math.floor((lp.a || 2000) / 700)));
+    const maxTries = isPwtTimur
+      ? Math.min(420, Math.max(18, Math.floor((lp.a || 2000) / 340)))
+      : Math.min(isBaturraden ? 420 : 140, Math.max(12, Math.floor((lp.a || 2000) / 700)));
+    const parkSpacing = isPwtTimur ? 5.4 : 6.0;
     for (let t = 0; t < maxTries; t++) {
       const gx = minX + rng() * (maxX - minX);
       const gz = minZ + rng() * (maxZ - minZ);
       if (!pointInFlatRing(gx, gz, lp.r)) continue;
-      tryAddTree(gx, gz, 6.5);
+      tryAddTree(gx, gz, parkSpacing);
       // Organic 2-4 tree grove clump + shrub edge
       const clump = 2 + Math.floor(rng() * 3);
       for (let c = 0; c < clump; c++) {
         const ang = rng() * Math.PI * 2;
-        const rad = 5.5 + rng() * 8.5;
+        const rad = 5.0 + rng() * 8.0;
         const cx = gx + Math.cos(ang) * rad;
         const cz = gz + Math.sin(ang) * rad;
         if (pointInFlatRing(cx, cz, lp.r)) {
-          tryAddTree(cx, cz, 6.0);
-          if (c === 0) tryAddShrub(cx + 3.2, cz - 2.4, 5);
+          tryAddTree(cx, cz, parkSpacing);
+          if (c <= 1) tryAddShrub(cx + 3.0, cz - 2.2, 4.5);
         }
       }
     }
@@ -697,13 +761,13 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   // 5b. Priority 2: Urban & Dukuhwaluh avenue trees along roadsides
   if (broadleafList.length < targetBroadleaf) {
-    const roadCap = Math.floor(targetBroadleaf * 0.36);
+    const roadCap = Math.floor(targetBroadleaf * (isPwtTimur ? 0.42 : 0.36));
     for (const r of districtData.roads || []) {
       if (broadleafList.length >= roadCap) break;
-      if (!r.p || r.p.length < 4 || r.c === 'service') continue;
+      if (r.underground || !r.p || r.p.length < 4 || r.c === 'service') continue;
       const isMajor = r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary' || r.c === 'tertiary';
-      const spacing = isMajor ? 15 : 22;
-      const offset = (r.w || 6) * 0.5 + 3.8;
+      const spacing = isMajor ? (isPwtTimur ? 12 : 15) : (isPwtTimur ? 18 : 22);
+      const offset = (r.w || 6) * 0.5 + 3.6;
       const n = Math.floor(r.p.length / 2);
       for (let i = 0; i < n - 1 && broadleafList.length < roadCap; i++) {
         const x0 = r.p[i * 2], z0 = r.p[i * 2 + 1];
@@ -713,24 +777,27 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
         const nx = -(z1 - z0) / len;
         const nz = (x1 - x0) / len;
         const count = Math.floor(len / spacing);
+        const sides = isPwtTimur && isMajor ? [1, -1] : [rng() > 0.5 ? 1 : -1];
         for (let k = 0; k < count && broadleafList.length < roadCap; k++) {
-          const t = (k + 0.25 + rng() * 0.5) / Math.max(1, count);
-          const side = rng() > 0.5 ? 1 : -1;
-          const distOff = offset + rng() * 3.0;
-          const tx = x0 + (x1 - x0) * t + nx * side * distOff;
-          const tz = z0 + (z1 - z0) * t + nz * side * distOff;
-          tryAddTree(tx, tz, 6.8);
-          if (k % 3 === 0) tryAddShrub(tx - nx * side * 1.4, tz - nz * side * 1.4, 5.5);
+          for (const side of sides) {
+            if (broadleafList.length >= roadCap) break;
+            const t = (k + 0.25 + rng() * 0.5) / Math.max(1, count);
+            const distOff = offset + rng() * 2.8;
+            const tx = x0 + (x1 - x0) * t + nx * side * distOff;
+            const tz = z0 + (z1 - z0) * t + nz * side * distOff;
+            tryAddTree(tx, tz, isPwtTimur ? 5.8 : 6.8);
+            if (k % 2 === 0) tryAddShrub(tx - nx * side * 1.3, tz - nz * side * 1.3, 4.8);
+          }
         }
       }
     }
   }
 
   // 5b2. Priority 2b: Pohon pekarangan (building backyard & courtyard infill)
-  if (!isBaturraden && broadleafList.length < Math.floor(targetBroadleaf * 0.72)) {
+  if (!isBaturraden && broadleafList.length < Math.floor(targetBroadleaf * (isPwtTimur ? 0.78 : 0.72))) {
     const bldgs = districtData.buildings || [];
-    const yardCap = Math.floor(targetBroadleaf * 0.72);
-    const step = bldgs.length > 10000 ? 4 : bldgs.length > 4000 ? 2 : 1;
+    const yardCap = Math.floor(targetBroadleaf * (isPwtTimur ? 0.78 : 0.72));
+    const step = isPwtTimur ? 2 : bldgs.length > 10000 ? 4 : bldgs.length > 4000 ? 2 : 1;
     for (let i = 0; i < bldgs.length && broadleafList.length < yardCap; i += step) {
       const b = bldgs[i];
       if (!b.r || b.r.length < 6) continue;
@@ -744,11 +811,11 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       }
       const radBase = Math.max(maxX - minX, maxZ - minZ) * 0.5;
       const ang = rng() * Math.PI * 2;
-      const distOff = radBase + 3.2 + rng() * 6.3;
+      const distOff = radBase + 3.0 + rng() * 6.0;
       const tx = b.cx + Math.cos(ang) * distOff;
       const tz = b.cz + Math.sin(ang) * distOff;
-      if (tryAddTree(tx, tz, 6.5) && (i & 3) === 0) {
-        tryAddShrub(tx + Math.cos(ang + 1.1) * 3.0, tz + Math.sin(ang + 1.1) * 3.0, 5);
+      if (tryAddTree(tx, tz, isPwtTimur ? 5.8 : 6.5) && (i & 1) === 0) {
+        tryAddShrub(tx + Math.cos(ang + 1.1) * 2.8, tz + Math.sin(ang + 1.1) * 2.8, 4.6);
       }
     }
   }
@@ -880,53 +947,81 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   let trunkMat = null;
   if (broadleafList.length > 0) {
-    const canGeo = getBroadleafCanopyGeometry();
+    const canVariants = getBroadleafCanopyVariants();
     const trkGeo = getBroadleafTrunkGeometry();
     const canMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       vertexColors: true,
-      roughness: 0.86,
+      roughness: 0.87,
       metalness: 0.02,
     });
     trunkMat = new THREE.MeshStandardMaterial({
       color: pal.treeTrunk,
+      vertexColors: true,
       roughness: 0.96,
       metalness: 0.01,
     });
 
-    const canInst = new THREE.InstancedMesh(canGeo, canMat, broadleafList.length);
-    canInst.name = `trees-canopy-${slug}`;
-    canInst.castShadow = true;
-    canInst.receiveShadow = true;
-
-    const trkInst = new THREE.InstancedMesh(trkGeo, trunkMat, broadleafList.length);
-    trkInst.name = `trees-trunks-${slug}`;
-    trkInst.castShadow = false;
-    trkInst.receiveShadow = true;
-
+    // Partition trees deterministically across 3 distinct tropical silhouettes (Angsana, Ketapang, Beringin)
+    const buckets = [[], [], []];
+    const trunkMats = [];
     for (let i = 0; i < broadleafList.length; i++) {
       const tc = broadleafList[i];
       const ty = sampler.getTerrainHeight(tc.x, tc.z);
-      // True scale: height 7-14 m, radius 3.4-6.2 m
-      const sy = 0.74 + rng() * 0.62;
-      const sxz = 0.78 + rng() * 0.62;
-      dummy.position.set(tc.x, ty - 0.35, tc.z);
-      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-      dummy.scale.set(sxz, sy, sxz);
-      dummy.updateMatrix();
-      canInst.setMatrixAt(i, dummy.matrix);
-      trkInst.setMatrixAt(i, dummy.matrix);
-
-      tmpColor.set(BROADLEAF_PALETTE[Math.floor(rng() * BROADLEAF_PALETTE.length)]);
-      tmpColor.multiplyScalar(0.94 + rng() * 0.18);
-      canInst.setColorAt(i, tmpColor);
+      const vRoll = rng();
+      const variantIdx = vRoll < 0.42 ? 0 : vRoll < 0.74 ? 1 : 2;
+      // Rich height & crown width variation: 0.65..1.45
+      const sy = 0.65 + rng() * 0.80;
+      const sxz = 0.65 + rng() * 0.80;
+      const rotY = rng() * Math.PI * 2;
+      const tiltX = (rng() - 0.5) * 0.08;
+      const tiltZ = (rng() - 0.5) * 0.08;
+      const colHex = BROADLEAF_PALETTE[Math.floor(rng() * BROADLEAF_PALETTE.length)];
+      const colMul = 0.92 + rng() * 0.20;
+      buckets[variantIdx].push({ x: tc.x, y: ty - 0.35, z: tc.z, sxz, sy, rotY, tiltX, tiltZ, colHex, colMul });
+      trunkMats.push({ x: tc.x, y: ty - 0.35, z: tc.z, sxz, sy, rotY, tiltX, tiltZ });
     }
-    canInst.instanceMatrix.needsUpdate = true;
+
+    const trkInst = new THREE.InstancedMesh(trkGeo, trunkMat, trunkMats.length);
+    trkInst.name = `trees-trunks-${slug}`;
+    trkInst.castShadow = false;
+    trkInst.receiveShadow = true;
+    for (let i = 0; i < trunkMats.length; i++) {
+      const t = trunkMats[i];
+      dummy.position.set(t.x, t.y, t.z);
+      dummy.rotation.set(t.tiltX, t.rotY, t.tiltZ);
+      dummy.scale.set(t.sxz, t.sy, t.sxz);
+      dummy.updateMatrix();
+      trkInst.setMatrixAt(i, dummy.matrix);
+    }
     trkInst.instanceMatrix.needsUpdate = true;
-    if (canInst.instanceColor) canInst.instanceColor.needsUpdate = true;
     group.add(trkInst);
-    group.add(canInst);
-    treeMeshes.push(canInst);
+
+    const variantNames = ['angsana', 'ketapang', 'beringin'];
+    for (let v = 0; v < 3; v++) {
+      const list = buckets[v];
+      if (!list.length) continue;
+      const canInst = new THREE.InstancedMesh(canVariants[v], canMat, list.length);
+      canInst.name = `trees-canopy-${variantNames[v]}-${slug}`;
+      canInst.castShadow = true;
+      canInst.receiveShadow = true;
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        dummy.position.set(t.x, t.y, t.z);
+        dummy.rotation.set(t.tiltX, t.rotY, t.tiltZ);
+        dummy.scale.set(t.sxz, t.sy, t.sxz);
+        dummy.updateMatrix();
+        canInst.setMatrixAt(i, dummy.matrix);
+
+        tmpColor.set(t.colHex);
+        tmpColor.multiplyScalar(t.colMul);
+        canInst.setColorAt(i, tmpColor);
+      }
+      canInst.instanceMatrix.needsUpdate = true;
+      if (canInst.instanceColor) canInst.instanceColor.needsUpdate = true;
+      group.add(canInst);
+      treeMeshes.push(canInst);
+    }
   }
 
   if (shrubList.length > 0) {

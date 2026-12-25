@@ -178,21 +178,26 @@ function bakeElevationBase(targetCtx, targetSize, bounds, sampler, addParcelGrai
           const border = fx < 0.06 || fx > 0.94 || fz < 0.06 || fz > 0.94;
           const micro = valueNoise2D(wx * 0.14 - 5.1, wz * 0.14 + 11.4);
 
-          if (lotHash > 0.56) {
-            // Lush emerald yard-grass pocket
-            r = Math.round(lerp(r, 92, 0.36 * edgeFade));
-            g = Math.round(lerp(g, 158, 0.36 * edgeFade));
-            b = Math.round(lerp(b, 58, 0.36 * edgeFade));
-          } else if (lotHash < 0.28) {
-            // Cool concrete courtyard pad
-            r = Math.round(lerp(r, 148, 0.32 * edgeFade));
-            g = Math.round(lerp(g, 154, 0.32 * edgeFade));
-            b = Math.round(lerp(b, 158, 0.32 * edgeFade));
+          if (lotHash > 0.72) {
+            // Deep emerald tropical yard-grass pocket
+            r = Math.round(lerp(r, 76, 0.42 * edgeFade));
+            g = Math.round(lerp(g, 146, 0.42 * edgeFade));
+            b = Math.round(lerp(b, 54, 0.42 * edgeFade));
+          } else if (lotHash > 0.44) {
+            // Rich sunlit urban pekarangan & lawn grass
+            r = Math.round(lerp(r, 96, 0.36 * edgeFade));
+            g = Math.round(lerp(g, 152, 0.36 * edgeFade));
+            b = Math.round(lerp(b, 66, 0.36 * edgeFade));
+          } else if (lotHash < 0.22) {
+            // Clean cool mid-grey concrete courtyard paving
+            r = Math.round(lerp(r, 136, 0.34 * edgeFade));
+            g = Math.round(lerp(g, 144, 0.34 * edgeFade));
+            b = Math.round(lerp(b, 146, 0.34 * edgeFade));
           } else {
-            // Warm paving apron
-            r = Math.round(lerp(r, 176, 0.26 * edgeFade));
-            g = Math.round(lerp(g, 170, 0.26 * edgeFade));
-            b = Math.round(lerp(b, 156, 0.26 * edgeFade));
+            // Shaded mossy garden / cool stone courtyard (zero pale cream-beige)
+            r = Math.round(lerp(r, 114, 0.32 * edgeFade));
+            g = Math.round(lerp(g, 134, 0.32 * edgeFade));
+            b = Math.round(lerp(b, 112, 0.32 * edgeFade));
           }
           const hedgeMul = border ? lerp(1.0, 0.84, edgeFade) : 1.0;
           const mShade = lerp(1.0, 0.94 + micro * 0.12, edgeFade) * hedgeMul;
@@ -307,13 +312,13 @@ function strokeFlatPolyline(ctx, ptsFlat, bx0, bz0, sx, sz) {
 
 const LAND_FILL_STYLE = Object.freeze({
   forest: '#2e6b38',
-  park: '#529936',
+  park: '#4c9634',
   green: '#529936',
   agricultural: '#74a13c',
-  commercial: '#8b9198',
-  campus: '#8b9198',
-  industrial: '#7d838a',
-  residential: '#7e867c',
+  commercial: '#868d94',
+  campus: '#868d94',
+  industrial: '#787f87',
+  residential: '#728270',
   water: '#235256',
 });
 
@@ -403,7 +408,7 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
     ctx.strokeStyle = 'rgba(84, 89, 95, 0.72)';
     for (let i = 0; i < roads.length; i++) {
       const r = roads[i];
-      if (r.c !== 'service' || !r.p || r.p.length < 4) continue;
+      if (r.underground || r.c !== 'service' || !r.p || r.p.length < 4) continue;
       ctx.lineWidth = Math.max(2.0, 9.5 * pxPerM);
       strokeFlatPolyline(ctx, r.p, bx0, bz0, sx, sz);
     }
@@ -412,7 +417,7 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
       ctx.strokeStyle = 'rgba(72, 76, 80, 0.42)';
       for (let i = 0; i < roads.length; i++) {
         const r = roads[i];
-        if (r.c === 'service' || !r.p || r.p.length < 4) continue;
+        if (r.underground || r.c === 'service' || !r.p || r.p.length < 4) continue;
         const w = r.c === 'trunk' ? 17 : r.c === 'primary' ? 14 : r.c === 'secondary' ? 11.5 : r.c === 'tertiary' ? 9 : 6.8;
         ctx.lineWidth = Math.max(1.5, w * pxPerM);
         strokeFlatPolyline(ctx, r.p, bx0, bz0, sx, sz);

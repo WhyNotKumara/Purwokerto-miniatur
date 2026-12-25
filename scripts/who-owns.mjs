@@ -28,7 +28,7 @@ const BESPOKE_OWNERS = [
   { match: /rita|supermall|swiss/, name: 'Rita SuperMall', id: 'w196614979', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/rita-supermall.md' },
   { match: /teratai/, name: 'Menara Pandang Teratai', id: 'coord:-7.43145,109.23261', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/menara-teratai.md' },
   { match: /stasiun|skybridge|hall timur|pintu barat/, name: 'Stasiun Purwokerto', id: 'w190400100', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/stasiun-purwokerto.md' },
-  { match: /satria|gor|stadion/, name: 'GOR Satria Purwokerto', id: 'w194870438', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/gor-satria.md' },
+  { match: /satria|gor|stadion|sasana krida/, name: 'GOR Satria Purwokerto & Gedung Sasana Krida Raga', id: 'w194870438,w850612421', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/gor-satria.md' },
   { match: /\bump\b|dukuhwaluh|ahmad dahlan|fachruddin|ukhuwah/, name: 'Kampus I UMP Dukuhwaluh & Masjid K.H. Ahmad Dahlan', id: 'w1320772638,w211424676,w863181568', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/ump-dukuhwaluh.md' },
   { match: /unsoed|rektorat|w190030574/, name: 'Rektorat Unsoed', id: 'w190030574', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/unsoed.md' },
   { match: /lokawisata|kebun raya|pancuran|baturraden|gumawang|teratai baturraden/, name: 'Lokawisata & Kebun Raya Baturraden', id: 'w988461595,w916796106', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/lokawisata-baturraden.md' },

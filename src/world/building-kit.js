@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HARDWARE_PROFILE } from '../config.js';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
+import { PURWOKERTO_TIMUR_UPGRADED_IDS } from './landmarks/alun-alun-landmarks.js';
 
 /**
  * Procedural texture & spatially chunked volumetric building extrusion engine
@@ -8,11 +9,25 @@ import { clamp, hashString, mulberry32 } from '../core/math.js';
  *
  * Uses neutral greyscale/white repeating CanvasTextures multiplied by compact
  * per-building Uint8 normalized vertex colors with baked ground-contact AO so
- * ALL ~85,251 real OSM buildings render across all 6 regions with rich
- * Indonesian architectural variety and minimal GPU draw calls on iGPU hardware.
+ * ALL real OSM + Overture Maps buildings render across active regions with rich
+ * Indonesian architectural variety (gable/pelana, hip/limasan, flat/parapet),
+ * clear Rumah / Ruko Koridor Komersial / Gedung Besar typology, true 3D
+ * recessed windows/doors/canopies near camera, and minimal GPU draw calls on
+ * iGPU hardware (ASUS Vivobook Go 14, 8 GB RAM).
  *
  * ZERO Math.random, ZERO external PNGs, ZERO shader-patch hooks.
  */
+
+const RUNNING_FIELD_ANOMALY_ID = 'w867542264';
+
+const PWT_TIMUR_CORRIDOR_RX = /soeharso|suharso|soeparno|sudirman|soedirman|bambang suprapto|kombas|isdiman|gatot subroto|martadire|tendean|dr\.?\s*angka|dokt[eo]r\s*angka/i;
+
+const NEAR_RELIEF_RADIUS_M = 340;
+const FULL_RELIEF_RADIUS_M = 250;
+
+function isInBagian4ExclusionBox(cx, cz) {
+  return cx >= -660 && cx <= -250 && cz >= -210 && cz <= 260;
+}
 
 function makeCanvas(size = 256) {
   const canvas = document.createElement('canvas');
@@ -37,7 +52,7 @@ export function createProceduralTextures() {
 
   // Neutral residential stucco with 3 floors of high-contrast recessed windows & sills
   const makeWallResNeutral = () => {
-    const rng = mulberry32(hashString('wall-res-neutral-v3'));
+    const rng = mulberry32(hashString('wall-res-neutral-v4'));
     const { canvas, ctx } = makeCanvas(256);
     ctx.fillStyle = '#f8f7f3';
     ctx.fillRect(0, 0, 256, 256);
@@ -88,18 +103,21 @@ export function createProceduralTextures() {
     return finalizeTexture(canvas, 1, 1);
   };
 
-  // Neutral commercial / ruko / office facade with continuous cerulean curtain glazing
+  // Neutral commercial / ruko facade with crisp shophouse glazing & spandrel bands
   const makeWallCommNeutral = () => {
-    const rng = mulberry32(hashString('wall-comm-neutral-v3'));
+    const rng = mulberry32(hashString('wall-comm-neutral-v4'));
     const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#f2f4f7';
+    ctx.fillStyle = '#f4f6f8';
     ctx.fillRect(0, 0, 256, 256);
     const floors = 4;
     const fh = 256 / floors;
     for (let f = 0; f < floors; f++) {
       const y0 = f * fh;
-      ctx.fillStyle = 'rgba(20,28,38,0.22)';
-      ctx.fillRect(0, y0, 256, 6);
+      // Crisp architectural spandrel & recessed shadow reveal
+      ctx.fillStyle = '#dfe4e9';
+      ctx.fillRect(0, y0, 256, 5);
+      ctx.fillStyle = 'rgba(18,26,36,0.24)';
+      ctx.fillRect(0, y0 + 5, 256, 6);
       const cols = 6;
       const cw = 256 / cols;
       for (let c = 0; c < cols; c++) {
@@ -107,14 +125,14 @@ export function createProceduralTextures() {
         const w = cw - 8;
         const h = f === floors - 1 ? fh - 15 : fh - 20;
         const y = y0 + (f === floors - 1 ? 9 : 11);
-        // Deep shadow reveal
-        ctx.fillStyle = '#182b3a';
+        // Deep recessed reveal
+        ctx.fillStyle = '#152735';
         ctx.fillRect(x - 1.5, y - 2.5, w + 3, h + 4);
         // Cerulean-navy reflective curtain glass
-        ctx.fillStyle = rng() > 0.45 ? '#315d7a' : '#24465e';
+        ctx.fillStyle = rng() > 0.45 ? '#2d5a78' : '#20425a';
         ctx.fillRect(x, y, w, h);
         // Crisp diagonal sky reflection band
-        ctx.fillStyle = 'rgba(225,244,255,0.34)';
+        ctx.fillStyle = 'rgba(225,244,255,0.36)';
         ctx.beginPath();
         ctx.moveTo(x + 1, y + h - 1);
         ctx.lineTo(x + w * 0.48, y + 1);
@@ -123,46 +141,55 @@ export function createProceduralTextures() {
         ctx.closePath();
         ctx.fill();
       }
-      ctx.fillStyle = '#f5f3ee';
+      ctx.fillStyle = '#f5f4f0';
       ctx.fillRect(0, y0 + fh - 6, 256, 6);
     }
     return finalizeTexture(canvas, 1, 1);
   };
 
-  // Neutral civic / institutional facade with crisp pilasters & reflective bays
+  // Neutral civic / institutional facade with structured cornices & recessed horizontal glazing ribbons
   const makeWallCivicNeutral = () => {
     const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#f8f6f0';
+    ctx.fillStyle = '#f8f6f1';
     ctx.fillRect(0, 0, 256, 256);
-    for (let f = 0; f < 3; f++) {
-      const y0 = f * (256 / 3);
-      ctx.fillStyle = '#e5e2d8';
-      ctx.fillRect(0, y0, 256, 7);
-      ctx.fillStyle = 'rgba(24,28,34,0.16)';
-      ctx.fillRect(0, y0 + 7, 256, 6);
+    const floors = 3;
+    const fh = 256 / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * fh;
+      // Structured horizontal institutional cornice band & shadow line
+      ctx.fillStyle = '#e4e0d6';
+      ctx.fillRect(0, y0, 256, 8);
+      ctx.fillStyle = 'rgba(22,26,32,0.20)';
+      ctx.fillRect(0, y0 + 8, 256, 6);
+
+      // Continuous recessed horizontal glazing ribbon broken by crisp pilasters
+      const ry = y0 + 22;
+      const rh = fh - 40;
+      ctx.fillStyle = '#192935';
+      ctx.fillRect(0, ry - 4, 256, rh + 6);
+      ctx.fillStyle = '#29536e';
+      ctx.fillRect(0, ry, 256, rh);
+
+      // Soft horizontal sky glint along ribbon
+      ctx.fillStyle = 'rgba(222,242,255,0.28)';
+      ctx.fillRect(0, ry + 3, 256, rh * 0.34);
+
+      // Mullions and thick stone pilasters
       for (let c = 0; c < 4; c++) {
-        const x = c * 64 + 16;
-        // Pilaster
-        ctx.fillStyle = '#f0ede4';
-        ctx.fillRect(x - 9, y0 + 7, 6, 77);
-        // Deep lintel & recessed window bay
-        ctx.fillStyle = '#1b2a36';
-        ctx.fillRect(x - 2, y0 + 14, 36, 58);
-        ctx.fillStyle = '#2d5773';
-        ctx.fillRect(x + 1, y0 + 18, 30, 52);
-        // Diagonal glint
-        ctx.fillStyle = 'rgba(225,244,255,0.32)';
-        ctx.beginPath();
-        ctx.moveTo(x + 3, y0 + 68);
-        ctx.lineTo(x + 14, y0 + 20);
-        ctx.lineTo(x + 22, y0 + 20);
-        ctx.lineTo(x + 11, y0 + 68);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#f5f3ee';
-        ctx.fillRect(x + 15, y0 + 18, 2.5, 52);
-        ctx.fillRect(x - 3, y0 + 70, 38, 4.5);
+        const px = c * 64;
+        // Stone pilaster separating ribbon bays
+        ctx.fillStyle = '#f2efe7';
+        ctx.fillRect(px, y0 + 8, 12, fh - 14);
+        ctx.fillStyle = 'rgba(24,28,34,0.16)';
+        ctx.fillRect(px + 12, ry - 2, 3, rh + 2);
+        // Fine vertical window mullions inside bay
+        ctx.fillStyle = '#dfe3e6';
+        ctx.fillRect(px + 30, ry, 2, rh);
+        ctx.fillRect(px + 48, ry, 2, rh);
       }
+      // Crisp continuous stone sill beneath glazing ribbon
+      ctx.fillStyle = '#f5f2ea';
+      ctx.fillRect(0, ry + rh, 256, 6);
     }
     return finalizeTexture(canvas, 1, 1);
   };
@@ -425,57 +452,93 @@ function toLinearRGB(hex) {
   return [_tmpCol.r, _tmpCol.g, _tmpCol.b];
 }
 
-// 7 sunlit Indonesian stucco/plaster wall tones + commercial tints
+// 10 sunlit Indonesian residential plaster/stucco tones (Mode Cerah lively variety)
 const WALL_PALETTE = [
-  toLinearRGB('#f2ece0'),
-  toLinearRGB('#ebdcbe'),
-  toLinearRGB('#dce4eb'),
-  toLinearRGB('#cfe0d0'),
-  toLinearRGB('#c9dce9'),
-  toLinearRGB('#e2bba4'),
-  toLinearRGB('#e6e2d8'),
+  toLinearRGB('#f4efe3'), // sunlit warm ivory
+  toLinearRGB('#efe6d2'), // soft cream
+  toLinearRGB('#e4d5bc'), // pale sandstone
+  toLinearRGB('#f2e5bd'), // buttercream
+  toLinearRGB('#d9dfe3'), // cool light concrete grey
+  toLinearRGB('#cfe0d2'), // soft sage-tinted plaster
+  toLinearRGB('#d3e1ea'), // pale sky plaster
+  toLinearRGB('#e5c3b0'), // muted dusty terracotta/peach accent
+  toLinearRGB('#e6dfd3'), // warm stone beige
+  toLinearRGB('#eaeae6'), // crisp off-white
 ];
 
+// Crisp modern commercial / ruko corridor wall palette (clearly distinct from residential)
 const COMM_WALL_PALETTE = [
-  toLinearRGB('#f2f5f6'),
-  toLinearRGB('#c2d3de'),
-  toLinearRGB('#ece4d3'),
-  toLinearRGB('#9aafc3'),
+  toLinearRGB('#eff3f6'), // crisp commercial white-grey
+  toLinearRGB('#cfd9e2'), // modern architectural cool grey
+  toLinearRGB('#f3efe6'), // bright commercial ivory
+  toLinearRGB('#b7cad8'), // steel-blue commercial facade
+  toLinearRGB('#e8e2d5'), // warm alabaster ruko
+  toLinearRGB('#c7cfd6'), // sleek light slate plaster
 ];
 
+// Dignified institutional light-stone/concrete palettes for Gedung Besar / Civic
 const CIVIC_WALL_PALETTE = [
-  toLinearRGB('#f5f1e6'),
-  toLinearRGB('#ece4d0'),
-  toLinearRGB('#e2e8ec'),
+  toLinearRGB('#f4f0e6'), // institutional limestone ivory
+  toLinearRGB('#ebe3cf'), // warm travertine cream
+  toLinearRGB('#dfe5e9'), // crisp institutional concrete
+  toLinearRGB('#e7dec9'), // pale heritage sand
 ];
 
-// 7 crisp Indonesian roof mixes tuned for bright AgX sunlight:
+// Rich non-uniform Indonesian roof palette (terracotta balanced with clay brown,
+// warm ochre, dark espresso, charcoal slate/beton, cool zinc grey-blue, and concrete)
 const ROOF_TERRACOTTA = [
-  toLinearRGB('#dc8058'),
-  toLinearRGB('#b85338'),
-  toLinearRGB('#a04632'),
-  toLinearRGB('#ce6c42'),
+  toLinearRGB('#cf6b42'),
+  toLinearRGB('#c25c3a'),
+  toLinearRGB('#b35034'),
+  toLinearRGB('#d6784c'),
+];
+const ROOF_CLAY_BROWN = [
+  toLinearRGB('#945b3c'),
+  toLinearRGB('#855339'),
+  toLinearRGB('#9f6744'),
+];
+const ROOF_OCHRE_CLAY = [
+  toLinearRGB('#a96d45'),
+  toLinearRGB('#b87b4d'),
 ];
 const ROOF_ESPRESSO = [
-  toLinearRGB('#694734'),
-  toLinearRGB('#7a543d'),
+  toLinearRGB('#5c3e32'),
+  toLinearRGB('#6a4838'),
 ];
 const ROOF_CHARCOAL = [
-  toLinearRGB('#4f5660'),
-  toLinearRGB('#67707a'),
+  toLinearRGB('#494e54'),
+  toLinearRGB('#5a5650'),
+  toLinearRGB('#535961'),
 ];
 const ROOF_ZINC = [
-  toLinearRGB('#94a0aa'),
-  toLinearRGB('#7e8992'),
+  toLinearRGB('#5d6e78'),
+  toLinearRGB('#6e808c'),
+  toLinearRGB('#7d8e98'),
 ];
 const ROOF_SAGE_METAL = [
-  toLinearRGB('#3d7360'),
-  toLinearRGB('#396d7d'),
+  toLinearRGB('#466d62'),
+  toLinearRGB('#496875'),
 ];
 const ROOF_CONCRETE = [
-  toLinearRGB('#9ea3a6'),
-  toLinearRGB('#898e92'),
+  toLinearRGB('#8f9498'),
+  toLinearRGB('#9ea2a4'),
+  toLinearRGB('#7e8388'),
+  toLinearRGB('#a6a49d'),
 ];
+
+// Curated muted Indonesian shophouse canopy / awning hex tints (zero brands/stickers)
+const AWNING_HEX_PALETTE = [
+  0x2d526b, // deep slate blue
+  0x2c5d47, // tropical forest green
+  0x7c3b32, // muted burgundy-terracotta
+  0x8e6534, // warm ochre canvas
+  0x444b52, // architectural charcoal
+  0xb8b2a4, // clean warm concrete-canvas
+];
+
+const TURF_LIGHT_RGB = toLinearRGB('#59a43b');
+const TURF_DARK_RGB = toLinearRGB('#4b9031');
+const TURF_CURB_RGB = toLinearRGB('#3b6f28');
 
 function packU8(v) {
   const n = Math.round(v * 255);
@@ -516,6 +579,165 @@ function ensureOutwardRing(ring) {
     out[i * 2 + 1] = ring[src + 1];
   }
   return out;
+}
+
+/**
+ * Compute footprint area, bounding box, aspect ratio, and clean 4-corner OBB
+ * for rectangular / near-rectangular footprints (4 to 8 vertices) so true
+ * pelana (gable) roofs align cleanly with building walls.
+ */
+function analyzeFootprint(ring) {
+  const n = Math.floor(ring.length / 2);
+  const area = Math.abs(signedAreaXZ(ring));
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  let longestLenSq = 0;
+  let longDx = 1;
+  let longDz = 0;
+
+  for (let i = 0; i < n; i++) {
+    const vx = ring[i * 2];
+    const vz = ring[i * 2 + 1];
+    if (vx < minX) minX = vx;
+    if (vx > maxX) maxX = vx;
+    if (vz < minZ) minZ = vz;
+    if (vz > maxZ) maxZ = vz;
+    const j = (i + 1) % n;
+    const dx = ring[j * 2] - vx;
+    const dz = ring[j * 2 + 1] - vz;
+    const l2 = dx * dx + dz * dz;
+    if (l2 > longestLenSq) {
+      longestLenSq = l2;
+      longDx = dx;
+      longDz = dz;
+    }
+  }
+
+  const spanX = maxX - minX;
+  const spanZ = maxZ - minZ;
+
+  if (n === 4) {
+    const d01 = Math.hypot(ring[2] - ring[0], ring[3] - ring[1]);
+    const d12 = Math.hypot(ring[4] - ring[2], ring[5] - ring[3]);
+    const d23 = Math.hypot(ring[6] - ring[4], ring[7] - ring[5]);
+    const d30 = Math.hypot(ring[0] - ring[6], ring[1] - ring[7]);
+    const lenA = (d01 + d23) * 0.5;
+    const lenB = (d12 + d30) * 0.5;
+    const aspectRatio = Math.max(lenA, lenB) / Math.max(0.5, Math.min(lenA, lenB));
+    return { area, minX, maxX, minZ, maxZ, spanX, spanZ, aspectRatio, gableRing: ring };
+  }
+
+  let gableRing = null;
+  let aspectRatio = Math.max(spanX, spanZ) / Math.max(0.5, Math.min(spanX, spanZ));
+  if (n >= 5 && n <= 8 && longestLenSq > 0.25) {
+    const lLen = Math.sqrt(longestLenSq);
+    const ux = longDx / lLen;
+    const uz = longDz / lLen;
+    const vx = -uz;
+    const vz = ux;
+    let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const px = ring[i * 2];
+      const pz = ring[i * 2 + 1];
+      const pu = px * ux + pz * uz;
+      const pv = px * vx + pz * vz;
+      if (pu < uMin) uMin = pu;
+      if (pu > uMax) uMax = pu;
+      if (pv < vMin) vMin = pv;
+      if (pv > vMax) vMax = pv;
+    }
+    const uSpan = uMax - uMin;
+    const vSpan = vMax - vMin;
+    const obbArea = uSpan * vSpan;
+    if (obbArea > 1 && area / obbArea >= 0.88) {
+      aspectRatio = Math.max(uSpan, vSpan) / Math.max(0.5, Math.min(uSpan, vSpan));
+      const obb = [
+        uMin * ux + vMin * vx, uMin * uz + vMin * vz,
+        uMin * ux + vMax * vx, uMin * uz + vMax * vz,
+        uMax * ux + vMax * vx, uMax * uz + vMax * vz,
+        uMax * ux + vMin * vx, uMax * uz + vMin * vz,
+      ];
+      gableRing = ensureOutwardRing(obb);
+    }
+  }
+
+  return { area, minX, maxX, minZ, maxZ, spanX, spanZ, aspectRatio, gableRing };
+}
+
+/**
+ * Spatial segment grid for fast <= 28 m corridor frontage checks on
+ * verified Purwokerto Timur commercial corridors.
+ */
+function buildCorridorSpatialIndex(roads, cellSize = 60) {
+  const segs = [];
+  const grid = new Map();
+
+  for (let i = 0; i < (roads || []).length; i++) {
+    const r = roads[i];
+    if (!r || r.underground || !r.p || r.p.length < 4) continue;
+    const isMajor = r.c === 'primary' || r.c === 'secondary';
+    const isNamedCorridor = (r.c === 'tertiary' || r.c === 'trunk') && PWT_TIMUR_CORRIDOR_RX.test(r.n || '');
+    if (!isMajor && !isNamedCorridor) continue;
+
+    const p = r.p;
+    for (let k = 0; k < p.length - 2; k += 2) {
+      const ax = p[k];
+      const az = p[k + 1];
+      const bx = p[k + 2];
+      const bz = p[k + 3];
+      if (Math.hypot(bx - ax, bz - az) < 0.2) continue;
+      const idx = segs.length;
+      segs.push([ax, az, bx, bz]);
+
+      const minGx = Math.floor((Math.min(ax, bx) - 32) / cellSize);
+      const maxGx = Math.floor((Math.max(ax, bx) + 32) / cellSize);
+      const minGz = Math.floor((Math.min(az, bz) - 32) / cellSize);
+      const maxGz = Math.floor((Math.max(az, bz) + 32) / cellSize);
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        for (let gz = minGz; gz <= maxGz; gz++) {
+          const key = `${gx},${gz}`;
+          let arr = grid.get(key);
+          if (!arr) {
+            arr = [];
+            grid.set(key, arr);
+          }
+          arr.push(idx);
+        }
+      }
+    }
+  }
+
+  return function findNearestCorridor(px, pz, maxDistM = 28) {
+    const gx = Math.floor(px / cellSize);
+    const gz = Math.floor(pz / cellSize);
+    const arr = grid.get(`${gx},${gz}`);
+    if (!arr) return null;
+
+    let bestDistSq = maxDistM * maxDistM;
+    let bestQx = 0;
+    let bestQz = 0;
+    let found = false;
+
+    for (let i = 0; i < arr.length; i++) {
+      const s = segs[arr[i]];
+      const ax = s[0], az = s[1], bx = s[2], bz = s[3];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const l2 = dx * dx + dz * dz;
+      let t = l2 > 1e-6 ? ((px - ax) * dx + (pz - az) * dz) / l2 : 0;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      const qx = ax + t * dx;
+      const qz = az + t * dz;
+      const d2 = (px - qx) * (px - qx) + (pz - qz) * (pz - qz);
+      if (d2 <= bestDistSq) {
+        bestDistSq = d2;
+        bestQx = qx;
+        bestQz = qz;
+        found = true;
+      }
+    }
+    return found ? { distSq: bestDistSq, rx: bestQx, rz: bestQz } : null;
+  };
 }
 
 /**
@@ -657,7 +879,6 @@ function pushCorniceBand(bucket, ring, yMid, bandH, outDist, rgb) {
 
   const tr = packU8(rgb[0] * 1.12), tg = packU8(rgb[1] * 1.12), tb = packU8(rgb[2] * 1.12);
   const lr = packU8(rgb[0] * 0.98), lg = packU8(rgb[1] * 0.98), lb = packU8(rgb[2] * 0.98);
-  const br = packU8(rgb[0] * 0.66), bg = packU8(rgb[1] * 0.66), bb = packU8(rgb[2] * 0.66);
 
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
@@ -683,7 +904,131 @@ function pushCorniceBand(bucket, ring, yMid, bandH, outDist, rgb) {
   }
 }
 
-function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb, gable = false) {
+function pushTriUpward(bucket, ax, ay, az, bx, by, bz, cxp, cyp, czp, uA, vA, uB, vB, uC, vC, cAR, cAG, cAB, cBR, cBG, cBB, cCR, cCG, cCB) {
+  const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+  const e2x = cxp - ax, e2y = cyp - ay, e2z = czp - az;
+  let nx = e1y * e2z - e1z * e2y;
+  let ny = e1z * e2x - e1x * e2z;
+  let nz = e1x * e2y - e1y * e2x;
+  const nLen = Math.hypot(nx, ny, nz) || 1;
+  if (ny < 0) {
+    nx = -nx; ny = -ny; nz = -nz;
+  }
+  const inx = packI8(nx / nLen);
+  const iny = packI8(ny / nLen);
+  const inz = packI8(nz / nLen);
+  bucket.pos.push(ax, ay, az, bx, by, bz, cxp, cyp, czp);
+  bucket.norm.push(inx, iny, inz, inx, iny, inz, inx, iny, inz);
+  bucket.col.push(cAR, cAG, cAB, cBR, cBG, cBB, cCR, cCG, cCB);
+  bucket.uv.push(uA, vA, uB, vB, uC, vC);
+}
+
+/**
+ * True Indonesian pelana (gable) roof with overhanging eaves, bargeboard fascia
+ * lips, crisp straight ridge, wall-colored triangular gable end tympanums pushed
+ * to wallBucket, and optional stepped parapet lip for commercial corridor ruko.
+ */
+function pushOverhangingGableRoof(roofBucket, wallBucket, ring4, eaveY, peakBoost, tileScale, roofRgb, wallRgb, steppedParapet = false) {
+  const offR = offsetRing(ring4, 0.46);
+  const fasciaBot = eaveY - 0.22;
+  const peakY = eaveY + peakBoost;
+
+  const p = [
+    [ring4[0], ring4[1]], [ring4[2], ring4[3]], [ring4[4], ring4[5]], [ring4[6], ring4[7]],
+  ];
+  const op = [
+    [offR[0], offR[1]], [offR[2], offR[3]], [offR[4], offR[5]], [offR[6], offR[7]],
+  ];
+
+  const d01 = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]);
+  const d12 = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]);
+  const d23 = Math.hypot(p[3][0] - p[2][0], p[3][1] - p[2][1]);
+  const d30 = Math.hypot(p[0][0] - p[3][0], p[0][1] - p[3][1]);
+  const lenA = (d01 + d23) * 0.5;
+  const lenB = (d12 + d30) * 0.5;
+  const shift = lenB > lenA ? 1 : 0;
+
+  // Long eaves: 0->1 and 2->3; short gable ends: 1->2 and 3->0
+  const rv0 = p[shift], rv1 = p[(shift + 1) % 4], rv2 = p[(shift + 2) % 4], rv3 = p[(shift + 3) % 4];
+  const ov0 = op[shift], ov1 = op[(shift + 1) % 4], ov2 = op[(shift + 2) % 4], ov3 = op[(shift + 3) % 4];
+
+  const or0x = (ov3[0] + ov0[0]) * 0.5, or0z = (ov3[1] + ov0[1]) * 0.5;
+  const or1x = (ov1[0] + ov2[0]) * 0.5, or1z = (ov1[1] + ov2[1]) * 0.5;
+  const rm0x = (rv3[0] + rv0[0]) * 0.5, rm0z = (rv3[1] + rv0[1]) * 0.5;
+  const rm1x = (rv1[0] + rv2[0]) * 0.5, rm1z = (rv1[1] + rv2[1]) * 0.5;
+
+  const pr = packU8(roofRgb[0] * 1.12), pg = packU8(roofRgb[1] * 1.12), pb = packU8(roofRgb[2] * 1.12);
+  const er = packU8(roofRgb[0] * 0.90), eg = packU8(roofRgb[1] * 0.90), eb = packU8(roofRgb[2] * 0.90);
+  const fr = packU8(roofRgb[0] * 0.74), fg = packU8(roofRgb[1] * 0.74), fb = packU8(roofRgb[2] * 0.74);
+
+  const shortLen = Math.min(lenA, lenB);
+  const longLen = Math.max(lenA, lenB);
+  const sL = Math.hypot(shortLen * 0.5 + 0.46, peakBoost) / tileScale;
+  const eL = (longLen + 0.92) / tileScale;
+
+  // 1. Two crisp rectangular roof slopes
+  pushTriUpward(roofBucket, ov0[0], eaveY, ov0[1], ov1[0], eaveY, ov1[1], or1x, peakY, or1z, 0, 0, eL, 0, eL, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+  pushTriUpward(roofBucket, ov0[0], eaveY, ov0[1], or1x, peakY, or1z, or0x, peakY, or0z, 0, 0, eL, sL, 0, sL, er, eg, eb, pr, pg, pb, pr, pg, pb);
+
+  pushTriUpward(roofBucket, ov2[0], eaveY, ov2[1], ov3[0], eaveY, ov3[1], or0x, peakY, or0z, 0, 0, eL, 0, eL, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+  pushTriUpward(roofBucket, ov2[0], eaveY, ov2[1], or0x, peakY, or0z, or1x, peakY, or1z, 0, 0, eL, sL, 0, sL, er, eg, eb, pr, pg, pb, pr, pg, pb);
+
+  // 2. Eave fascia lips along the two long eaves
+  const pushFasciaQuad = (ax, ay0, az, bx, by0, bz, ay1, by1) => {
+    const el = Math.hypot(bx - ax, bz - az);
+    if (el < 0.12) return;
+    const nx = packI8(-(bz - az) / el);
+    const nz = packI8((bx - ax) / el);
+    roofBucket.pos.push(ax, ay0, az, bx, by0, bz, bx, by1, bz, ax, ay0, az, bx, by1, bz, ax, ay1, az);
+    roofBucket.norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    roofBucket.col.push(fr, fg, fb, fr, fg, fb, er, eg, eb, fr, fg, fb, er, eg, eb, er, eg, eb);
+    roofBucket.uv.push(0, 0, el / tileScale, 0, el / tileScale, 0.08, 0, 0, el / tileScale, 0.08, 0, 0.08);
+  };
+  pushFasciaQuad(ov0[0], fasciaBot, ov0[1], ov1[0], fasciaBot, ov1[1], eaveY, eaveY);
+  pushFasciaQuad(ov2[0], fasciaBot, ov2[1], ov3[0], fasciaBot, ov3[1], eaveY, eaveY);
+
+  // 3. Sloped bargeboard rake trims on both overhanging gable ends
+  const rakeDrop = 0.20;
+  pushFasciaQuad(ov1[0], eaveY - rakeDrop, ov1[1], or1x, peakY - rakeDrop, or1z, eaveY, peakY);
+  pushFasciaQuad(or1x, peakY - rakeDrop, or1z, ov2[0], eaveY - rakeDrop, ov2[1], peakY, eaveY);
+  pushFasciaQuad(ov3[0], eaveY - rakeDrop, ov3[1], or0x, peakY - rakeDrop, or0z, eaveY, peakY);
+  pushFasciaQuad(or0x, peakY - rakeDrop, or0z, ov0[0], eaveY - rakeDrop, ov0[1], peakY, eaveY);
+
+  // 4. Vertical wall-colored triangular gable end tympanums (gunungan) on exact wall plane
+  const wBotR = packU8(wallRgb[0] * 0.96), wBotG = packU8(wallRgb[1] * 0.96), wBotB = packU8(wallRgb[2] * 0.96);
+  const wTopR = packU8(wallRgb[0] * 1.06), wTopG = packU8(wallRgb[1] * 1.06), wTopB = packU8(wallRgb[2] * 1.06);
+  const tympPeakY = steppedParapet ? peakY + 0.34 : peakY;
+
+  const pushGableEndWall = (ax, az, bx, bz, mx, mz) => {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const el = Math.hypot(dx, dz);
+    if (el < 0.15) return;
+    const nx = packI8(-dz / el);
+    const nz = packI8(dx / el);
+    // Outward CCW winding verified for signedAreaXZ < 0
+    wallBucket.pos.push(ax, eaveY, az, bx, eaveY, bz, mx, tympPeakY, mz);
+    wallBucket.norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    wallBucket.col.push(wBotR, wBotG, wBotB, wBotR, wBotG, wBotB, wTopR, wTopG, wTopB);
+    wallBucket.uv.push(0, 0, 0.12, 0, 0.06, 0.12);
+    if (steppedParapet) {
+      // Raised crisp shophouse stepped-gable parapet lip above eave line
+      const lipY = eaveY + 0.34;
+      wallBucket.pos.push(
+        ax, eaveY, az, bx, eaveY, bz, bx, lipY, bz,
+        ax, eaveY, az, bx, lipY, bz, ax, lipY, az
+      );
+      wallBucket.norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+      wallBucket.col.push(wTopR, wTopG, wTopB, wTopR, wTopG, wTopB, wTopR, wTopG, wTopB, wTopR, wTopG, wTopB, wTopR, wTopG, wTopB, wTopR, wTopG, wTopB);
+      wallBucket.uv.push(0, 0, 0.12, 0, 0.12, 0.05, 0, 0, 0.12, 0.05, 0, 0.05);
+    }
+  };
+
+  pushGableEndWall(rv1[0], rv1[1], rv2[0], rv2[1], rm1x, rm1z);
+  pushGableEndWall(rv3[0], rv3[1], rv0[0], rv0[1], rm0x, rm0z);
+}
+
+function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb) {
   const n = Math.floor(ring.length / 2);
   if (n < 3) return;
   const offR = offsetRing(ring, 0.48);
@@ -696,9 +1041,6 @@ function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb, 
   const er = packU8(rgb[0] * 0.90);
   const eg = packU8(rgb[1] * 0.90);
   const eb = packU8(rgb[2] * 0.90);
-  const sr = packU8(rgb[0] * 0.56);
-  const sg = packU8(rgb[1] * 0.56);
-  const sb = packU8(rgb[2] * 0.56);
   const fr = packU8(rgb[0] * 0.78);
   const fg = packU8(rgb[1] * 0.78);
   const fb = packU8(rgb[2] * 0.78);
@@ -718,27 +1060,11 @@ function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb, 
     const nx = packI8(-(oz1 - oz0) / el);
     const nz = packI8((ox1 - ox0) / el);
 
-    // Fascia lip
     pos.push(ox0, fasciaBot, oz0, ox1, fasciaBot, oz1, ox1, eaveY, oz1, ox0, fasciaBot, oz0, ox1, eaveY, oz1, ox0, eaveY, oz0);
     norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
     col.push(fr, fg, fb, fr, fg, fb, er, eg, eb, fr, fg, fb, er, eg, eb, er, eg, eb);
     uv.push(0, 0, el / tileScale, 0, el / tileScale, 0.08, 0, 0, el / tileScale, 0.08, 0, 0.08);
   }
-
-  const pushTriSlope = (ax, ay, az, bx, by, bz, cxp, cyp, czp, uA, vA, uB, vB, uC, vC, cAR, cAG, cAB, cBR, cBG, cBB, cCR, cCG, cCB) => {
-    const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
-    const e2x = cxp - ax, e2y = cyp - ay, e2z = czp - az;
-    let nx = e1y * e2z - e1z * e2y;
-    let ny = e1z * e2x - e1x * e2z;
-    let nz = e1x * e2y - e1y * e2x;
-    const nLen = Math.hypot(nx, ny, nz) || 1;
-    if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
-    const inx = packI8(nx / nLen), iny = packI8(ny / nLen), inz = packI8(nz / nLen);
-    pos.push(ax, ay, az, bx, by, bz, cxp, cyp, czp);
-    norm.push(inx, iny, inz, inx, iny, inz, inx, iny, inz);
-    col.push(cAR, cAG, cAB, cBR, cBG, cBB, cCR, cCG, cCB);
-    uv.push(uA, vA, uB, vB, uC, vC);
-  };
 
   // 2. Authentic horizontal-ridge hip/limasan roof for rectangular 4-corner footprints
   if (n === 4) {
@@ -753,20 +1079,18 @@ function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb, 
     const lenB = (d12 + d30) * 0.5;
     const ratio = Math.max(lenA, lenB) / Math.max(0.5, Math.min(lenA, lenB));
 
-    if (ratio > 1.18 || gable) {
-      // Shift vertex index so edges 0-1 and 2-3 are the LONG eaves
+    if (ratio > 1.16) {
       const shift = lenB > lenA ? 1 : 0;
       const v0 = p[shift];
       const v1 = p[(shift + 1) % 4];
       const v2 = p[(shift + 2) % 4];
       const v3 = p[(shift + 3) % 4];
-      // Midpoints of the 2 SHORT hip ends
       const m0x = (v3[0] + v0[0]) * 0.5, m0z = (v3[1] + v0[1]) * 0.5;
       const m1x = (v1[0] + v2[0]) * 0.5, m1z = (v1[1] + v2[1]) * 0.5;
       const rdx = m1x - m0x, rdz = m1z - m0z;
       const rSpan = Math.hypot(rdx, rdz);
       const shortLen = Math.min(lenA, lenB);
-      const inset = gable ? 0 : Math.min(shortLen * 0.44, rSpan * 0.34);
+      const inset = Math.min(shortLen * 0.44, rSpan * 0.34);
       const ux = rSpan > 1e-4 ? rdx / rSpan : 1;
       const uz = rSpan > 1e-4 ? rdz / rSpan : 0;
       const r0x = m0x + ux * inset, r0z = m0z + uz * inset;
@@ -775,16 +1099,12 @@ function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb, 
       const sL = Math.hypot(shortLen * 0.5, peakBoost) / tileScale;
       const eL = Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) / tileScale;
       const eS = shortLen / tileScale;
-      // Long trapezoid 1 (v0 -> v1 -> r1 -> r0)
-      pushTriSlope(v0[0], eaveY, v0[1], v1[0], eaveY, v1[1], r1x, peakY, r1z, 0, 0, eL, 0, eL * 0.72, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
-      pushTriSlope(v0[0], eaveY, v0[1], r1x, peakY, r1z, r0x, peakY, r0z, 0, 0, eL * 0.72, sL, eL * 0.28, sL, er, eg, eb, pr, pg, pb, pr, pg, pb);
-      // Long trapezoid 2 (v2 -> v3 -> r0 -> r1)
-      pushTriSlope(v2[0], eaveY, v2[1], v3[0], eaveY, v3[1], r0x, peakY, r0z, 0, 0, eL, 0, eL * 0.72, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
-      pushTriSlope(v2[0], eaveY, v2[1], r0x, peakY, r0z, r1x, peakY, r1z, 0, 0, eL * 0.72, sL, eL * 0.28, sL, er, eg, eb, pr, pg, pb, pr, pg, pb);
-      // Short hip triangle 1 (v1 -> v2 -> r1)
-      pushTriSlope(v1[0], eaveY, v1[1], v2[0], eaveY, v2[1], r1x, peakY, r1z, 0, 0, eS, 0, eS * 0.5, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
-      // Short hip triangle 2 (v3 -> v0 -> r0)
-      pushTriSlope(v3[0], eaveY, v3[1], v0[0], eaveY, v0[1], r0x, peakY, r0z, 0, 0, eS, 0, eS * 0.5, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+      pushTriUpward(bucket, v0[0], eaveY, v0[1], v1[0], eaveY, v1[1], r1x, peakY, r1z, 0, 0, eL, 0, eL * 0.72, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+      pushTriUpward(bucket, v0[0], eaveY, v0[1], r1x, peakY, r1z, r0x, peakY, r0z, 0, 0, eL * 0.72, sL, eL * 0.28, sL, er, eg, eb, pr, pg, pb, pr, pg, pb);
+      pushTriUpward(bucket, v2[0], eaveY, v2[1], v3[0], eaveY, v3[1], r0x, peakY, r0z, 0, 0, eL, 0, eL * 0.72, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+      pushTriUpward(bucket, v2[0], eaveY, v2[1], r0x, peakY, r0z, r1x, peakY, r1z, 0, 0, eL * 0.72, sL, eL * 0.28, sL, er, eg, eb, pr, pg, pb, pr, pg, pb);
+      pushTriUpward(bucket, v1[0], eaveY, v1[1], v2[0], eaveY, v2[1], r1x, peakY, r1z, 0, 0, eS, 0, eS * 0.5, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+      pushTriUpward(bucket, v3[0], eaveY, v3[1], v0[0], eaveY, v0[1], r0x, peakY, r0z, 0, 0, eS, 0, eS * 0.5, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
       return;
     }
   }
@@ -806,7 +1126,8 @@ function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb, 
     const edgeLen = Math.hypot(x1 - x0, z1 - z0);
     if (edgeLen < 0.12) continue;
     const slopeLen = Math.hypot((x0 + x1) * 0.5 - cx, (z0 + z1) * 0.5 - cz, peakBoost);
-    pushTriSlope(
+    pushTriUpward(
+      bucket,
       cx, peakY, cz, x0, eaveY, z0, x1, eaveY, z1,
       (edgeLen * 0.5) / tileScale, slopeLen / tileScale, 0, 0, edgeLen / tileScale, 0,
       pr, pg, pb, er, eg, eb, er, eg, eb
@@ -899,6 +1220,122 @@ function pushFlatRoofWithParapet(bucket, ring, topY, tileScale, rgb, parapetH = 
   }
 }
 
+/**
+ * Ground-hugging green athletic turf field pad (0.22 m thick) for OSM tagging
+ * anomaly w867542264 (Mersi running field), preserving exact building count
+ * without touching raw OSM data.
+ */
+function pushAthleticTurfPad(bucket, ring, sampler) {
+  const n = Math.floor(ring.length / 2);
+  if (n < 3) return;
+  const padThick = 0.22;
+  const skirtDepth = 0.36;
+  const tileScale = 16;
+
+  // Subdivide 4-corner field into a 6x6 terrain-hugging grid with subtle turf stripes
+  if (n === 4) {
+    const x0 = ring[0], z0 = ring[1];
+    const x1 = ring[2], z1 = ring[3];
+    const x2 = ring[4], z2 = ring[5];
+    const x3 = ring[6], z3 = ring[7];
+    const segU = 6;
+    const segV = 6;
+    const bilerp = (u, v) => {
+      const a0 = (1 - u) * (1 - v);
+      const a1 = u * (1 - v);
+      const a2 = u * v;
+      const a3 = (1 - u) * v;
+      const px = a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3;
+      const pz = a0 * z0 + a1 * z1 + a2 * z2 + a3 * z3;
+      const py = sampler.getTerrainHeight(px, pz) + padThick;
+      return [px, py, pz];
+    };
+
+    for (let iv = 0; iv < segV; iv++) {
+      const v0 = iv / segV;
+      const v1 = (iv + 1) / segV;
+      const stripeRgb = iv % 2 === 0 ? TURF_LIGHT_RGB : TURF_DARK_RGB;
+      const cr = packU8(stripeRgb[0]);
+      const cg = packU8(stripeRgb[1]);
+      const cb = packU8(stripeRgb[2]);
+      for (let iu = 0; iu < segU; iu++) {
+        const u0 = iu / segU;
+        const u1 = (iu + 1) / segU;
+        const p00 = bilerp(u0, v0);
+        const p10 = bilerp(u1, v0);
+        const p11 = bilerp(u1, v1);
+        const p01 = bilerp(u0, v1);
+        pushTriUpward(
+          bucket,
+          p00[0], p00[1], p00[2], p01[0], p01[1], p01[2], p11[0], p11[1], p11[2],
+          p00[0] / tileScale, p00[2] / tileScale, p01[0] / tileScale, p01[2] / tileScale, p11[0] / tileScale, p11[2] / tileScale,
+          cr, cg, cb, cr, cg, cb, cr, cg, cb
+        );
+        pushTriUpward(
+          bucket,
+          p00[0], p00[1], p00[2], p11[0], p11[1], p11[2], p10[0], p10[1], p10[2],
+          p00[0] / tileScale, p00[2] / tileScale, p11[0] / tileScale, p11[2] / tileScale, p10[0] / tileScale, p10[2] / tileScale,
+          cr, cg, cb, cr, cg, cb, cr, cg, cb
+        );
+      }
+    }
+  } else {
+    const contour = [];
+    for (let i = 0; i < n; i++) {
+      contour.push(new THREE.Vector2(ring[i * 2], ring[i * 2 + 1]));
+    }
+    const faces = THREE.ShapeUtils.triangulateShape(contour, []);
+    const cr = packU8(TURF_LIGHT_RGB[0]);
+    const cg = packU8(TURF_LIGHT_RGB[1]);
+    const cb = packU8(TURF_LIGHT_RGB[2]);
+    for (let f = 0; f < faces.length; f++) {
+      const tri = faces[f];
+      const ax = contour[tri[0]].x, az = contour[tri[0]].y;
+      const bx = contour[tri[1]].x, bz = contour[tri[1]].y;
+      const cx = contour[tri[2]].x, cz = contour[tri[2]].y;
+      const ay = sampler.getTerrainHeight(ax, az) + padThick;
+      const by = sampler.getTerrainHeight(bx, bz) + padThick;
+      const cy = sampler.getTerrainHeight(cx, cz) + padThick;
+      pushTriUpward(
+        bucket,
+        ax, ay, az, bx, by, bz, cx, cy, cz,
+        ax / tileScale, az / tileScale, bx / tileScale, bz / tileScale, cx / tileScale, cz / tileScale,
+        cr, cg, cb, cr, cg, cb, cr, cg, cb
+      );
+    }
+  }
+
+  // Ground-hugging perimeter curb skirt (0.22 m above terrain down to -0.36 m)
+  const kr = packU8(TURF_CURB_RGB[0]);
+  const kg = packU8(TURF_CURB_RGB[1]);
+  const kb = packU8(TURF_CURB_RGB[2]);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const ax = ring[i * 2], az = ring[i * 2 + 1];
+    const bx = ring[j * 2], bz = ring[j * 2 + 1];
+    const edgeLen = Math.hypot(bx - ax, bz - az);
+    if (edgeLen < 0.2) continue;
+    const steps = Math.max(1, Math.ceil(edgeLen / 18));
+    const nx = packI8(-(bz - az) / edgeLen);
+    const nz = packI8((bx - ax) / edgeLen);
+    for (let s = 0; s < steps; s++) {
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      const px0 = ax + (bx - ax) * t0, pz0 = az + (bz - az) * t0;
+      const px1 = ax + (bx - ax) * t1, pz1 = az + (bz - az) * t1;
+      const g0 = sampler.getTerrainHeight(px0, pz0);
+      const g1 = sampler.getTerrainHeight(px1, pz1);
+      bucket.pos.push(
+        px0, g0 - skirtDepth, pz0, px1, g1 - skirtDepth, pz1, px1, g1 + padThick, pz1,
+        px0, g0 - skirtDepth, pz0, px1, g1 + padThick, pz1, px0, g0 + padThick, pz0
+      );
+      bucket.norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+      bucket.col.push(kr, kg, kb, kr, kg, kb, kr, kg, kb, kr, kg, kb, kr, kg, kb, kr, kg, kb);
+      bucket.uv.push(0, 0, 0.2, 0, 0.2, 0.1, 0, 0, 0.2, 0.1, 0, 0.1);
+    }
+  }
+}
+
 function pushRooftopBox(bucket, cx, cz, w, d, y0, y1, rgb, scale = 6) {
   const hw = w * 0.5;
   const hd = d * 0.5;
@@ -937,7 +1374,7 @@ function pushRooftopBox(bucket, cx, cz, w, d, y0, y1, rgb, scale = 6) {
   uv.push(0, 0, 0, d / scale, w / scale, d / scale, 0, 0, w / scale, d / scale, w / scale, 0);
 }
 
-function buildCompactMesh(bucket, mat, name) {
+function buildCompactMesh(bucket, mat, name, castShadow = true) {
   if (!bucket.pos.length) return null;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bucket.pos), 3));
@@ -948,33 +1385,170 @@ function buildCompactMesh(bucket, mat, name) {
 
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = name;
-  mesh.castShadow = true;
+  mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   return mesh;
 }
 
-function pickBuildingStyle(b) {
+// --- Shared Cached 3D Facade Relief Unit Geometries (Reused Across All Districts) ---
+
+let _cachedRecessFrameGeo = null;
+let _cachedGlazingGeo = null;
+let _cachedAwningGeo = null;
+
+function pushUnitBoxPart(pos, norm, col, x0, x1, y0, y1, z0, z1, aoTop = 1.06, aoFront = 0.96, aoSide = 0.78, aoBot = 0.54) {
+  const pushQuad = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, ao) => {
+    pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz);
+    norm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    col.push(ao, ao, ao, ao, ao, ao, ao, ao, ao, ao, ao, ao, ao, ao, ao, ao, ao, ao);
+  };
+  // +Z front face
+  pushQuad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1, aoFront);
+  // +Y top face
+  pushQuad(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0, 1, 0, aoTop);
+  // -Y bottom face (lintel/sill underside reveal shadow)
+  pushQuad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, aoBot);
+  // +X right face
+  pushQuad(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0, aoSide);
+  // -X left face
+  pushQuad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0, aoSide);
+}
+
+/**
+ * Unit 3D recessed window/door surround frame: protruding lintel visor,
+ * sill ledge, and left/right jambs (z in [0, 1] protruding outward along +Z).
+ */
+function getRecessFrameGeo() {
+  if (_cachedRecessFrameGeo) return _cachedRecessFrameGeo;
+  const pos = [];
+  const norm = [];
+  const col = [];
+  // Protruding top lintel hood (deepest overhang casting reveal shadow)
+  pushUnitBoxPart(pos, norm, col, -0.58, 0.58, 0.44, 0.58, 0.0, 1.00, 1.08, 0.98, 0.80, 0.52);
+  // Protruding bottom sill ledge
+  pushUnitBoxPart(pos, norm, col, -0.56, 0.56, -0.58, -0.44, 0.0, 0.88, 1.06, 0.96, 0.78, 0.56);
+  // Left recessed jamb pier
+  pushUnitBoxPart(pos, norm, col, -0.53, -0.42, -0.44, 0.44, 0.0, 0.70, 0.96, 0.92, 0.66, 0.62);
+  // Right recessed jamb pier
+  pushUnitBoxPart(pos, norm, col, 0.42, 0.53, -0.44, 0.44, 0.0, 0.70, 0.96, 0.92, 0.66, 0.62);
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeBoundingSphere();
+  _cachedRecessFrameGeo = g;
+  return g;
+}
+
+/**
+ * Unit recessed glazing / door core panel sitting deeply behind the surround
+ * frame (z in [0.02, 0.18]) with vertical sky-glint / lintel-shadow gradient.
+ */
+function getGlazingGeo() {
+  if (_cachedGlazingGeo) return _cachedGlazingGeo;
+  const pos = [];
+  const norm = [];
+  const col = [];
+  const x0 = -0.44, x1 = 0.44, y0 = -0.46, y1 = 0.46, z = 0.14;
+  // Front face recessed inside frame: top darkened under lintel, mid bright sky catchlight
+  pos.push(
+    x0, y0, z, x1, y0, z, x1, y1, z,
+    x0, y0, z, x1, y1, z, x0, y1, z
+  );
+  norm.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1);
+  // Subtle recessed depth AO gradient (darker right under lintel, brighter lower reflection)
+  col.push(
+    1.04, 1.04, 1.04, 1.04, 1.04, 1.04, 0.70, 0.70, 0.70,
+    1.04, 1.04, 1.04, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70
+  );
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeBoundingSphere();
+  _cachedGlazingGeo = g;
+  return g;
+}
+
+/**
+ * Unit sloped 3D shophouse canopy / entry awning (z in [0, 1] outward along +Z).
+ */
+function getAwningGeo() {
+  if (_cachedAwningGeo) return _cachedAwningGeo;
+  const pos = [];
+  const norm = [];
+  const col = [];
+
+  const pushTri = (ax, ay, az, bx, by, bz, cx, cy, cz, ao) => {
+    const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+    const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+    let nx = e1y * e2z - e1z * e2y;
+    let ny = e1z * e2x - e1x * e2z;
+    let nz = e1x * e2y - e1y * e2x;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    norm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    col.push(ao, ao, ao, ao, ao, ao, ao, ao, ao);
+  };
+
+  const x0 = -0.5, x1 = 0.5;
+  const yWall = 0.28;
+  const yTip = -0.02;
+  const yVal = -0.32;
+  const z0 = 0.0;
+  const z1 = 1.0;
+
+  // Sloped top roof plane (+Y/+Z normal)
+  pushTri(x0, yTip, z1, x1, yTip, z1, x1, yWall, z0, 1.08);
+  pushTri(x0, yTip, z1, x1, yWall, z0, x0, yWall, z0, 1.08);
+  // Crisp vertical front valance fascia (+Z normal)
+  pushTri(x0, yVal, z1, x1, yVal, z1, x1, yTip, z1, 0.86);
+  pushTri(x0, yVal, z1, x1, yTip, z1, x0, yTip, z1, 0.86);
+  // Right end cap (+X normal)
+  pushTri(x1, yTip, z1, x1, yVal, z1, x1, yWall, z0, 0.76);
+  pushTri(x1, yVal, z1, x1, yVal + 0.14, z0, x1, yWall, z0, 0.76);
+  // Left end cap (-X normal)
+  pushTri(x0, yVal, z1, x0, yTip, z1, x0, yWall, z0, 0.76);
+  pushTri(x0, yVal + 0.14, z0, x0, yVal, z1, x0, yWall, z0, 0.76);
+  // Dark shadowed underside (-Y normal)
+  pushTri(x0, yVal + 0.12, z0, x1, yVal + 0.12, z0, x1, yVal, z1, 0.48);
+  pushTri(x0, yVal + 0.12, z0, x1, yVal, z1, x0, yVal, z1, 0.48);
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeBoundingSphere();
+  _cachedAwningGeo = g;
+  return g;
+}
+
+function pickBuildingStyle(b, effKind, aspectRatio, canGable, h, n, area, isTwoTierComm) {
   const hSeed = hashString(String(b.id || `${Math.round(b.cx)},${Math.round(b.cz)}`));
-  const rRoll = (hSeed % 1000) / 1000;
+  const colorRoll = (hSeed % 1000) / 1000;
+  const roofRoll = ((hSeed >>> 3) % 1000) / 1000;
   const sub = (hSeed >>> 10) & 0xff;
-  const wIdx = typeof b.v === 'number' ? Math.abs(b.v) % 7 : (hSeed >>> 18) % 7;
-  // Subtle deterministic ±4% tone variation so adjacent houses stay visually distinct
+  const wIdx = (hSeed >>> 18) % WALL_PALETTE.length;
+  // Subtle deterministic +-4% tone variation so adjacent houses stay visually distinct
   const jitter = 0.96 + ((hSeed >>> 24) % 9) * 0.01;
 
   // Wall palette + material class
   let wallKind = 'res';
   let wallRgb = WALL_PALETTE[wIdx];
-  if (b.k === 'commercial') {
+  if (effKind === 'ruko') {
     wallKind = 'comm';
     wallRgb = COMM_WALL_PALETTE[sub % COMM_WALL_PALETTE.length];
-  } else if (b.k === 'civic') {
+  } else if (effKind === 'civic') {
     wallKind = 'civic';
     wallRgb = CIVIC_WALL_PALETTE[sub % CIVIC_WALL_PALETTE.length];
-  } else if (b.k === 'industrial') {
+  } else if (effKind === 'industrial') {
     wallKind = 'res';
-    wallRgb = WALL_PALETTE[2]; // cool slate grey
+    wallRgb = WALL_PALETTE[4]; // cool light concrete grey
   }
 
   // Optional verified Overture facade_color tint (soft blend to keep sunlit cohesion)
@@ -993,46 +1567,111 @@ function pickBuildingStyle(b) {
     clamp(wallRgb[2] * jitter, 0, 1),
   ];
 
-  // Roof palette + geometry style (7 Indonesian mixes)
-  const h = Math.max(3.6, b.h || 5.5);
-  let roofType = 'pitched'; // 'pitched' | 'flat'
-  let roofKind = 'tile';    // 'tile' | 'rib' | 'deck'
+  // --- 1. Deterministic Roof Form: ~35-40% gable (pelana), ~40-45% hip (limasan), ~15-20% flat ---
+  let roofForm = 'hip'; // 'gable' | 'hip' | 'flat'
+  let steppedGable = false;
+
+  if (isTwoTierComm || n > 10 || (h >= 12.5 && effKind !== 'residential')) {
+    roofForm = 'flat';
+  } else if (effKind === 'industrial') {
+    roofForm = canGable ? 'gable' : 'hip';
+  } else if (effKind === 'ruko') {
+    // Crisp modern shophouse rooflines: flat parapet or stepped-gable pelana
+    if (roofRoll < 0.56) {
+      roofForm = 'flat';
+    } else if (roofRoll < 0.88 && canGable) {
+      roofForm = 'gable';
+      steppedGable = true;
+    } else {
+      roofForm = 'hip';
+    }
+  } else if (effKind === 'civic') {
+    if (roofRoll < 0.48) {
+      roofForm = 'flat';
+    } else if (roofRoll < 0.74 && canGable) {
+      roofForm = 'gable';
+    } else {
+      roofForm = 'hip';
+    }
+  } else {
+    // Residential / neighborhood buildings: fix gable=0 gap cleanly using seeded hash + aspect ratio
+    const gableBias = aspectRatio >= 1.30 ? 0.07 : aspectRatio <= 1.12 ? -0.06 : 0.0;
+    const flatShare = b.rf === 'flat' && area >= 115 ? 0.42 : 0.11;
+    const gableShare = canGable ? clamp(0.45 + gableBias, 0.34, 0.56) : 0;
+    if (roofRoll < flatShare) {
+      roofForm = 'flat';
+    } else if (roofRoll < flatShare + gableShare) {
+      roofForm = 'gable';
+    } else {
+      roofForm = 'hip';
+    }
+  }
+
+  // --- 2. Expanded Non-Uniform Indonesian Roof Palette ---
+  let roofKind = 'tile'; // 'tile' | 'rib' | 'deck'
   let roofRgb = ROOF_TERRACOTTA[0];
 
-  if (b.rf === 'flat') {
-    roofType = 'flat';
+  if (roofForm === 'flat') {
     roofKind = 'deck';
     roofRgb = ROOF_CONCRETE[sub % ROOF_CONCRETE.length];
-  } else if (b.k === 'industrial' || b.rf === 'gable') {
-    roofType = 'pitched';
+  } else if (effKind === 'industrial') {
     roofKind = 'rib';
     roofRgb = sub % 3 === 0 ? ROOF_SAGE_METAL[sub % ROOF_SAGE_METAL.length] : ROOF_ZINC[sub % ROOF_ZINC.length];
-  } else if (h > 11.0 && b.k === 'commercial') {
-    roofType = 'flat';
-    roofKind = 'deck';
-    roofRgb = ROOF_CONCRETE[sub % ROOF_CONCRETE.length];
-  } else {
-    // 7 authentic Indonesian roof mixes:
-    // 48% terracotta, 14% espresso, 14% charcoal, 12% zinc, 6% sage/teal, 6% concrete flat
-    if (rRoll < 0.48) {
-      roofKind = 'tile';
-      roofRgb = ROOF_TERRACOTTA[sub % ROOF_TERRACOTTA.length];
-    } else if (rRoll < 0.62) {
-      roofKind = 'tile';
-      roofRgb = ROOF_ESPRESSO[sub % ROOF_ESPRESSO.length];
-    } else if (rRoll < 0.76) {
+  } else if (effKind === 'ruko') {
+    // Commercial corridor pitched roofs favor crisp dark charcoal, zinc grey-blue, and dark espresso
+    if (colorRoll < 0.38) {
       roofKind = 'tile';
       roofRgb = ROOF_CHARCOAL[sub % ROOF_CHARCOAL.length];
-    } else if (rRoll < 0.88) {
+    } else if (colorRoll < 0.68) {
       roofKind = 'rib';
       roofRgb = ROOF_ZINC[sub % ROOF_ZINC.length];
-    } else if (rRoll < 0.94) {
+    } else if (colorRoll < 0.86) {
+      roofKind = 'tile';
+      roofRgb = ROOF_ESPRESSO[sub % ROOF_ESPRESSO.length];
+    } else {
+      roofKind = 'tile';
+      roofRgb = ROOF_CLAY_BROWN[sub % ROOF_CLAY_BROWN.length];
+    }
+  } else if (effKind === 'civic') {
+    // Institutional roofs: dark charcoal, weathered clay brown, espresso, or terracotta
+    if (colorRoll < 0.34) {
+      roofKind = 'tile';
+      roofRgb = ROOF_CHARCOAL[sub % ROOF_CHARCOAL.length];
+    } else if (colorRoll < 0.60) {
+      roofKind = 'tile';
+      roofRgb = ROOF_CLAY_BROWN[sub % ROOF_CLAY_BROWN.length];
+    } else if (colorRoll < 0.80) {
+      roofKind = 'tile';
+      roofRgb = ROOF_TERRACOTTA[sub % ROOF_TERRACOTTA.length];
+    } else {
+      roofKind = 'rib';
+      roofRgb = ROOF_ZINC[sub % ROOF_ZINC.length];
+    }
+  } else {
+    // Residential roof tapestry (NOT uniformly red):
+    // 26% terracotta red-orange, 16% weathered clay brown, 11% warm ochre clay,
+    // 15% dark espresso tile, 17% dark charcoal slate, 12% cool zinc grey-blue, 3% muted sage metal
+    if (colorRoll < 0.26) {
+      roofKind = 'tile';
+      roofRgb = ROOF_TERRACOTTA[sub % ROOF_TERRACOTTA.length];
+    } else if (colorRoll < 0.42) {
+      roofKind = 'tile';
+      roofRgb = ROOF_CLAY_BROWN[sub % ROOF_CLAY_BROWN.length];
+    } else if (colorRoll < 0.53) {
+      roofKind = 'tile';
+      roofRgb = ROOF_OCHRE_CLAY[sub % ROOF_OCHRE_CLAY.length];
+    } else if (colorRoll < 0.68) {
+      roofKind = 'tile';
+      roofRgb = ROOF_ESPRESSO[sub % ROOF_ESPRESSO.length];
+    } else if (colorRoll < 0.85) {
+      roofKind = 'tile';
+      roofRgb = ROOF_CHARCOAL[sub % ROOF_CHARCOAL.length];
+    } else if (colorRoll < 0.97) {
+      roofKind = 'rib';
+      roofRgb = ROOF_ZINC[sub % ROOF_ZINC.length];
+    } else {
       roofKind = 'rib';
       roofRgb = ROOF_SAGE_METAL[sub % ROOF_SAGE_METAL.length];
-    } else {
-      roofType = 'flat';
-      roofKind = 'deck';
-      roofRgb = ROOF_CONCRETE[sub % ROOF_CONCRETE.length];
     }
   }
 
@@ -1053,16 +1692,21 @@ function pickBuildingStyle(b) {
     clamp(roofRgb[2] * rJitter, 0, 1),
   ];
 
-  return { wallKind, wallColor, roofType, roofKind, roofColor, sub, hSeed };
+  return { wallKind, wallColor, roofForm, steppedGable, roofKind, roofColor, sub, hSeed };
 }
 
 /**
- * Partition ALL buildings in a district into 1,000 m × 1,000 m spatial chunks
- * with zero building cap, compact typed buffers, neutral textures × vertex
- * colors, baked ground-contact AO, and distance-based shadow LOD.
+ * Partition ALL buildings in a district into 1,000 m x 1,000 m spatial chunks
+ * with zero building cap, compact typed buffers, neutral textures x vertex
+ * colors, baked ground-contact AO, typological corridor differentiation, and
+ * distance-based 3D facade relief + shadow LOD.
  */
 export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilustrasi') {
   const slug = districtData.slug || 'district';
+  const isPwtTimur = slug === 'purwokerto-timur';
+  const upgradedPwtTimurIds = isPwtTimur ? PURWOKERTO_TIMUR_UPGRADED_IDS : null;
+  const findNearestCorridor = isPwtTimur ? buildCorridorSpatialIndex(districtData.roads, 60) : null;
+
   const chunkSize = HARDWARE_PROFILE.chunkSizeM || 1000;
   const shadowRadiusM = HARDWARE_PROFILE.shadowRadiusM || 1450;
   const root = new THREE.Group();
@@ -1072,11 +1716,9 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
   const wallResMat = new THREE.MeshStandardMaterial({
     map: textures.wallResNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.9 : 0.82,
+    roughness: isIlus ? 0.90 : 0.82,
     metalness: 0.02,
   });
-  const reliefMat = new THREE.MeshStandardMaterial({ roughness: 0.43, metalness: 0.08 });
-  const reliefGeometry = new THREE.BoxGeometry(1, 1, 1);
   const wallCommMat = new THREE.MeshStandardMaterial({
     map: textures.wallCommNeutral,
     vertexColors: true,
@@ -1086,8 +1728,8 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
   const wallCivicMat = new THREE.MeshStandardMaterial({
     map: textures.wallCivicNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.86 : 0.76,
-    metalness: 0.04,
+    roughness: isIlus ? 0.84 : 0.74,
+    metalness: 0.05,
   });
   const roofTileMat = new THREE.MeshStandardMaterial({
     map: textures.roofTileNeutral,
@@ -1110,18 +1752,48 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     metalness: 0.04,
     side: THREE.DoubleSide,
   });
+  const turfPadMat = new THREE.MeshStandardMaterial({
+    map: textures.grass || null,
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+
+  // Materials for batched near-camera 3D recessed openings, frames & shophouse canopies
+  const glazingMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: isIlus ? 0.32 : 0.18,
+    metalness: 0.32,
+  });
+  const frameMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: isIlus ? 0.84 : 0.74,
+    metalness: 0.05,
+  });
+  const awningMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: isIlus ? 0.76 : 0.64,
+    metalness: 0.10,
+  });
+
+  const frameGeo = getRecessFrameGeo();
+  const glazingGeo = getGlazingGeo();
+  const awningGeo = getAwningGeo();
 
   const wallMats = [wallResMat, wallCommMat, wallCivicMat];
   const allMats = [
-    { mat: wallResMat, ilusR: 0.9, realR: 0.82 },
+    { mat: wallResMat, ilusR: 0.90, realR: 0.82 },
     { mat: wallCommMat, ilusR: 0.48, realR: 0.30 },
-    { mat: wallCivicMat, ilusR: 0.86, realR: 0.76 },
+    { mat: wallCivicMat, ilusR: 0.84, realR: 0.74 },
     { mat: roofTileMat, ilusR: 0.86, realR: 0.78 },
     { mat: roofRibMat, ilusR: 0.62, realR: 0.48 },
     { mat: roofDeckMat, ilusR: 0.92, realR: 0.86 },
+    { mat: glazingMat, ilusR: 0.32, realR: 0.18 },
+    { mat: frameMat, ilusR: 0.84, realR: 0.74 },
+    { mat: awningMat, ilusR: 0.76, realR: 0.64 },
   ];
 
-  // 1. Partition every building into 1,000 m × 1,000 m spatial chunks (NO cap!)
+  // 1. Partition every building into 1,000 m x 1,000 m spatial chunks (NO cap!)
   const chunkMap = new Map();
   const buildings = districtData.buildings || [];
   let renderedBuildings = 0;
@@ -1154,84 +1826,211 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     const rTile = makeBucket();
     const rRib = makeBucket();
     const rDeck = makeBucket();
+    const turfPad = makeBucket();
+    // Compact near-camera facade metadata (stride 10 floats per wall edge)
+    const facadeEdgesArr = [];
 
     for (let i = 0; i < entry.items.length; i++) {
       const b = entry.items[i];
+
+      // Shared contract with alun-alun-landmarks.js: skip generic box extrusion
+      // for the 8 upgraded Purwokerto Timur landmarks while preserving exact count.
+      if (upgradedPwtTimurIds && upgradedPwtTimurIds.has(b.id)) {
+        renderedBuildings++;
+        continue;
+      }
+
       const ring = ensureOutwardRing(b.r);
       if (!ring) continue;
-      const n = Math.floor(ring.length / 2);
 
-      // Sample corners so sloped Baturraden buildings anchor cleanly without floating
+      // OSM tagging anomaly w867542264 ("running field" in Mersi, 8,430 m2):
+      // render cleanly as a flat ground-hugging green athletic turf field pad (0.22 m thick)
+      // while preserving exact renderedBuildings count and leaving raw OSM untouched.
+      if (b.id === RUNNING_FIELD_ANOMALY_ID) {
+        pushAthleticTurfPad(turfPad, ring, sampler);
+        renderedBuildings++;
+        continue;
+      }
+
+      const n = Math.floor(ring.length / 2);
+      const metrics = analyzeFootprint(ring);
+      const { area, spanX, spanZ, aspectRatio, gableRing } = metrics;
+
+      // Sample corners so sloped terrain buildings anchor cleanly without floating
       let minY = Infinity;
       let maxY = -Infinity;
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minZ = Infinity;
-      let maxZ = -Infinity;
       for (let k = 0; k < n; k++) {
         const vx = ring[k * 2];
         const vz = ring[k * 2 + 1];
         const vy = sampler.getTerrainHeight(vx, vz);
         if (vy < minY) minY = vy;
         if (vy > maxY) maxY = vy;
-        if (vx < minX) minX = vx;
-        if (vx > maxX) maxX = vx;
-        if (vz < minZ) minZ = vz;
-        if (vz > maxZ) maxZ = vz;
       }
 
       const groundY = sampler.getTerrainHeight(b.cx, b.cz);
-      const h = Math.max(3.6, b.h || 5.5);
+      const hSeed = hashString(String(b.id || `${Math.round(b.cx)},${Math.round(b.cz)}`));
+
+      // Typological classification: Rumah vs Ruko Koridor Komersial vs Gedung Besar / Civic
+      const inBagian4 = isPwtTimur && isInBagian4ExclusionBox(b.cx, b.cz);
+      const nearestCorr = (isPwtTimur && !inBagian4 && b.k !== 'civic' && area >= 30 && area <= 1400)
+        ? findNearestCorridor(b.cx, b.cz, 28)
+        : null;
+
+      const isCorridorRuko = nearestCorr !== null;
+      const isLargeCivic = !isCorridorRuko && (b.k === 'civic' || area >= 450);
+
+      let effKind = 'residential';
+      if (isCorridorRuko || b.k === 'commercial') {
+        effKind = 'ruko';
+      } else if (isLargeCivic) {
+        effKind = 'civic';
+      } else if (b.k === 'industrial') {
+        effKind = 'industrial';
+      }
+
+      // Typological proportions
+      let h = Math.max(3.6, b.h || 5.5);
+      if (isCorridorRuko) {
+        // Prominent 2-3 story urban shophouse proportions (7.2..11.2 m deterministic)
+        const rukoTargetH = 7.2 + ((hSeed >>> 4) % 41) * 0.1;
+        h = Math.max(h, rukoTargetH);
+      } else if (isLargeCivic && !inBagian4) {
+        const civicMinH = b.k === 'civic'
+          ? 7.6 + ((hSeed >>> 5) % 21) * 0.1
+          : 6.8 + ((hSeed >>> 5) % 21) * 0.1;
+        h = Math.max(h, civicMinH);
+      }
+
       const sinkY = Math.min(minY, groundY) - 2.2;
       const topY = Math.max(groundY + h, maxY + Math.max(2.8, h * 0.55));
+      const isTwoTierComm = effKind === 'ruko' && h >= 10.6 && Math.min(spanX, spanZ) >= 11.0 && n <= 8;
+      const canGable = gableRing !== null && !isTwoTierComm;
 
-      const style = pickBuildingStyle(b);
+      const style = pickBuildingStyle(b, effKind, aspectRatio, canGable, h, n, area, isTwoTierComm);
       renderedBuildings++;
 
-      const spanX = maxX - minX;
-      const spanZ = maxZ - minZ;
-      const isTwoTierComm = b.k === 'commercial' && h >= 11.0 && Math.min(spanX, spanZ) >= 12.0 && n <= 8;
+      const wBucket = style.wallKind === 'comm' ? wComm : style.wallKind === 'civic' ? wCivic : wRes;
       let roofRing = ring;
 
-      // Extrude all 4+ walls including rear faces + 3D cornice bands / 2-tier commercial podiums
+      // Extrude all 4+ walls including rear faces + structured cornice bands
       if (isTwoTierComm) {
         const podiumTop = groundY + 4.2;
         const shaftRing = offsetRing(ring, -0.65);
         pushExtrudedWalls(wComm, ring, sinkY, podiumTop, 16, 14, style.wallColor, 0.80, 1.04);
         pushCorniceBand(wComm, ring, podiumTop, 0.34, 0.55, style.wallColor);
         pushExtrudedWalls(wComm, shaftRing, podiumTop, topY, 16, 14, style.wallColor, 0.88, 1.06);
-        pushCorniceBand(wComm, shaftRing, topY - 0.14, 0.28, 0.24, style.wallColor);
+        pushCorniceBand(wComm, shaftRing, topY - 0.14, 0.28, 0.26, style.wallColor);
         roofRing = shaftRing;
+      } else if (effKind === 'ruko') {
+        pushExtrudedWalls(wComm, ring, sinkY, topY, 15, 13, style.wallColor, 0.80, 1.06);
+        // Prominent ground-floor shophouse arcade cornice band
+        if (topY > groundY + 4.2) {
+          pushCorniceBand(wComm, ring, groundY + 3.45, 0.28, 0.42, style.wallColor);
+        }
+        if (topY > groundY + 8.6) {
+          pushCorniceBand(wComm, ring, groundY + 6.85, 0.20, 0.22, style.wallColor);
+        }
+        pushCorniceBand(wComm, ring, topY - 0.14, 0.28, 0.26, style.wallColor);
+      } else if (effKind === 'civic') {
+        pushExtrudedWalls(wCivic, ring, sinkY, topY, 14, 10.5, style.wallColor, 0.80, 1.06);
+        // Structured multi-story institutional plinth & cornice rhythm
+        pushCorniceBand(wCivic, ring, groundY + 0.55, 0.32, 0.16, style.wallColor);
+        for (let cy = groundY + 3.55; cy < topY - 1.2; cy += 3.55) {
+          pushCorniceBand(wCivic, ring, cy, 0.24, 0.26, style.wallColor);
+        }
+        pushCorniceBand(wCivic, ring, topY - 0.16, 0.30, 0.32, style.wallColor);
       } else {
-        const wBucket = style.wallKind === 'comm' ? wComm : style.wallKind === 'civic' ? wCivic : wRes;
-        const tileW = style.wallKind === 'comm' ? 16 : style.wallKind === 'civic' ? 14 : 12;
-        const tileH = style.wallKind === 'comm' ? 14 : style.wallKind === 'civic' ? 10.5 : 9;
-        pushExtrudedWalls(wBucket, ring, sinkY, topY, tileW, tileH, style.wallColor, 0.80, 1.06);
-        if (h >= 7.2) {
-          pushCorniceBand(wBucket, ring, topY - 0.14, 0.26, 0.20, style.wallColor);
+        pushExtrudedWalls(wRes, ring, sinkY, topY, 12, 9, style.wallColor, 0.80, 1.06);
+        if (h >= 7.0) {
+          pushCorniceBand(wRes, ring, topY - 0.14, 0.24, 0.20, style.wallColor);
         }
         if (h >= 9.0) {
-          pushCorniceBand(wBucket, ring, groundY + 3.4, 0.24, 0.28, style.wallColor);
+          pushCorniceBand(wRes, ring, groundY + 3.4, 0.22, 0.26, style.wallColor);
         }
       }
 
-      // Roof (5th facade): flat + parapet + optional AC core, OR overhanging limasan/hip roof
-      const useFlat = style.roofType === 'flat' || n > 10 || isTwoTierComm;
+      // Record eligible wall edges for fast near-camera 3D recessed window/door/awning relief
+      const kindCode = effKind === 'ruko' ? 1 : effKind === 'civic' ? 2 : 0;
+      let primaryEdgeIdx = 0;
+      let bestPrimaryScore = -Infinity;
+      for (let k = 0; k < n; k++) {
+        const j = (k + 1) % n;
+        const ex0 = ring[k * 2], ez0 = ring[k * 2 + 1];
+        const ex1 = ring[j * 2], ez1 = ring[j * 2 + 1];
+        const edx = ex1 - ex0, edz = ez1 - ez0;
+        const eLen = Math.hypot(edx, edz);
+        if (eLen < 2.6) continue;
+        let score = eLen;
+        if (nearestCorr) {
+          const enx = -edz / eLen;
+          const enz = edx / eLen;
+          const toRx = nearestCorr.rx - (ex0 + ex1) * 0.5;
+          const toRz = nearestCorr.rz - (ez0 + ez1) * 0.5;
+          const toRLen = Math.hypot(toRx, toRz) || 1;
+          const align = (enx * toRx + enz * toRz) / toRLen;
+          score = align * 100 + eLen * 0.5;
+        }
+        if (score > bestPrimaryScore) {
+          bestPrimaryScore = score;
+          primaryEdgeIdx = k;
+        }
+      }
 
-      if (useFlat) {
-        const paraH = isTwoTierComm ? 0.90 : h >= 10 ? 0.80 : 0.60;
+      const wallReliefTop = isTwoTierComm ? groundY + 4.2 : topY;
+      if (wallReliefTop - groundY >= 2.8) {
+        for (let k = 0; k < n; k++) {
+          const j = (k + 1) % n;
+          const ex0 = ring[k * 2], ez0 = ring[k * 2 + 1];
+          const ex1 = ring[j * 2], ez1 = ring[j * 2 + 1];
+          const edx = ex1 - ex0, edz = ez1 - ez0;
+          const eLen = Math.hypot(edx, edz);
+          if (eLen < 2.6) continue;
+          const enx = -edz / eLen;
+          const enz = edx / eLen;
+
+          let isFront = k === primaryEdgeIdx;
+          if (nearestCorr && !isFront) {
+            const toRx = nearestCorr.rx - (ex0 + ex1) * 0.5;
+            const toRz = nearestCorr.rz - (ez0 + ez1) * 0.5;
+            const toRLen = Math.hypot(toRx, toRz) || 1;
+            if ((enx * toRx + enz * toRz) / toRLen > 0.45) {
+              isFront = true;
+            }
+          }
+          const flags = kindCode | (isFront ? 4 : 0) | (isCorridorRuko ? 8 : 0);
+          facadeEdgesArr.push(ex0, ez0, ex1, ez1, groundY, wallReliefTop, enx, enz, flags, style.sub);
+        }
+      }
+
+      // Roof (5th facade): flat + parapet + optional rooftop core, true gable (pelana), or hip (limasan)
+      if (style.roofForm === 'flat') {
+        const paraH = isTwoTierComm ? 0.95 : effKind === 'ruko' ? 0.86 : h >= 10 ? 0.80 : 0.62;
         pushFlatRoofWithParapet(rDeck, roofRing, topY, 10, style.roofColor, paraH);
-        // Rooftop AC/stairwell core on larger flat-roof buildings
-        if (h >= 9.5 && spanX >= 8 && spanZ >= 8 && (isTwoTierComm || style.sub > 85)) {
-          const bw = clamp(spanX * 0.28, 2.4, 5.2);
-          const bd = clamp(spanZ * 0.28, 2.2, 4.8);
-          const bh = 1.4 + (style.sub % 5) * 0.28;
+        if (h >= 8.2 && spanX >= 7.5 && spanZ >= 7.5 && (isTwoTierComm || effKind !== 'residential' || style.sub > 110)) {
+          const bw = clamp(spanX * 0.26, 2.2, 5.0);
+          const bd = clamp(spanZ * 0.26, 2.0, 4.6);
+          const bh = 1.3 + (style.sub % 5) * 0.26;
           pushRooftopBox(rDeck, b.cx, b.cz, bw, bd, topY + 0.04, topY + 0.04 + bh, style.roofColor, 6);
         }
+      } else if (style.roofForm === 'gable' && gableRing) {
+        const pitch = clamp(Math.min(spanX, spanZ) * 0.25, 1.55, 3.35);
+        const rBucket = style.roofKind === 'rib' ? rRib : rTile;
+        const rTileScale = style.roofKind === 'rib' ? 7.5 : 6.5;
+        pushOverhangingGableRoof(
+          rBucket,
+          wBucket,
+          gableRing,
+          topY,
+          style.roofKind === 'rib' ? pitch * 0.82 : pitch,
+          rTileScale,
+          style.roofColor,
+          style.wallColor,
+          style.steppedGable
+        );
       } else {
-        const pitch = clamp(Math.min(spanX, spanZ) * 0.24, 1.6, 3.3);
+        const pitch = clamp(Math.min(spanX, spanZ) * 0.24, 1.55, 3.25);
         if (style.roofKind === 'rib') {
-          pushOverhangingHipRoof(rRib, roofRing, topY, pitch * 0.82, 7.5, style.roofColor, b.rf === 'gable');
+          pushOverhangingHipRoof(rRib, roofRing, topY, pitch * 0.82, 7.5, style.roofColor);
         } else {
           pushOverhangingHipRoof(rTile, roofRing, topY, pitch, 6.5, style.roofColor);
         }
@@ -1242,15 +2041,16 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     chunkGroup.name = `chunk-${slug}-${entry.key}`;
     const meshes = [];
     const pairs = [
-      [wRes, wallResMat, `w-res-${entry.key}`],
-      [wComm, wallCommMat, `w-comm-${entry.key}`],
-      [wCivic, wallCivicMat, `w-civic-${entry.key}`],
-      [rTile, roofTileMat, `r-tile-${entry.key}`],
-      [rRib, roofRibMat, `r-rib-${entry.key}`],
-      [rDeck, roofDeckMat, `r-deck-${entry.key}`],
+      [wRes, wallResMat, `w-res-${entry.key}`, true],
+      [wComm, wallCommMat, `w-comm-${entry.key}`, true],
+      [wCivic, wallCivicMat, `w-civic-${entry.key}`, true],
+      [rTile, roofTileMat, `r-tile-${entry.key}`, true],
+      [rRib, roofRibMat, `r-rib-${entry.key}`, true],
+      [rDeck, roofDeckMat, `r-deck-${entry.key}`, true],
+      [turfPad, turfPadMat, `turf-pad-${entry.key}`, false],
     ];
-    for (const [bkt, mat, mName] of pairs) {
-      const m = buildCompactMesh(bkt, mat, mName);
+    for (const [bkt, mat, mName, casts] of pairs) {
+      const m = buildCompactMesh(bkt, mat, mName, casts);
       if (m) {
         chunkGroup.add(m);
         meshes.push(m);
@@ -1265,63 +2065,233 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
         cz: entry.cz,
         meshes,
         wallMats,
+        facadeEdges: new Float32Array(facadeEdgesArr),
+        windowRelief: null,
       });
     }
   }
 
-  function buildWindowRelief(chunk, target) {
-    const panes = [];
-    const radiusSq = 245 ** 2;
-    for (const wall of chunk.meshes.filter((mesh) => mesh.name.startsWith('w-'))) {
-      const commercial = wall.name.startsWith('w-comm-');
-      const civic = wall.name.startsWith('w-civic-');
-      const { position, uv, normal } = wall.geometry.attributes;
-      const bays = commercial ? 6 : 4;
-      const floors = commercial ? 4 : 3;
-      for (let i = 0; i < position.count; i += 6) {
-        const x = position.getX(i), z = position.getZ(i), floorY = position.getY(i);
-        const dx = position.getX(i + 1) - x, dz = position.getZ(i + 1) - z;
-        const height = position.getY(i + 2) - floorY;
-        const len = Math.hypot(dx, dz);
-        if (height < 3.0 || len < 2.9 || Math.abs(normal.getY(i)) > 0.1) continue;
-        if ((x + dx * 0.5 - target.x) ** 2 + (z + dz * 0.5 - target.z) ** 2 > radiusSq) continue;
-        const u0 = uv.getX(i), u1 = uv.getX(i + 1), v1 = uv.getY(i + 2);
-        if (u1 - u0 < 0.01 || v1 < 0.01) continue;
+  /**
+   * Batched near-camera 3D architectural relief (within 340 m of camera target):
+   * - True 3D recessed window openings with 4-sided protruding frames/lintels/sills
+   * - Ground-floor 3D recessed doors & commercial shopfront bays
+   * - Protruding 3D sloped shophouse canopies/awnings on corridor ruko & entry hoods
+   * Batched into at most 3 InstancedMeshes per nearby chunk for 8 GB iGPU speed.
+   */
+  function buildFacadeRelief(chunk, target) {
+    const edges = chunk.facadeEdges;
+    if (!edges || edges.length === 0) return null;
 
-        const nx = normal.getX(i), nz = normal.getZ(i);
-        const angle = -Math.atan2(dz, dx);
-        for (let column = Math.ceil(u0 * bays - 0.5); column < u1 * bays - 0.5; column++) {
-          const along = ((column + 0.5) / bays - u0) / (u1 - u0);
-          const wx = x + dx * along, wz = z + dz * along;
-          const width = (len / ((u1 - u0) * bays)) * (commercial ? 0.77 : civic ? 0.49 : 0.51);
-          if (Math.min(along, 1 - along) * len < width * 0.5) continue;
-          const ground = sampler.getTerrainHeight(wx, wz);
-          for (let row = 0; row + 0.47 < v1 * floors; row++) {
-            const wy = floorY + ((row + 0.47) / (v1 * floors)) * height;
-            const tall = height / (v1 * floors) * (commercial ? 0.60 : 0.47);
-            if (wy - tall * 0.5 < ground + 0.25 || wy + tall * 0.5 > floorY + height - 0.18) continue;
-            panes.push([wx + nx * 0.24, wy, wz + nz * 0.24, width, tall, 0.46, angle, commercial ? 0x32617a : 0x456070]);
-            panes.push([wx + nx * 0.28, wy - tall * 0.48, wz + nz * 0.28, width + 0.22, 0.13, 0.55, angle, commercial ? 0xb8c5ce : 0xd9cbbb]);
+    const tx = target.x;
+    const tz = target.z;
+    const maxRadiusSq = NEAR_RELIEF_RADIUS_M * NEAR_RELIEF_RADIUS_M;
+    const fullRadiusSq = FULL_RELIEF_RADIUS_M * FULL_RELIEF_RADIUS_M;
+
+    const glazings = []; // [x, y, z, w, h, d, angle, hex]
+    const frames = [];   // [x, y, z, w, h, d, angle, hex]
+    const awnings = [];  // [x, y, z, w, h, d, angle, hex]
+
+    for (let i = 0; i < edges.length; i += 10) {
+      const x0 = edges[i];
+      const z0 = edges[i + 1];
+      const x1 = edges[i + 2];
+      const z1 = edges[i + 3];
+      const mx = (x0 + x1) * 0.5;
+      const mz = (z0 + z1) * 0.5;
+      const distSq = (mx - tx) * (mx - tx) + (mz - tz) * (mz - tz);
+      if (distSq > maxRadiusSq) continue;
+
+      const groundY = edges[i + 4];
+      const topY = edges[i + 5];
+      const flags = edges[i + 8] | 0;
+      const seed = edges[i + 9] | 0;
+
+      const kind = flags & 3; // 0=res, 1=ruko/comm, 2=civic
+      const isFront = (flags & 4) !== 0;
+      const isCorridorRuko = (flags & 8) !== 0;
+
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      if (len < 2.6) continue;
+
+      // Beyond 250 m (250..340 m ring), keep full relief on ruko/civic & front/major residential walls
+      if (distSq > fullRadiusSq && kind === 0 && !isFront && len < 6.0) continue;
+
+      const angle = Math.atan2(-dz, dx);
+      const wallH = topY - groundY;
+      if (wallH < 2.8) continue;
+
+      const storyH = kind === 1 ? 3.35 : kind === 2 ? 3.55 : 3.05;
+      const numFloors = clamp(Math.floor((wallH - 0.25) / storyH), 1, 5);
+      const bayPitch = kind === 1 ? 3.4 : kind === 2 ? 3.8 : 2.9;
+      const bays = clamp(Math.floor((len - 0.6) / bayPitch), 1, kind === 0 ? 5 : 8);
+      const usableLen = len - 0.6;
+      const baySpan = usableLen / bays;
+
+      const glassHex = kind === 1
+        ? (seed % 2 === 0 ? 0x1f4963 : 0x2a5a75)
+        : kind === 2
+          ? 0x244c66
+          : (seed % 2 === 0 ? 0x2a4e64 : 0x355c73);
+      const frameHex = kind === 1
+        ? 0xdce2e7
+        : kind === 2
+          ? 0xe9e2d4
+          : (seed % 2 === 0 ? 0xe6dccb : 0xdedbd4);
+
+      // --- Ground Floor (f = 0): recessed shopfronts / doors / windows + canopies ---
+      if (kind === 1) {
+        // Commercial / Ruko ground floor
+        const shopH = Math.min(2.42, wallH - 0.55);
+        const shopY = groundY + shopH * 0.5 + 0.08;
+        if (isFront || isCorridorRuko) {
+          for (let b = 0; b < bays; b++) {
+            const t = (0.3 + (b + 0.5) * baySpan) / len;
+            const wx = x0 + dx * t;
+            const wz = z0 + dz * t;
+            const w = clamp(baySpan * 0.76, 1.35, 3.0);
+            glazings.push([wx, shopY, wz, w, shopH, 1.0, angle, seed % 3 === 0 ? 0x19384a : 0x24465a]);
+            frames.push([wx, shopY, wz, w, shopH, 0.44, angle, frameHex]);
+          }
+          // Protruding 3D shophouse canopy / awning along the storefront
+          const awningY = groundY + Math.min(3.05, wallH - 0.35);
+          if (awningY > groundY + 2.35 && len >= 3.2) {
+            const awW = Math.min(len - 0.30, bays * baySpan * 0.96);
+            const awDepth = isCorridorRuko ? 1.25 : 0.95;
+            const awHex = AWNING_HEX_PALETTE[seed % AWNING_HEX_PALETTE.length];
+            awnings.push([mx, awningY, mz, awW, 1.0, awDepth, angle, awHex]);
+          }
+        } else {
+          // Side/rear commercial ground windows
+          const winY = groundY + Math.min(1.65, wallH * 0.52);
+          for (let b = 0; b < bays; b++) {
+            const t = (0.3 + (b + 0.5) * baySpan) / len;
+            const wx = x0 + dx * t;
+            const wz = z0 + dz * t;
+            const w = clamp(baySpan * 0.64, 1.0, 2.2);
+            glazings.push([wx, winY, wz, w, 1.32, 1.0, angle, glassHex]);
+            frames.push([wx, winY, wz, w, 1.32, 0.38, angle, frameHex]);
+          }
+        }
+      } else if (kind === 2) {
+        // Gedung Besar / Civic ground floor: formal recessed entrance + flanking glazing ribbons
+        const centerBay = Math.floor(bays * 0.5);
+        for (let b = 0; b < bays; b++) {
+          const t = (0.3 + (b + 0.5) * baySpan) / len;
+          const wx = x0 + dx * t;
+          const wz = z0 + dz * t;
+          if (isFront && b === centerBay && wallH >= 3.2) {
+            const doorW = clamp(baySpan * 0.78, 1.8, 3.6);
+            const doorH = Math.min(2.65, wallH - 0.65);
+            const doorY = groundY + doorH * 0.5 + 0.08;
+            glazings.push([wx, doorY, wz, doorW, doorH, 1.0, angle, 0x1b3b4f]);
+            frames.push([wx, doorY, wz, doorW, doorH, 0.52, angle, 0xeee8da]);
+            // Protruding civic entrance portico canopy
+            const porticoY = groundY + doorH + 0.32;
+            if (porticoY < topY - 0.25) {
+              awnings.push([wx, porticoY, wz, doorW + 0.85, 0.92, 1.15, angle, 0x525c64]);
+            }
+          } else {
+            const winW = clamp(baySpan * 0.78, 1.4, 3.0);
+            const winH = 1.55;
+            const winY = groundY + Math.min(1.85, wallH * 0.55);
+            if (winY + winH * 0.5 < topY - 0.22) {
+              glazings.push([wx, winY, wz, winW, winH, 1.0, angle, glassHex]);
+              frames.push([wx, winY, wz, winW, winH, 0.44, angle, frameHex]);
+            }
+          }
+        }
+      } else {
+        // Rumah / Residential ground floor: recessed wooden front door + entry hood + 3D recessed windows
+        const doorBay = isFront && len >= 3.0 ? (seed % bays) : -1;
+        for (let b = 0; b < bays; b++) {
+          const t = (0.3 + (b + 0.5) * baySpan) / len;
+          const wx = x0 + dx * t;
+          const wz = z0 + dz * t;
+          if (b === doorBay && wallH >= 2.7) {
+            const doorW = clamp(baySpan * 0.44, 0.95, 1.28);
+            const doorH = Math.min(2.12, wallH - 0.55);
+            const doorY = groundY + doorH * 0.5 + 0.06;
+            const doorHex = seed % 2 === 0 ? 0x5c3c28 : 0x4b3121;
+            glazings.push([wx, doorY, wz, doorW, doorH, 1.0, angle, doorHex]);
+            frames.push([wx, doorY, wz, doorW, doorH, 0.42, angle, frameHex]);
+            const hoodY = groundY + doorH + 0.26;
+            if (hoodY < topY - 0.20) {
+              awnings.push([wx, hoodY, wz, doorW + 0.45, 0.65, 0.58, angle, seed % 3 === 0 ? 0x6f4332 : 0x565c62]);
+            }
+          } else {
+            const winW = clamp(baySpan * 0.52, 0.85, 1.52);
+            const winH = Math.min(1.24, wallH - 1.15);
+            const winY = groundY + Math.min(1.56, wallH * 0.54);
+            if (winH >= 0.70 && winY + winH * 0.5 < topY - 0.22) {
+              glazings.push([wx, winY, wz, winW, winH, 1.0, angle, glassHex]);
+              frames.push([wx, winY, wz, winW, winH, 0.38, angle, frameHex]);
+            }
           }
         }
       }
+
+      // --- Upper Floors (f >= 1): recessed 3D windows / horizontal glazing ribbons ---
+      for (let f = 1; f < numFloors; f++) {
+        const floorBase = groundY + f * storyH;
+        const winH = kind === 1 ? storyH * 0.54 : kind === 2 ? storyH * 0.46 : 1.16;
+        const winY = floorBase + storyH * 0.52;
+        if (winY - winH * 0.5 < groundY + 0.3 || winY + winH * 0.5 > topY - 0.24) continue;
+
+        const widthFactor = kind === 2 ? 0.82 : kind === 1 ? 0.72 : 0.50;
+        const depth = kind === 2 ? 0.46 : kind === 1 ? 0.42 : 0.36;
+
+        for (let b = 0; b < bays; b++) {
+          const t = (0.3 + (b + 0.5) * baySpan) / len;
+          const wx = x0 + dx * t;
+          const wz = z0 + dz * t;
+          const winW = clamp(baySpan * widthFactor, 0.82, kind === 0 ? 1.48 : 3.2);
+          glazings.push([wx, winY, wz, winW, winH, 1.0, angle, glassHex]);
+          frames.push([wx, winY, wz, winW, winH, depth, angle, frameHex]);
+        }
+      }
     }
-    if (!panes.length) return null;
-    const mesh = new THREE.InstancedMesh(reliefGeometry, reliefMat, panes.length);
-    mesh.name = 'projecting-windows-and-sills';
-    mesh.receiveShadow = true;
+
+    if (!glazings.length && !frames.length && !awnings.length) return null;
+
+    const reliefGroup = new THREE.Group();
+    reliefGroup.name = 'facade-3d-relief';
     const transform = new THREE.Object3D();
     const color = new THREE.Color();
-    for (let i = 0; i < panes.length; i++) {
-      const [x, y, z, w, h, d, angle, hex] = panes[i];
-      transform.position.set(x, y, z);
-      transform.rotation.y = angle;
-      transform.scale.set(w, h, d);
-      transform.updateMatrix();
-      mesh.setMatrixAt(i, transform.matrix);
-      mesh.setColorAt(i, color.setHex(hex));
+
+    const makeInstanced = (items, geo, mat, meshName, castShadow = false) => {
+      if (!items.length) return;
+      const mesh = new THREE.InstancedMesh(geo, mat, items.length);
+      mesh.name = meshName;
+      mesh.receiveShadow = true;
+      mesh.castShadow = castShadow;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        transform.position.set(it[0], it[1], it[2]);
+        transform.rotation.set(0, it[6], 0);
+        transform.scale.set(it[3], it[4], it[5]);
+        transform.updateMatrix();
+        mesh.setMatrixAt(i, transform.matrix);
+        mesh.setColorAt(i, color.setHex(it[7]));
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      reliefGroup.add(mesh);
+    };
+
+    makeInstanced(glazings, glazingGeo, glazingMat, 'recessed-glazing-and-doors', false);
+    makeInstanced(frames, frameGeo, frameMat, 'protruding-window-door-frames', false);
+    makeInstanced(awnings, awningGeo, awningMat, 'protruding-shophouse-awnings', true);
+    return reliefGroup;
+  }
+
+  function disposeReliefGroup(grp) {
+    if (!grp) return;
+    for (let i = 0; i < grp.children.length; i++) {
+      const child = grp.children[i];
+      if (typeof child.dispose === 'function') child.dispose();
     }
-    return mesh;
   }
 
   function updateLod(targetPos) {
@@ -1333,15 +2303,16 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       const dist = Math.hypot(ch.cx - tx, ch.cz - tz);
       const cast = dist <= shadowRadiusM;
       for (let j = 0; j < ch.meshes.length; j++) {
-        ch.meshes[j].castShadow = cast;
+        const m = ch.meshes[j];
+        m.castShadow = m.name.startsWith('turf-pad-') ? false : cast;
       }
       if (ch.windowRelief) {
         ch.group.remove(ch.windowRelief);
-        ch.windowRelief.dispose();
+        disposeReliefGroup(ch.windowRelief);
         ch.windowRelief = null;
       }
-      if (dist <= chunkSize * Math.SQRT1_2 + 245) {
-        ch.windowRelief = buildWindowRelief(ch, targetPos);
+      if (dist <= chunkSize * Math.SQRT1_2 + NEAR_RELIEF_RADIUS_M) {
+        ch.windowRelief = buildFacadeRelief(ch, targetPos);
         if (ch.windowRelief) ch.group.add(ch.windowRelief);
       }
     }
@@ -1353,6 +2324,8 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       wallMats[i].emissive.setHex(0xffd28a);
       wallMats[i].emissiveIntensity = val;
     }
+    glazingMat.emissive.setHex(0xffcf7a);
+    glazingMat.emissiveIntensity = val * 1.45;
   }
 
   function applyMode(nextMode) {
