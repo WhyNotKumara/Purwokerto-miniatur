@@ -96,11 +96,23 @@ function buildKaiTrainCarGeo() {
   return finalizeColoredGeo(pos, norm, col);
 }
 
+function buildPedestrianGeo() {
+  // Miniature-readable stylized pedestrian (~1.94 m tall); torso white multiplied by setColorAt
+  const pos = [], norm = [], col = [];
+  pushColoredBox(pos, norm, col, -0.14, 0.36, 0, 0.20, 0.72, 0.24, '#2a2f36'); // left leg/shoe
+  pushColoredBox(pos, norm, col, 0.14, 0.36, 0, 0.20, 0.72, 0.24, '#2a2f36');  // right leg/shoe
+  pushColoredBox(pos, norm, col, 0, 0.92, 0, 0.52, 0.40, 0.30, '#485362');    // trousers/skirt
+  pushColoredBox(pos, norm, col, 0, 1.35, 0, 0.58, 0.46, 0.32, '#ffffff');    // shirt/tunic (tinted)
+  pushColoredBox(pos, norm, col, 0, 1.75, 0, 0.36, 0.28, 0.34, '#d6a684');    // head
+  pushColoredBox(pos, norm, col, 0, 1.87, -0.02, 0.39, 0.14, 0.38, '#2d2928');// hair/hijab crown
+  return finalizeColoredGeo(pos, norm, col);
+}
+
 /**
  * Normalizes any road/rail entry ({ p: [x0,z0,...] }, { pts: [[x,z],...] }, flat numeric array,
  * or [[x,z],...] array) into an arc-length parameterized polyline for constant-speed motion.
  */
-function compilePolyline(item) {
+function compilePolyline(item, minLen = 35) {
   let pts = null;
   if (Array.isArray(item?.pts) && item.pts.length >= 2) {
     pts = item.pts;
@@ -124,7 +136,7 @@ function compilePolyline(item) {
     totalLen += seg;
     cum.push(totalLen);
   }
-  if (totalLen < 35) return null;
+  if (totalLen < minLen) return null;
   return { pts, cum, totalLen };
 }
 
@@ -339,6 +351,90 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     group.add(trainInst);
   }
 
+  // -------------------------------------------------------------------------
+  // 4. Living Animated Pedestrians (2 Draw Calls: figures + contact shadows)
+  // -------------------------------------------------------------------------
+  const PED_COLORS = [
+    '#f2f2ee', '#2b5486', '#c87d2e', '#2e7d52', '#c74b44',
+    '#4e8cc2', '#e8d7b4', '#7a2e42', '#d4a63c', '#3c4552',
+  ];
+  const pedRoutes = [
+    // Hub 1: Alun-alun Purwokerto Malioboro perimeter loop & radial plaza walks (~85 peds)
+    { count: 55, yLift: 0.56, pts: [[-528, -17], [-424, -17], [-424, 96], [-528, 102], [-528, -17]] },
+    { count: 16, yLift: 0.56, pts: [[-528, 18], [-492, 18], [-424, 42]] },
+    { count: 14, yLift: 0.56, pts: [[-478, -17], [-478, 66], [-478, 98]] },
+    // Hub 2: Jl. Jend. Soedirman sidewalks & Rita SuperMall front drop-off plaza (~65 peds)
+    { count: 24, yLift: 0.44, pts: [[-650, 126], [-310, 66]] },
+    { count: 22, yLift: 0.44, pts: [[-650, 144], [-310, 84]] },
+    { count: 19, yLift: 0.52, pts: [[-518, 130], [-388, 104], [-518, 130]] },
+    // Hub 3: Masjid Agung Baitussalam east apron & Pendopo Si Panji forecourt (~30 peds)
+    { count: 16, yLift: 0.50, pts: [[-544, -6], [-544, 92]] },
+    { count: 14, yLift: 0.50, pts: [[-520, -30], [-430, -30]] },
+    // Hub 4: Kampus I UMP Dukuhwaluh (Gate, Masjid, Tower 10F, Auditorium loop, ~60 peds)
+    { count: 32, yLift: 0.52, pts: [[4145, -1295], [4280, -1295], [4280, -1195], [4145, -1195], [4145, -1295]] },
+    { count: 14, yLift: 0.52, pts: [[4228, -1288], [4228, -1252], [4192, -1218]] },
+    { count: 14, yLift: 0.52, pts: [[4165, -1245], [4268, -1245]] },
+  ];
+
+  const pedItems = [];
+  for (const rt of pedRoutes) {
+    const poly = compilePolyline(rt.pts, 15);
+    if (!poly) continue;
+    for (let i = 0; i < rt.count; i++) {
+      pedItems.push({
+        poly,
+        dist0: rng() * poly.totalLen,
+        speedMps: 1.1 + rng() * 0.45,
+        dir: rng() > 0.5 ? 1 : -1,
+        lateralOff: (rng() - 0.5) * 2.4,
+        phase: rng() * Math.PI * 2,
+        yLift: rt.yLift,
+        scale: 0.94 + rng() * 0.18,
+        color: PED_COLORS[Math.floor(rng() * PED_COLORS.length)],
+      });
+    }
+  }
+
+  const pedInst = pedItems.length
+    ? new THREE.InstancedMesh(
+        buildPedestrianGeo(),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.72 }),
+        pedItems.length
+      )
+    : null;
+  const pedShadowGeo = new THREE.CircleGeometry(0.46, 8);
+  pedShadowGeo.rotateX(-Math.PI / 2);
+  const pedShadowInst = pedItems.length
+    ? new THREE.InstancedMesh(
+        pedShadowGeo,
+        new THREE.MeshBasicMaterial({
+          color: '#141918',
+          transparent: true,
+          opacity: 0.34,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: 0,
+          polygonOffsetUnits: -9,
+        }),
+        pedItems.length
+      )
+    : null;
+
+  if (pedInst && pedShadowInst) {
+    pedInst.name = 'pedestrians-figures';
+    pedInst.castShadow = false;
+    pedInst.receiveShadow = true;
+    pedShadowInst.name = 'pedestrians-shadows';
+    const pCol = new THREE.Color();
+    for (let i = 0; i < pedItems.length; i++) {
+      pCol.set(pedItems[i].color);
+      pedInst.setColorAt(i, pCol);
+    }
+    if (pedInst.instanceColor) pedInst.instanceColor.needsUpdate = true;
+    group.add(pedShadowInst);
+    group.add(pedInst);
+  }
+
   const VEHICLE_YLIFT = 0.38; // flush on top of 0.34 m asphalt / rail ballast
 
   function placeRoadFleet(inst, items, elapsedSec) {
@@ -361,11 +457,40 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     inst.instanceMatrix.needsUpdate = true;
   }
 
+  function updatePedestrians(elapsedSec) {
+    if (!pedInst || !pedShadowInst) return;
+    for (let i = 0; i < pedItems.length; i++) {
+      const ped = pedItems[i];
+      const dist = ped.dist0 + elapsedSec * ped.speedMps * ped.dir;
+      const p = samplePolylineDist(ped.poly, dist);
+      const px = p.x + Math.cos(p.ang) * ped.lateralOff;
+      const pz = p.z - Math.sin(p.ang) * ped.lateralOff;
+      const baseY = sampler.getTerrainHeight(px, pz) + ped.yLift;
+      const bounce = Math.abs(Math.sin(elapsedSec * 7.2 + ped.phase)) * 0.12;
+      const sway = Math.sin(elapsedSec * 7.2 + ped.phase) * 0.08;
+
+      dummy.position.set(px, baseY + bounce, pz);
+      dummy.rotation.set(0, p.ang + (ped.dir < 0 ? Math.PI : 0), sway);
+      dummy.scale.set(ped.scale, ped.scale, ped.scale);
+      dummy.updateMatrix();
+      pedInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(px, baseY + 0.03, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(ped.scale, 1, ped.scale);
+      dummy.updateMatrix();
+      pedShadowInst.setMatrixAt(i, dummy.matrix);
+    }
+    pedInst.instanceMatrix.needsUpdate = true;
+    pedShadowInst.instanceMatrix.needsUpdate = true;
+  }
+
   function updateVehicles(elapsedSec = 0) {
     const t = Number.isFinite(elapsedSec) ? elapsedSec : 0;
     placeRoadFleet(busInst, busItems, t);
     placeRoadFleet(angkotInst, angkotItems, t);
     placeRoadFleet(carInst, carItems, t);
+    updatePedestrians(t);
 
     if (trainInst && mainRail) {
       const headDist = mainRail.totalLen * 0.38 + t * 14.0;
@@ -387,5 +512,6 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   updateVehicles(0);
 
   const vehicleCount = busItems.length + angkotItems.length + carItems.length + (trainInst ? trainCarCount : 0);
-  return { group, updateVehicles, vehicleCount };
+  const pedestrianCount = pedItems.length;
+  return { group, updateVehicles, vehicleCount, pedestrianCount };
 }

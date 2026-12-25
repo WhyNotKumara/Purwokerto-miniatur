@@ -33,7 +33,7 @@ const LANDMARK_TREE_EXCLUSIONS = Object.freeze([
   [-248, 766, -156, 858],    // Menara Pandang Teratai plaza
   [-1565, -645, -1175, -445],// Stasiun Purwokerto complex
   [1655, -1035, 1935, -760], // GOR Satria oval
-  [4175, -1295, 4290, -1195],// Masjid UMP & UMP central plaza
+  [4195, -1285, 4278, -1210],// Masjid UMP & UMP central core (allows campus perimeter trees!)
 ]);
 
 // --- Geometry Ribbon Helpers (Terrain-Hugging with Subdivision + Metric UVs) ---
@@ -197,9 +197,9 @@ function mergeIndexedPartsWithAO(parts, minY, maxY, minAO = 0.50, maxAO = 1.05) 
       pos.push(vx, vy, vz);
       norm.push(nm.getX(i), nm.getY(i), nm.getZ(i));
       const t = clamp((vy - minY) / spanY, 0, 1);
-      // Combine vertical gradient AO + subtle upward-normal boost
-      const upBoost = clamp(nm.getY(i) * 0.14, -0.08, 0.14);
-      const ao = clamp(minAO + t * (maxAO - minAO) + upBoost, 0.44, 1.08);
+      // Combine vertical gradient AO + strong upward-normal sunlit catchlight
+      const upBoost = clamp(nm.getY(i) * 0.24, -0.06, 0.24);
+      const ao = clamp(minAO + t * (maxAO - minAO) + upBoost, 0.52, 1.16);
       col.push(ao, ao, ao);
     }
     if (nonIdx !== geo) nonIdx.dispose();
@@ -217,55 +217,70 @@ function mergeIndexedPartsWithAO(parts, minY, maxY, minAO = 0.50, maxAO = 1.05) 
 let _cachedPineGeo = null;
 let _cachedBroadleafCanopyGeo = null;
 let _cachedBroadleafTrunkGeo = null;
+let _cachedShrubGeo = null;
 
 /**
  * 3-tier conifer pine geometry at true scale (base height ~18.5 m, base radius ~4.8 m).
- * Scaled 0.78..1.42 per instance -> 14-26 m tall, 3.8-6.8 m radius.
+ * Scaled 0.82..1.50 per instance -> 15-28 m tall, dense lush forest silhouettes.
  */
 function getPineGeometry() {
   if (_cachedPineGeo) return _cachedPineGeo;
   const stem = new THREE.CylinderGeometry(0.65, 1.1, 5.2, 5);
   stem.translate(0, 1.8, 0);
-  const tier1 = new THREE.ConeGeometry(4.8, 8.2, 7, 1, false);
+  const tier1 = new THREE.ConeGeometry(5.1, 8.4, 7, 1, false);
   tier1.translate(0, 5.8, 0);
-  const tier2 = new THREE.ConeGeometry(3.75, 7.6, 7, 1, false);
+  const tier2 = new THREE.ConeGeometry(3.95, 7.8, 7, 1, false);
   tier2.rotateY(0.45);
   tier2.translate(0, 10.4, 0);
-  const tier3 = new THREE.ConeGeometry(2.45, 6.4, 7, 1, false);
+  const tier3 = new THREE.ConeGeometry(2.6, 6.6, 7, 1, false);
   tier3.rotateY(0.9);
   tier3.translate(0, 14.8, 0);
-  _cachedPineGeo = mergeIndexedPartsWithAO([stem, tier1, tier2, tier3], 0.0, 18.0, 0.48, 1.05);
+  _cachedPineGeo = mergeIndexedPartsWithAO([stem, tier1, tier2, tier3], 0.0, 18.0, 0.56, 1.10);
   return _cachedPineGeo;
 }
 
 /**
- * 3-lobe broadleaf canopy geometry at true scale (base height ~10 m, radius ~4.4 m).
- * Scaled 0.72..1.30 per instance -> 7-13 m tall, 3.2-5.8 m radius.
+ * 3-lobe broadleaf canopy geometry at true scale (base height ~10 m, radius ~4.6 m).
  */
 function getBroadleafCanopyGeometry() {
   if (_cachedBroadleafCanopyGeo) return _cachedBroadleafCanopyGeo;
-  const lobe1 = new THREE.IcosahedronGeometry(3.4, 1);
-  lobe1.scale(1.12, 0.86, 1.06);
+  const lobe1 = new THREE.SphereGeometry(3.55, 6, 4);
+  lobe1.scale(1.14, 0.86, 1.08);
   lobe1.translate(0, 7.2, 0);
 
-  const lobe2 = new THREE.IcosahedronGeometry(2.65, 1);
-  lobe2.scale(1.06, 0.82, 1.02);
-  lobe2.translate(1.85, 6.3, 1.25);
+  const lobe2 = new THREE.SphereGeometry(2.8, 6, 4);
+  lobe2.scale(1.08, 0.82, 1.04);
+  lobe2.translate(1.9, 6.3, 1.3);
 
-  const lobe3 = new THREE.IcosahedronGeometry(2.55, 1);
-  lobe3.scale(1.04, 0.84, 1.08);
-  lobe3.translate(-1.75, 6.5, -1.15);
+  const lobe3 = new THREE.SphereGeometry(2.7, 6, 4);
+  lobe3.scale(1.06, 0.84, 1.1);
+  lobe3.translate(-1.8, 6.5, -1.2);
 
-  _cachedBroadleafCanopyGeo = mergeIndexedPartsWithAO([lobe1, lobe2, lobe3], 3.8, 10.2, 0.50, 1.06);
+  _cachedBroadleafCanopyGeo = mergeIndexedPartsWithAO([lobe1, lobe2, lobe3], 3.8, 10.2, 0.64, 1.14);
   return _cachedBroadleafCanopyGeo;
 }
 
 function getBroadleafTrunkGeometry() {
   if (_cachedBroadleafTrunkGeo) return _cachedBroadleafTrunkGeo;
-  const trunk = new THREE.CylinderGeometry(0.32, 0.52, 5.2, 6);
+  const trunk = new THREE.CylinderGeometry(0.32, 0.52, 5.2, 5);
   trunk.translate(0, 2.4, 0);
   _cachedBroadleafTrunkGeo = trunk;
   return _cachedBroadleafTrunkGeo;
+}
+
+/**
+ * Low understory / ketapang shrub cluster (height ~3.4 m) to soften bare edges.
+ */
+function getShrubGeometry() {
+  if (_cachedShrubGeo) return _cachedShrubGeo;
+  const p1 = new THREE.SphereGeometry(2.1, 5, 3);
+  p1.scale(1.18, 0.72, 1.1);
+  p1.translate(0, 1.5, 0);
+  const p2 = new THREE.SphereGeometry(1.6, 5, 3);
+  p2.scale(1.1, 0.68, 1.08);
+  p2.translate(1.45, 1.15, 0.8);
+  _cachedShrubGeo = mergeIndexedPartsWithAO([p1, p2], 0.0, 3.3, 0.62, 1.14);
+  return _cachedShrubGeo;
 }
 
 // --- Fast Integer-Key Spatial Hash Grid for Tree Clearance ---
@@ -302,7 +317,7 @@ function buildSpatialExclusionGrid(districtData, cellSize = 10) {
     }
   };
 
-  // Exclude all buildings (footprint bbox + 2.5 m setback)
+  // Exclude all buildings (footprint bbox + 1.6 m setback for tight courtyards)
   for (const b of districtData.buildings || []) {
     if (!b.r || b.r.length < 6) continue;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -313,24 +328,24 @@ function buildSpatialExclusionGrid(districtData, cellSize = 10) {
       if (rz < minZ) minZ = rz;
       if (rz > maxZ) maxZ = rz;
     }
-    markBox(minX - 2.5, minZ - 2.5, maxX + 2.5, maxZ + 2.5);
+    markBox(minX - 1.6, minZ - 1.6, maxX + 1.6, maxZ + 1.6);
   }
 
   // Exclude all roads
   for (const r of districtData.roads || []) {
     if (!r.p || r.p.length < 4) continue;
-    const hw = (r.w || 5) * 0.5 + 2.2;
-    markPolyline(r.p, hw, 6);
+    const hw = (r.w || 5) * 0.5 + 1.5;
+    markPolyline(r.p, hw, 4);
   }
 
   // Exclude waterways & rails
   for (const wt of districtData.waterways || []) {
     if (!wt.p || wt.p.length < 4) continue;
-    markPolyline(wt.p, (wt.w || 5) * 0.5 + 2.6, 7);
+    markPolyline(wt.p, (wt.w || 5) * 0.5 + 1.8, 5);
   }
   for (const rl of districtData.rails || []) {
     if (!rl.p || rl.p.length < 4) continue;
-    markPolyline(rl.p, 5.2, 7);
+    markPolyline(rl.p, 4.0, 5);
   }
 
   // Exclude Tier A landmark compounds
@@ -482,8 +497,8 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
 
 // --- Public API 2: Full-Detail Per-District Layer ---
 
-const PINE_PALETTE = ['#163624', '#1f452d', '#275235', '#2f5e3b'];
-const BROADLEAF_PALETTE = ['#1e461d', '#2a5824', '#376b2d', '#467c34', '#2f5d30'];
+const PINE_PALETTE = ['#1f4f32', '#29633d', '#347548', '#3f8452'];
+const BROADLEAF_PALETTE = ['#2d6e28', '#3c852e', '#4fa036', '#62b33d', '#3e7d3a', '#78ba42'];
 
 export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilustrasi') {
   const pal = PALETTE[mode] || PALETTE.ilustrasi;
@@ -647,17 +662,32 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   if (balMesh) group.add(balMesh);
   if (trkMesh) group.add(trkMesh);
 
-  // 5. Realistic-scale dense vegetation avoiding buildings, roads, rivers & landmarks
-  const isOccupied = buildSpatialExclusionGrid(districtData, 10);
+  // 5. Lush JakSim-style dense vegetation avoiding buildings, roads, rivers & landmarks
+  const isOccupied = buildSpatialExclusionGrid(districtData, 4);
   const pineList = [];
   const broadleafList = [];
+  const shrubList = [];
   const treeCellSet = new Set();
+  const shrubCellSet = new Set();
 
   const isBaturraden = slug === 'baturraden';
-  const targetPines = isBaturraden ? 6500 : 0;
-  const targetBroadleaf = isBaturraden ? 650 : slug === 'dukuhwaluh' ? 920 : 1650;
+  const targetPines = isBaturraden ? 12500 : 0;
+  const targetBroadleaf = isBaturraden ? 1400 : slug === 'dukuhwaluh' ? 2200 : 4200;
+  const targetShrubs = isBaturraden ? 1200 : slug === 'dukuhwaluh' ? 900 : 1200;
 
-  const tryAddTree = (tx, tz, minSpacingM = 8) => {
+  const tryAddShrub = (sx, sz, minSpacingM = 5) => {
+    if (shrubList.length >= targetShrubs) return false;
+    if (isOccupied(sx, sz)) return false;
+    const spKey = (Math.floor(sx / minSpacingM) + 32768) * 65536 + (Math.floor(sz / minSpacingM) + 32768);
+    if (shrubCellSet.has(spKey)) return false;
+    const ele = sampler.sampleElevationM(sx, sz);
+    if (ele > 1600) return false;
+    shrubCellSet.add(spKey);
+    shrubList.push({ x: sx, z: sz });
+    return true;
+  };
+
+  const tryAddTree = (tx, tz, minSpacingM = 6.5) => {
     if (isOccupied(tx, tz)) return false;
     const spKey = (Math.floor(tx / minSpacingM) + 32768) * 65536 + (Math.floor(tz / minSpacingM) + 32768);
     if (treeCellSet.has(spKey)) return false;
@@ -709,50 +739,81 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       if (lp.r[i + 1] < minZ) minZ = lp.r[i + 1];
       if (lp.r[i + 1] > maxZ) maxZ = lp.r[i + 1];
     }
-    const maxTries = Math.min(isBaturraden ? 260 : 90, Math.max(8, Math.floor((lp.a || 2000) / 1100)));
+    const maxTries = Math.min(isBaturraden ? 420 : 140, Math.max(12, Math.floor((lp.a || 2000) / 700)));
     for (let t = 0; t < maxTries; t++) {
       const gx = minX + rng() * (maxX - minX);
       const gz = minZ + rng() * (maxZ - minZ);
       if (!pointInFlatRing(gx, gz, lp.r)) continue;
-      tryAddTree(gx, gz, 9);
-      // Organic 2-3 tree grove clump
-      const clump = 1 + Math.floor(rng() * 2);
+      tryAddTree(gx, gz, 6.5);
+      // Organic 2-4 tree grove clump + shrub edge
+      const clump = 2 + Math.floor(rng() * 3);
       for (let c = 0; c < clump; c++) {
         const ang = rng() * Math.PI * 2;
-        const rad = 7 + rng() * 9;
+        const rad = 5.5 + rng() * 8.5;
         const cx = gx + Math.cos(ang) * rad;
         const cz = gz + Math.sin(ang) * rad;
-        if (pointInFlatRing(cx, cz, lp.r)) tryAddTree(cx, cz, 8);
+        if (pointInFlatRing(cx, cz, lp.r)) {
+          tryAddTree(cx, cz, 6.0);
+          if (c === 0) tryAddShrub(cx + 3.2, cz - 2.4, 5);
+        }
       }
     }
   }
 
   // 5b. Priority 2: Urban & Dukuhwaluh avenue trees along roadsides
   if (broadleafList.length < targetBroadleaf) {
-    const roadCap = Math.floor(targetBroadleaf * 0.42);
+    const roadCap = Math.floor(targetBroadleaf * 0.36);
     for (const r of districtData.roads || []) {
       if (broadleafList.length >= roadCap) break;
       if (!r.p || r.p.length < 4 || r.c === 'service') continue;
       const isMajor = r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary' || r.c === 'tertiary';
-      const spacing = isMajor ? 22 : 34;
-      const offset = (r.w || 6) * 0.5 + 5.2;
+      const spacing = isMajor ? 15 : 22;
+      const offset = (r.w || 6) * 0.5 + 3.8;
       const n = Math.floor(r.p.length / 2);
       for (let i = 0; i < n - 1 && broadleafList.length < roadCap; i++) {
         const x0 = r.p[i * 2], z0 = r.p[i * 2 + 1];
         const x1 = r.p[(i + 1) * 2], z1 = r.p[(i + 1) * 2 + 1];
         const len = Math.hypot(x1 - x0, z1 - z0);
-        if (len < 12) continue;
+        if (len < 10) continue;
         const nx = -(z1 - z0) / len;
         const nz = (x1 - x0) / len;
         const count = Math.floor(len / spacing);
         for (let k = 0; k < count && broadleafList.length < roadCap; k++) {
-          const t = (k + 0.3 + rng() * 0.4) / Math.max(1, count);
+          const t = (k + 0.25 + rng() * 0.5) / Math.max(1, count);
           const side = rng() > 0.5 ? 1 : -1;
-          const distOff = offset + rng() * 2.8;
+          const distOff = offset + rng() * 3.0;
           const tx = x0 + (x1 - x0) * t + nx * side * distOff;
           const tz = z0 + (z1 - z0) * t + nz * side * distOff;
-          tryAddTree(tx, tz, 10);
+          tryAddTree(tx, tz, 6.8);
+          if (k % 3 === 0) tryAddShrub(tx - nx * side * 1.4, tz - nz * side * 1.4, 5.5);
         }
+      }
+    }
+  }
+
+  // 5b2. Priority 2b: Pohon pekarangan (building backyard & courtyard infill)
+  if (!isBaturraden && broadleafList.length < Math.floor(targetBroadleaf * 0.72)) {
+    const bldgs = districtData.buildings || [];
+    const yardCap = Math.floor(targetBroadleaf * 0.72);
+    const step = bldgs.length > 10000 ? 4 : bldgs.length > 4000 ? 2 : 1;
+    for (let i = 0; i < bldgs.length && broadleafList.length < yardCap; i += step) {
+      const b = bldgs[i];
+      if (!b.r || b.r.length < 6) continue;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let k = 0; k < b.r.length; k += 2) {
+        const rx = b.r[k], rz = b.r[k + 1];
+        if (rx < minX) minX = rx;
+        if (rx > maxX) maxX = rx;
+        if (rz < minZ) minZ = rz;
+        if (rz > maxZ) maxZ = rz;
+      }
+      const radBase = Math.max(maxX - minX, maxZ - minZ) * 0.5;
+      const ang = rng() * Math.PI * 2;
+      const distOff = radBase + 3.2 + rng() * 6.3;
+      const tx = b.cx + Math.cos(ang) * distOff;
+      const tz = b.cz + Math.sin(ang) * distOff;
+      if (tryAddTree(tx, tz, 6.5) && (i & 3) === 0) {
+        tryAddShrub(tx + Math.cos(ang + 1.1) * 3.0, tz + Math.sin(ang + 1.1) * 3.0, 5);
       }
     }
   }
@@ -760,9 +821,9 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   // 5c. Priority 3: Riparian riverbanks
   if (broadleafList.length < targetBroadleaf) {
     for (const wt of districtData.waterways || []) {
-      if (broadleafList.length >= Math.floor(targetBroadleaf * 0.62)) break;
+      if (broadleafList.length >= Math.floor(targetBroadleaf * 0.80)) break;
       if (!wt.p || wt.p.length < 4) continue;
-      const offset = (wt.w || 6) * 0.5 + 6.5;
+      const offset = (wt.w || 6) * 0.5 + 4.8;
       const n = Math.floor(wt.p.length / 2);
       for (let i = 0; i < n - 1; i++) {
         const x0 = wt.p[i * 2], z0 = wt.p[i * 2 + 1];
@@ -771,12 +832,15 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
         if (len < 10) continue;
         const nx = -(z1 - z0) / len;
         const nz = (x1 - x0) / len;
-        const steps = Math.max(1, Math.floor(len / 20));
+        const steps = Math.max(1, Math.floor(len / 14));
         for (let s = 0; s < steps; s++) {
           const t = (s + rng()) / steps;
           const side = rng() > 0.5 ? 1 : -1;
-          const d = offset + rng() * 6.5;
-          tryAddTree(x0 + (x1 - x0) * t + nx * side * d, z0 + (z1 - z0) * t + nz * side * d, 9);
+          const d = offset + rng() * 6.0;
+          const tx = x0 + (x1 - x0) * t + nx * side * d;
+          const tz = z0 + (z1 - z0) * t + nz * side * d;
+          tryAddTree(tx, tz, 6.5);
+          tryAddShrub(tx - nx * side * 1.6, tz - nz * side * 1.6, 5);
         }
       }
     }
@@ -786,25 +850,28 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   if (boundaryRings.length > 0 && Number.isFinite(bMinX)) {
     const bw = bMaxX - bMinX;
 
-    // Pass A: Baturraden conifer pines across 220..2,050 m slopes (fast elevation pre-filter!)
+    // Pass A: Baturraden conifer pines across 220..2,050 m slopes
     if (isBaturraden && pineList.length < targetPines) {
-      const pMinZ = Math.max(bMinZ, -18800);
-      const pMaxZ = Math.min(bMaxZ, -3200);
+      const pMinZ = Math.max(bMinZ, -19000);
+      const pMaxZ = Math.min(bMaxZ, -3000);
       const pSpanZ = Math.max(100, pMaxZ - pMinZ);
       let guard = 0;
-      while (pineList.length < targetPines && guard < 12000) {
+      while (pineList.length < targetPines && guard < 28000) {
         guard++;
         const gx = bMinX + rng() * bw;
         const gz = pMinZ + rng() * pSpanZ;
         const ele = sampler.sampleElevationM(gx, gz);
         if (ele < 220 || ele > 2050) continue;
         if (!inDistrictBoundary(gx, gz)) continue;
-        if (tryAddTree(gx, gz, 11)) {
-          const nClump = 3 + Math.floor(rng() * 4);
+        if (tryAddTree(gx, gz, 7.5)) {
+          const nClump = 5 + Math.floor(rng() * 4);
           for (let c = 0; c < nClump && pineList.length < targetPines; c++) {
             const ang = rng() * Math.PI * 2;
-            const rad = 10 + rng() * 16;
-            tryAddTree(gx + Math.cos(ang) * rad, gz + Math.sin(ang) * rad, 10);
+            const rad = 7 + rng() * 14;
+            const tx = gx + Math.cos(ang) * rad;
+            const tz = gz + Math.sin(ang) * rad;
+            tryAddTree(tx, tz, 7.5);
+            if (c === 0 && shrubList.length < targetShrubs) tryAddShrub(tx + 3.5, tz + 3.5, 6);
           }
         }
       }
@@ -815,26 +882,29 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       const lMinZ = isBaturraden ? Math.max(bMinZ, -6600) : bMinZ;
       const lSpanZ = Math.max(100, bMaxZ - lMinZ);
       let guard = 0;
-      while (broadleafList.length < targetBroadleaf && guard < 9000) {
+      while (broadleafList.length < targetBroadleaf && guard < 18000) {
         guard++;
         const gx = bMinX + rng() * bw;
         const gz = lMinZ + rng() * lSpanZ;
         const ele = sampler.sampleElevationM(gx, gz);
         if (ele >= 260) continue;
         if (!inDistrictBoundary(gx, gz)) continue;
-        if (tryAddTree(gx, gz, 10)) {
-          const nClump = 1 + Math.floor(rng() * 2);
+        if (tryAddTree(gx, gz, 6.8)) {
+          const nClump = 2 + Math.floor(rng() * 3);
           for (let c = 0; c < nClump && broadleafList.length < targetBroadleaf; c++) {
             const ang = rng() * Math.PI * 2;
-            const rad = 8 + rng() * 9;
-            tryAddTree(gx + Math.cos(ang) * rad, gz + Math.sin(ang) * rad, 9);
+            const rad = 6 + rng() * 9;
+            const tx = gx + Math.cos(ang) * rad;
+            const tz = gz + Math.sin(ang) * rad;
+            tryAddTree(tx, tz, 6.2);
+            if (c === 0 && shrubList.length < targetShrubs) tryAddShrub(tx + 3.0, tz - 2.6, 5.5);
           }
         }
       }
     }
   }
 
-  // Build InstancedMeshes for pines & broadleaf trees
+  // Build InstancedMeshes for pines, broadleaf trees & shrubs
   const dummy = new THREE.Object3D();
   const tmpColor = new THREE.Color();
   const treeMeshes = [];
@@ -854,9 +924,9 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     for (let i = 0; i < pineList.length; i++) {
       const tc = pineList[i];
       const ty = sampler.getTerrainHeight(tc.x, tc.z);
-      // True scale: height 14-26 m, base radius 3.8-6.8 m
-      const sy = 0.76 + rng() * 0.65;
-      const sxz = 0.79 + rng() * 0.62;
+      // Fuller forest pine crown scale: height 15-28 m
+      const sy = 0.82 + rng() * 0.68;
+      const sxz = 0.92 + rng() * 0.65;
       dummy.position.set(tc.x, ty - 0.8, tc.z);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
       dummy.scale.set(sxz, sy, sxz);
@@ -864,7 +934,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       pineInst.setMatrixAt(i, dummy.matrix);
 
       tmpColor.set(PINE_PALETTE[Math.floor(rng() * PINE_PALETTE.length)]);
-      tmpColor.multiplyScalar(0.92 + rng() * 0.16);
+      tmpColor.multiplyScalar(0.94 + rng() * 0.18);
       pineInst.setColorAt(i, tmpColor);
     }
     pineInst.instanceMatrix.needsUpdate = true;
@@ -880,7 +950,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     const canMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       vertexColors: true,
-      roughness: 0.88,
+      roughness: 0.86,
       metalness: 0.02,
     });
     trunkMat = new THREE.MeshStandardMaterial({
@@ -902,9 +972,9 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     for (let i = 0; i < broadleafList.length; i++) {
       const tc = broadleafList[i];
       const ty = sampler.getTerrainHeight(tc.x, tc.z);
-      // True scale: height 7-13 m, radius 3.2-5.8 m
-      const sy = 0.72 + rng() * 0.58;
-      const sxz = 0.74 + rng() * 0.56;
+      // True scale: height 7-14 m, radius 3.4-6.2 m
+      const sy = 0.74 + rng() * 0.62;
+      const sxz = 0.78 + rng() * 0.62;
       dummy.position.set(tc.x, ty - 0.35, tc.z);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
       dummy.scale.set(sxz, sy, sxz);
@@ -913,7 +983,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       trkInst.setMatrixAt(i, dummy.matrix);
 
       tmpColor.set(BROADLEAF_PALETTE[Math.floor(rng() * BROADLEAF_PALETTE.length)]);
-      tmpColor.multiplyScalar(0.92 + rng() * 0.16);
+      tmpColor.multiplyScalar(0.94 + rng() * 0.18);
       canInst.setColorAt(i, tmpColor);
     }
     canInst.instanceMatrix.needsUpdate = true;
@@ -924,7 +994,39 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     treeMeshes.push(canInst);
   }
 
-  const renderedTrees = pineList.length + broadleafList.length;
+  if (shrubList.length > 0) {
+    const shGeo = getShrubGeometry();
+    const shMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.88,
+      metalness: 0.01,
+    });
+    const shInst = new THREE.InstancedMesh(shGeo, shMat, shrubList.length);
+    shInst.name = `trees-shrubs-${slug}`;
+    shInst.castShadow = false;
+    shInst.receiveShadow = true;
+    for (let i = 0; i < shrubList.length; i++) {
+      const sc = shrubList[i];
+      const ty = sampler.getTerrainHeight(sc.x, sc.z);
+      const sxz = 0.85 + rng() * 0.65;
+      const sy = 0.75 + rng() * 0.55;
+      dummy.position.set(sc.x, ty - 0.15, sc.z);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      dummy.scale.set(sxz, sy, sxz);
+      dummy.updateMatrix();
+      shInst.setMatrixAt(i, dummy.matrix);
+
+      tmpColor.set(BROADLEAF_PALETTE[(i + 2) % BROADLEAF_PALETTE.length]);
+      tmpColor.multiplyScalar(0.90 + rng() * 0.18);
+      shInst.setColorAt(i, tmpColor);
+    }
+    shInst.instanceMatrix.needsUpdate = true;
+    if (shInst.instanceColor) shInst.instanceColor.needsUpdate = true;
+    group.add(shInst);
+  }
+
+  const renderedTrees = pineList.length + broadleafList.length + shrubList.length;
   const distCx = districtData.centroid ? districtData.centroid[0] : 0;
   const distCz = districtData.centroid ? districtData.centroid[1] : 0;
 
@@ -932,7 +1034,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     bldgRig.updateLod(targetPos);
     if (!targetPos || !treeMeshes.length) return;
     const dist = Math.hypot(distCx - targetPos.x, distCz - targetPos.z);
-    const castTreeShadow = dist <= (isBaturraden ? 6500 : 3800);
+    const castTreeShadow = dist <= (isBaturraden ? 5500 : 3200);
     for (let i = 0; i < treeMeshes.length; i++) {
       treeMeshes[i].castShadow = castTreeShadow;
     }

@@ -302,6 +302,7 @@ async function boot() {
       totalBuildings,
       totalTrees,
       totalVehicles: pilotStreetRig ? pilotStreetRig.vehicleCount : 0,
+      totalPedestrians: pilotStreetRig ? pilotStreetRig.pedestrianCount : 0,
       loadedDistricts: [...districtRigs.keys()],
     }),
     getLoadedDistricts: () => [...districtRigs.keys()],

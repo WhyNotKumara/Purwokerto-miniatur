@@ -118,7 +118,7 @@ async function main() {
       await page.evaluate((id) => window.__PURWOKERTOSIM_API.setPreset(id), cap.preset);
       await page.waitForTimeout(1400);
       const out = path.join(OUT_DIR, cap.file);
-      await page.screenshot({ path: out, fullPage: false });
+      await page.screenshot({ path: out, fullPage: false, timeout: 60000 });
       console.log(`[verify] Saved ${out}`);
     }
 

@@ -403,6 +403,11 @@ export function createHud(rootEl, labelLayerEl, options) {
       }
       const px = (v.x * 0.5 + 0.5) * w;
       const py = (-v.y * 0.5 + 0.5) * h;
+      // Avoid clipping labels behind top-left brand bar or bottom-left control dock
+      if ((px < 400 && py < 95) || (px < 405 && py > h - 225)) {
+        item.el.style.display = 'none';
+        continue;
+      }
       const priority = item.isSlamet
         ? 100
         : item.primaryFor === activePreset || (activePreset === 'alun-slamet' && item.primaryFor === 'alun')
