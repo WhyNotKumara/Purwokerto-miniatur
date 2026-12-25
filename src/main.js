@@ -4,32 +4,74 @@ import { createTerrainSampler } from './core/terrain-sampler.js';
 import { createEngine } from './engine/renderer.js';
 import { createTiltShiftController } from './post/tilt-shift.js';
 import { createHud } from './ui/hud.js';
-import { buildPilotBuildingsGroup, createProceduralTextures } from './world/building-kit.js';
-import { buildBaseSpineGroup, buildDistrictGroup } from './world/district-builder.js';
+import { createProceduralTextures } from './world/building-kit.js';
+import { buildBaseSpineGroup, buildDistrictLayer } from './world/district-builder.js';
 import { buildAlunAlunLandmarks } from './world/landmarks/alun-alun-landmarks.js';
+import { buildOuterLandmarks } from './world/landmarks/outer-landmarks.js';
 import { buildPilotStreetscape } from './world/pilot-streetscape.js';
 import { buildTerrainGroup } from './world/terrain-engine.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const INITIAL_HOUR = 7.75; // 07:45 PAGI crisp morning architectural shadows
 
-function computePresetCamera(presetId, worldIndex, sampler) {
-  const sm = worldIndex.slametSummit;
-  const alunY = sampler.getTerrainHeight(-478, 43);
+// Stream Purwokerto Timur & Barat first so Alun-alun & Rita SuperMall render immediately
+const STREAM_ORDER = [
+  'purwokerto-timur',
+  'purwokerto-barat',
+  'purwokerto-utara',
+  'purwokerto-selatan',
+  'dukuhwaluh',
+  'baturraden',
+];
+
+const URBAN_CORE_SLUGS = new Set([
+  'purwokerto-timur',
+  'purwokerto-barat',
+  'purwokerto-utara',
+  'purwokerto-selatan',
+]);
+
+function computePresetCamera(presetId, sampler) {
+  const alunY = sampler.getTerrainHeight(-510, 15);
+  const ritaY = sampler.getTerrainHeight(-465, 185);
   const terY = sampler.getTerrainHeight(-202.4, 812.7);
   const staY = sampler.getTerrainHeight(-1361, -560);
   const gorY = sampler.getTerrainHeight(1792.3, -898.2);
+  const umpY = sampler.getTerrainHeight(4230, -1240);
+  const btrTargetY = sampler.getTerrainHeight(-620, -12650);
+  const btrPosY = sampler.getTerrainHeight(-120, -11350);
 
   switch (presetId) {
     case 'alun':
-      // Tight JakSim-style oblique architectural diorama over Alun-alun, Pendopo, Masjid & Rita
+      // Close oblique over Alun-alun Purwokerto + Masjid Agung Baitussalam + Pendopo Si Panji
       return {
-        pos: [120, alunY + 520, 740],
-        target: [-490, alunY + 12, 30],
+        pos: [-160, alunY + 290, 420],
+        target: [-510, alunY + 10, 15],
+        shadows: true,
+      };
+    case 'rita':
+      // Close oblique from SE showing open rear road (Jl. Pereng), side streets, blue glass & rooftop terrace
+      return {
+        pos: [-200, ritaY + 210, 490],
+        target: [-465, ritaY + 14, 185],
+        shadows: true,
+      };
+    case 'dukuhwaluh':
+      // Oblique over Dukuhwaluh & Kampus I UMP
+      return {
+        pos: [4620, umpY + 290, -760],
+        target: [4230, umpY + 18, -1240],
+        shadows: true,
+      };
+    case 'baturraden':
+      // Oblique looking north over Lokawisata, Kebun Raya, dense 3-tier pines & Gunung Slamet slopes
+      return {
+        pos: [-140, Math.max(btrTargetY + 340, btrPosY + 190), -10960],
+        target: [-640, btrTargetY + 260, -13300],
         shadows: true,
       };
     case 'alun-slamet':
-      // Looking north over Alun-alun & Pendopo with full Gunung Slamet summit peak framed cleanly!
+      // Looking north over Alun-alun & Pendopo with full Gunung Slamet summit peak framed cleanly
       return {
         pos: [-360, alunY + 260, 820],
         target: [-620, alunY + 340, -1950],
@@ -37,27 +79,28 @@ function computePresetCamera(presetId, worldIndex, sampler) {
       };
     case 'teratai':
       return {
-        pos: [340, terY + 380, 1280],
-        target: [-260, terY + 42, 620],
+        pos: [220, terY + 320, 1210],
+        target: [-210, terY + 48, 795],
         shadows: true,
       };
     case 'stasiun':
       return {
-        pos: [-860, staY + 340, -140],
-        target: [-1365, staY + 8, -545],
+        pos: [-940, staY + 270, -210],
+        target: [-1365, staY + 10, -555],
         shadows: true,
       };
     case 'gor':
       return {
-        pos: [2220, gorY + 380, -420],
-        target: [1792.3, gorY + 8, -898.2],
+        pos: [2160, gorY + 290, -490],
+        target: [1792.3, gorY + 10, -898.2],
         shadows: true,
       };
     case 'overview':
     default:
+      // Wide oblique 6-region panorama showing ALL buildings + Gunung Slamet backdrop
       return {
-        pos: [2400, 11800, 29200],
-        target: [-1400, 720, -4800],
+        pos: [2200, 11200, 27500],
+        target: [-1200, 680, -4800],
         shadows: false,
       };
   }
@@ -86,71 +129,79 @@ async function boot() {
   let sampler = null;
   let terrainRig = null;
   let spineRig = null;
-  let pilotBldgRig = null;
-  let pilotStreetRig = null;
   let landmarkRig = null;
+  let outerLandmarkRig = null;
+  let pilotStreetRig = null;
   const districtRigs = new Map();
+  const districtVisible = new Map();
+  let totalBuildings = 0;
+  let totalTrees = 0;
   let livePlaying = false;
   let currentPreset = 'alun';
+  const lastLodTarget = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
 
   engine.installInspectionHooks(() => sampler);
 
-  setProgress(16, 'Memuat indeks wilayah, DEM Copernicus & kawasan Alun-alun...');
-  const [worldRes, terrainRes, pilotRes] = await Promise.all([
+  setProgress(12, 'Memuat indeks wilayah, DEM Copernicus & tapak landmark...');
+  const [worldRes, terrainRes, bespokeRes] = await Promise.all([
     fetch('/data/world-index.json'),
     fetch('/data/terrain-dem.json'),
-    fetch('/data/pilot-alun-alun.json'),
+    fetch('/data/bespoke-shapes.json'),
   ]);
-  if (!worldRes.ok || !terrainRes.ok || !pilotRes.ok) {
+  if (!worldRes.ok || !terrainRes.ok || !bespokeRes.ok) {
     throw new Error('Gagal memuat aset dunia di public/data/');
   }
   const worldIndex = await worldRes.json();
   const terrainData = await terrainRes.json();
-  const pilotData = await pilotRes.json();
+  const bespokeShapes = await bespokeRes.json();
 
-  setProgress(38, 'Membangun terrain Copernicus + Gunung Slamet...');
+  setProgress(24, 'Membangun terrain Copernicus, Gunung Slamet & tekstur prosedural...');
+  const textures = createProceduralTextures();
   sampler = createTerrainSampler(terrainData, ELEVATION_SCALE);
-  terrainRig = buildTerrainGroup(terrainData, sampler, DEFAULT_VISUAL_MODE);
+  terrainRig = buildTerrainGroup(terrainData, worldIndex, sampler, DEFAULT_VISUAL_MODE);
   engine.scene.add(terrainRig.group);
 
-  spineRig = buildBaseSpineGroup(worldIndex, sampler, DEFAULT_VISUAL_MODE);
+  spineRig = buildBaseSpineGroup(worldIndex, sampler, textures, DEFAULT_VISUAL_MODE);
   engine.scene.add(spineRig.group);
 
-  // Pilot high-detail Alun-alun Purwokerto diorama (textures, 9,772 volumetric buildings, trees, marked roads, vehicles, Tier A landmarks)
-  setProgress(58, 'Membangun 9.772 bangunan berfasad, pohon & landmark Alun-alun...');
-  const textures = createProceduralTextures();
-  pilotStreetRig = buildPilotStreetscape(pilotData, sampler, textures);
-  engine.scene.add(pilotStreetRig.group);
-
-  pilotBldgRig = buildPilotBuildingsGroup(pilotData, sampler, textures);
-  engine.scene.add(pilotBldgRig.group);
-
-  landmarkRig = buildAlunAlunLandmarks(pilotData, sampler, textures);
+  setProgress(34, 'Membangun landmark Tier A (Alun-alun, Rita, UMP, Baturraden)...');
+  landmarkRig = buildAlunAlunLandmarks(bespokeShapes, sampler, textures);
   engine.scene.add(landmarkRig.group);
 
+  outerLandmarkRig = buildOuterLandmarks(bespokeShapes, sampler, textures);
+  engine.scene.add(outerLandmarkRig.group);
+
   // Default hero camera: Alun-alun Purwokerto oblique miniature diorama
-  const hero = computePresetCamera('alun', worldIndex, sampler);
+  const hero = computePresetCamera('alun', sampler);
   engine.setShadowsEnabled(hero.shadows);
   engine.flyTo(hero.pos, hero.target, 0);
 
-  // In pilot views, hide coarse macro spine ribbons & district overlays so zero floating bars cover marked pilot streets/rail/Skybridge!
+  const updateAllLod = (targetPos) => {
+    for (const rig of districtRigs.values()) {
+      rig.updateLod(targetPos);
+    }
+    lastLodTarget.copy(targetPos);
+  };
+
   const applyPresetVisibility = (presetId) => {
     const isMacro = presetId === 'overview';
     if (spineRig) {
       spineRig.setBoundariesVisible(isMacro && hud.isBoundariesVisible());
       spineRig.setNetworkVisible(isMacro);
     }
-    if (pilotBldgRig) pilotBldgRig.group.visible = !isMacro;
-    if (pilotStreetRig) pilotStreetRig.group.visible = !isMacro;
+    if (pilotStreetRig) {
+      pilotStreetRig.group.visible = !isMacro;
+    }
+    // Never hide surrounding urban districts in close views (zero empty desert gaps)
     for (const [slug, rig] of districtRigs.entries()) {
-      const overlapPilot = slug === 'purwokerto-timur' || slug === 'purwokerto-barat' || slug === 'purwokerto-selatan' || slug === 'purwokerto-utara';
-      rig.group.visible = isMacro || !overlapPilot;
+      rig.group.visible = districtVisible.get(slug) !== false;
     }
   };
 
   const applyTimeEffects = (nightAmt) => {
-    if (pilotBldgRig) pilotBldgRig.setNightGlow(nightAmt);
+    for (const rig of districtRigs.values()) rig.setNightGlow(nightAmt);
     if (landmarkRig) landmarkRig.setDuskGlow(nightAmt);
+    if (outerLandmarkRig) outerLandmarkRig.setDuskGlow(nightAmt);
   };
 
   const hud = createHud(hudRoot, labelLayer, {
@@ -162,7 +213,6 @@ async function boot() {
       tiltShift.setMode(mode);
       if (terrainRig) terrainRig.applyMode(mode);
       if (spineRig) spineRig.applyMode(mode);
-      if (pilotBldgRig) pilotBldgRig.applyMode(mode);
       for (const rig of districtRigs.values()) rig.applyMode(mode);
       applyTimeEffects(nightAmt);
     },
@@ -182,48 +232,55 @@ async function boot() {
     onPresetSelect(presetId) {
       currentPreset = presetId;
       hud.setPresetUi(presetId);
-      const p = computePresetCamera(presetId, worldIndex, sampler);
+      const p = computePresetCamera(presetId, sampler);
       engine.setShadowsEnabled(p.shadows);
       applyPresetVisibility(presetId);
+      updateAllLod(new THREE.Vector3(p.target[0], p.target[1], p.target[2]));
       engine.flyTo(p.pos, p.target, 700);
     },
     onToggleDistrict(slug, visible) {
+      districtVisible.set(slug, visible);
       const rig = districtRigs.get(slug);
       if (rig) rig.group.visible = visible;
-      if (spineRig?.districtTintMeshes[slug]) spineRig.districtTintMeshes[slug].visible = visible;
-      if (spineRig?.districtBorderGroups[slug]) spineRig.districtBorderGroups[slug].visible = visible;
+      if (spineRig?.districtBorderGroups?.[slug]) {
+        spineRig.districtBorderGroups[slug].visible =
+          visible && currentPreset === 'overview' && hud.isBoundariesVisible();
+      }
     },
     onToggleLabels() {},
     onToggleBoundaries(visible) {
-      if (spineRig) spineRig.setBoundariesVisible(visible);
+      if (spineRig) {
+        spineRig.setBoundariesVisible(visible && currentPreset === 'overview');
+      }
     },
   });
 
-  // Hide coarse macro overlays/ribbons in initial pilot view
-  if (spineRig) {
-    spineRig.setBoundariesVisible(false);
-    spineRig.setNetworkVisible(false);
-  }
+  hud.setPresetUi(currentPreset);
+  applyPresetVisibility(currentPreset);
 
   window.__PURWOKERTOSIM_READY = false;
   window.__PURWOKERTOSIM_API = {
     getMode: () => engine.getVisualMode(),
     setMode: (m) => {
       hud.setModeUi(m);
-      const n = engine.setVisualMode(m);
+      const nightAmt = engine.setVisualMode(m);
       tiltShift.setMode(m);
-      if (pilotBldgRig) pilotBldgRig.applyMode(m);
-      applyTimeEffects(n);
+      if (terrainRig) terrainRig.applyMode(m);
+      if (spineRig) spineRig.applyMode(m);
+      for (const rig of districtRigs.values()) rig.applyMode(m);
+      applyTimeEffects(nightAmt);
+      engine.render();
     },
     setPreset: (id) => {
       currentPreset = id;
       hud.setPresetUi(id);
-      const p = computePresetCamera(id, worldIndex, sampler);
+      const p = computePresetCamera(id, sampler);
       engine.setShadowsEnabled(p.shadows);
       applyPresetVisibility(id);
       engine.flyTo(p.pos, p.target, 0);
+      updateAllLod(engine.getControls().target);
       engine.render();
-      hud.updateLabels(engine.getCamera(), sampler, THREE);
+      hud.updateLabels(engine.getCamera(), sampler, THREE, engine.getControls().target);
     },
     setWeather: (w) => {
       hud.setWeatherUi(w);
@@ -241,11 +298,11 @@ async function boot() {
       engine.setProjection(p);
       engine.render();
     },
-    getPilotStats: () => ({
-      ...pilotData.counts,
-      trees: pilotStreetRig.treeCount,
-      vehicles: pilotStreetRig.vehicleCount,
-      bespokeCount: pilotData.bespokeIds.length,
+    getStats: () => ({
+      totalBuildings,
+      totalTrees,
+      totalVehicles: pilotStreetRig ? pilotStreetRig.vehicleCount : 0,
+      loadedDistricts: [...districtRigs.keys()],
     }),
     getLoadedDistricts: () => [...districtRigs.keys()],
     getWorldInfo: () => ({
@@ -270,33 +327,89 @@ async function boot() {
       pilotStreetRig.updateVehicles((now - startNow) * 0.001);
     }
     engine.update(now);
+    const tgt = engine.getControls().target;
+    if (
+      Number.isNaN(lastLodTarget.x) ||
+      tgt.distanceToSquared(lastLodTarget) > 250 * 250
+    ) {
+      updateAllLod(tgt);
+    }
     engine.render();
-    hud.updateLabels(engine.getCamera(), sampler, THREE);
+    hud.updateLabels(engine.getCamera(), sampler, THREE, tgt);
     requestAnimationFrame(animate);
   }
   requestAnimationFrame(animate);
 
   window.addEventListener('resize', () => engine.resize());
 
-  // Progressively load surrounding 6-region macro layers in background
-  for (let i = 0; i < worldIndex.districts.length; i++) {
-    const d = worldIndex.districts[i];
-    const pct = 64 + Math.round(((i + 1) / worldIndex.districts.length) * 34);
-    setProgress(pct, `Memuat konteks ${d.name} (${i + 1}/6)...`);
+  // Build ordered streaming queue (Purwokerto Timur & Barat FIRST)
+  const districtBySlug = new Map(worldIndex.districts.map((d) => [d.slug, d]));
+  const orderedDistricts = [];
+  for (const slug of STREAM_ORDER) {
+    const d = districtBySlug.get(slug);
+    if (d) {
+      orderedDistricts.push(d);
+      districtBySlug.delete(slug);
+    }
+  }
+  for (const d of districtBySlug.values()) orderedDistricts.push(d);
+
+  const arterialRoads = [];
+  const railLines = [];
+  let loadedUrbanCount = 0;
+
+  for (let i = 0; i < orderedDistricts.length; i++) {
+    const d = orderedDistricts[i];
+    const pct = 38 + Math.round(((i + 1) / orderedDistricts.length) * 58);
+    setProgress(pct, `Memuat ${d.name} (${i + 1}/${orderedDistricts.length})...`);
+
     const res = await fetch(d.file);
     if (!res.ok) continue;
     const payload = await res.json();
-    const rig = buildDistrictGroup(payload, sampler, engine.getVisualMode());
-    const overlapPilot = d.slug === 'purwokerto-timur' || d.slug === 'purwokerto-barat' || d.slug === 'purwokerto-selatan' || d.slug === 'purwokerto-utara';
-    rig.group.visible = currentPreset === 'overview' || !overlapPilot;
+
+    terrainRig.stampDistrictData(payload);
+    const rig = buildDistrictLayer(payload, sampler, textures, engine.getVisualMode());
+    rig.group.visible = districtVisible.get(d.slug) !== false;
+    rig.updateLod(engine.getControls().target);
     engine.scene.add(rig.group);
     districtRigs.set(d.slug, rig);
-    hud.setDistrictStatus(d.slug, `${rig.renderedBuildings} bgn`);
+
+    totalBuildings += rig.renderedBuildings || 0;
+    totalTrees += rig.renderedTrees || 0;
+    hud.setDistrictStatus(d.slug, `${(rig.renderedBuildings || 0).toLocaleString('id-ID')} bgn`);
+
+    if (URBAN_CORE_SLUGS.has(d.slug)) {
+      if (Array.isArray(payload.roads)) {
+        for (const r of payload.roads) {
+          if (r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary') {
+            arterialRoads.push(r);
+          }
+        }
+      }
+      if (Array.isArray(payload.rails)) {
+        for (const rl of payload.rails) railLines.push(rl);
+      }
+      loadedUrbanCount += 1;
+      if (loadedUrbanCount === URBAN_CORE_SLUGS.size && !pilotStreetRig) {
+        pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler);
+        pilotStreetRig.group.visible = currentPreset !== 'overview';
+        engine.scene.add(pilotStreetRig.group);
+      }
+    }
+
     await sleep(HARDWARE_PROFILE.progressiveDelayMs);
   }
 
+  // Fallback if fewer than 4 urban districts existed in world-index.json
+  if (!pilotStreetRig) {
+    pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler);
+    pilotStreetRig.group.visible = currentPreset !== 'overview';
+    engine.scene.add(pilotStreetRig.group);
+  }
+
+  updateAllLod(engine.getControls().target);
   setProgress(100, 'Siap!');
-  await sleep(180);
+  await sleep(160);
   bannerEl.classList.add('hidden');
   window.__PURWOKERTOSIM_READY = true;
 }

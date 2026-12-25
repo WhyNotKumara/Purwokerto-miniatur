@@ -1,14 +1,17 @@
 import * as THREE from 'three';
-import { hashString, mulberry32 } from '../core/math.js';
+import { HARDWARE_PROFILE } from '../config.js';
+import { clamp, hashString, mulberry32 } from '../core/math.js';
 
 /**
- * Procedural texture & volumetric building extrusion kit for PurwokertoSim.
- * Produces authentic Indonesian terracotta clay roofs (genteng), recessed window
- * facades with metric UVs on ALL sides including rear walls (AGENTS.md Rule 4.1),
- * parapet flat roofs with rooftop service boxes (5th facade), and crisp diorama
- * lawn/paving textures.
+ * Procedural texture & spatially chunked volumetric building extrusion engine
+ * for PurwokertoSim.
  *
- * ZERO Math.random, ZERO external PNGs, ZERO literal shader patch hooks.
+ * Uses neutral greyscale/white repeating CanvasTextures multiplied by compact
+ * per-building Uint8 normalized vertex colors with baked ground-contact AO so
+ * ALL ~85,251 real OSM buildings render across all 6 regions with rich
+ * Indonesian architectural variety and minimal GPU draw calls on iGPU hardware.
+ *
+ * ZERO Math.random, ZERO external PNGs, ZERO shader-patch hooks.
  */
 
 function makeCanvas(size = 256) {
@@ -30,8 +33,286 @@ function finalizeTexture(canvas, repeatX = 1, repeatY = 1, isSRGB = true) {
 }
 
 export function createProceduralTextures() {
-  // 1. Terracotta genteng roof tiles (3 variations)
-  const makeGenteng = (baseHex, darkHex, hiHex, seed) => {
+  // --- 1. Neutral greyscale/white textures for vertex-colored building chunks ---
+
+  // Neutral residential stucco with 3 floors of recessed windows & plaster ledges
+  const makeWallResNeutral = () => {
+    const rng = mulberry32(hashString('wall-res-neutral-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#f2f2f0';
+    ctx.fillRect(0, 0, 256, 256);
+    // Subtle plaster grain
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(40,40,40,0.05)';
+      ctx.fillRect(rng() * 256, rng() * 256, 3 + rng() * 5, 3 + rng() * 5);
+    }
+    const floors = 3;
+    const fh = 256 / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * fh;
+      // Floor band ledge & soft under-ledge shadow
+      ctx.fillStyle = '#dcdcd8';
+      ctx.fillRect(0, y0, 256, 5);
+      ctx.fillStyle = 'rgba(28,30,32,0.12)';
+      ctx.fillRect(0, y0 + 5, 256, 7);
+
+      const bays = 4;
+      const bw = 256 / bays;
+      for (let b = 0; b < bays; b++) {
+        const wx = b * bw + 14;
+        const wy = y0 + 21;
+        const ww = bw - 28;
+        const wh = fh - 38;
+        // Deep recessed reveal shadow (>= 0.45 m visual depth)
+        ctx.fillStyle = '#363b40';
+        ctx.fillRect(wx - 2.5, wy - 2.5, ww + 5, wh + 5);
+        // Inner dark glass pane
+        const lit = rng() > 0.72;
+        ctx.fillStyle = lit ? '#798b99' : '#4a5864';
+        ctx.fillRect(wx, wy, ww, wh);
+        // Subtle sky glint
+        ctx.fillStyle = 'rgba(220,235,245,0.16)';
+        ctx.fillRect(wx + 2, wy + 2, ww * 0.34, wh - 4);
+        // Mullion cross
+        ctx.fillStyle = '#d4d4d0';
+        ctx.fillRect(wx + ww * 0.5 - 1.5, wy, 3, wh);
+        ctx.fillRect(wx, wy + wh * 0.46, ww, 2);
+        // Window sill
+        ctx.fillStyle = '#d8d8d4';
+        ctx.fillRect(wx - 3, wy + wh, ww + 6, 4);
+      }
+    }
+    return finalizeTexture(canvas, 1, 1);
+  };
+
+  // Neutral commercial / ruko / office facade with continuous recessed curtain glazing
+  const makeWallCommNeutral = () => {
+    const rng = mulberry32(hashString('wall-comm-neutral-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#eceef0';
+    ctx.fillRect(0, 0, 256, 256);
+    const floors = 4;
+    const fh = 256 / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = f * fh;
+      ctx.fillStyle = 'rgba(24,30,36,0.18)';
+      ctx.fillRect(0, y0, 256, 5);
+      const cols = 6;
+      const cw = 256 / cols;
+      for (let c = 0; c < cols; c++) {
+        const x = c * cw + 4.5;
+        const w = cw - 9;
+        const h = f === floors - 1 ? fh - 15 : fh - 20;
+        const y = y0 + (f === floors - 1 ? 9 : 11);
+        // Deep reveal
+        ctx.fillStyle = '#25323d';
+        ctx.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
+        // Recessed commercial glass tint (tints naturally with vertex color)
+        ctx.fillStyle = rng() > 0.48 ? '#4c6d86' : '#3d5e72';
+        ctx.fillRect(x, y, w, h);
+        // Sky reflection band
+        ctx.fillStyle = 'rgba(210,232,248,0.18)';
+        ctx.fillRect(x + 2, y + 2, w * 0.36, h - 4);
+      }
+      ctx.fillStyle = '#e5e7e9';
+      ctx.fillRect(0, y0 + fh - 6, 256, 6);
+    }
+    return finalizeTexture(canvas, 1, 1);
+  };
+
+  // Neutral civic / institutional facade with pilasters & tall recessed bays
+  const makeWallCivicNeutral = () => {
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#f3f3f0';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let f = 0; f < 3; f++) {
+      const y0 = f * (256 / 3);
+      ctx.fillStyle = '#dadad4';
+      ctx.fillRect(0, y0, 256, 7);
+      ctx.fillStyle = 'rgba(30,34,38,0.12)';
+      ctx.fillRect(0, y0 + 7, 256, 5);
+      for (let c = 0; c < 4; c++) {
+        const x = c * 64 + 16;
+        // Pilaster
+        ctx.fillStyle = '#e4e4de';
+        ctx.fillRect(x - 9, y0 + 7, 6, 77);
+        // Recessed window bay
+        ctx.fillStyle = '#33404b';
+        ctx.fillRect(x - 1, y0 + 16, 34, 56);
+        ctx.fillStyle = '#566d7e';
+        ctx.fillRect(x + 1, y0 + 18, 30, 52);
+        ctx.fillStyle = '#deded8';
+        ctx.fillRect(x + 15, y0 + 18, 2, 52);
+      }
+    }
+    return finalizeTexture(canvas, 1, 1);
+  };
+
+  // Neutral genteng clay/concrete tile texture (multiplies with roof vertex color)
+  const makeRoofTileNeutral = () => {
+    const rng = mulberry32(hashString('roof-tile-neutral-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#e6e6e6';
+    ctx.fillRect(0, 0, 256, 256);
+    const rows = 16;
+    const cols = 12;
+    const rh = 256 / rows;
+    const cw = 256 / cols;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      // Horizontal overlap shadow line under each genteng course
+      ctx.fillStyle = '#9e9e9e';
+      ctx.fillRect(0, y + rh - 3.5, 256, 3.5);
+      for (let c = 0; c < cols; c++) {
+        const x = (c * cw + (r % 2 === 0 ? 0 : cw * 0.5)) % 256;
+        const shade = rng();
+        ctx.fillStyle = shade > 0.65 ? '#ffffff' : shade < 0.28 ? '#b5b5b5' : '#e0e0e0';
+        ctx.globalAlpha = 0.34;
+        ctx.fillRect(x, y, cw - 1, rh - 2.5);
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = '#929292';
+        ctx.fillRect(x, y, 1.8, rh);
+      }
+    }
+    ctx.globalAlpha = 1;
+    return finalizeTexture(canvas, 1, 1);
+  };
+
+  // Neutral corrugated zinc / spandek / metal rib roof texture
+  const makeRoofRibNeutral = () => {
+    const rng = mulberry32(hashString('roof-rib-neutral-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#e2e2e2';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 8) {
+      ctx.fillStyle = '#a4a4a4';
+      ctx.fillRect(x, 0, 2, 256);
+      ctx.fillStyle = '#f8f8f8';
+      ctx.fillRect(x + 3, 0, 2, 256);
+    }
+    // Subtle weathering seam & panel overlap
+    ctx.fillStyle = 'rgba(60,60,60,0.16)';
+    ctx.fillRect(0, 126, 256, 3);
+    for (let i = 0; i < 400; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(30,30,30,0.06)';
+      ctx.fillRect(rng() * 256, rng() * 256, 4, 8);
+    }
+    return finalizeTexture(canvas, 1, 1);
+  };
+
+  // Neutral weathered concrete flat roof deck texture
+  const makeRoofDeckNeutral = () => {
+    const rng = mulberry32(hashString('roof-deck-neutral-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#e0e0de';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(72,72,70,0.28)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 256; i += 64) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+    }
+    for (let i = 0; i < 750; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(36,36,34,0.09)';
+      ctx.fillRect(rng() * 256, rng() * 256, 4 + rng() * 5, 4 + rng() * 5);
+    }
+    return finalizeTexture(canvas, 1, 1);
+  };
+
+  // --- 2. Ground, paving, asphalt, and natural slate-teal river water ---
+
+  // Lush tropical lawn texture (deep olive/emerald, never neon)
+  const makeGrass = () => {
+    const rng = mulberry32(hashString('alun-grass-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#3f6e30';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1800; i++) {
+      const x = rng() * 256;
+      const y = rng() * 256;
+      const r = rng();
+      ctx.fillStyle = r > 0.62 ? '#4d8039' : r < 0.32 ? '#2f5924' : '#39662b';
+      ctx.globalAlpha = 0.36;
+      ctx.fillRect(x, y, 3 + rng() * 6, 3 + rng() * 6);
+    }
+    ctx.globalAlpha = 1;
+    return finalizeTexture(canvas, 6, 6);
+  };
+
+  // Plaza paving block grid
+  const makePaving = () => {
+    const rng = mulberry32(hashString('paving-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#bfb8a8';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 32) {
+      for (let x = 0; x < 256; x += 32) {
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(255,252,245,0.08)' : 'rgba(60,55,48,0.08)';
+        ctx.fillRect(x, y, 32, 32);
+      }
+    }
+    ctx.strokeStyle = 'rgba(72,66,58,0.26)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 256; i += 32) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+    }
+    return finalizeTexture(canvas, 8, 8);
+  };
+
+  // Dark asphalt with fine aggregate noise
+  const makeAsphalt = () => {
+    const rng = mulberry32(hashString('asphalt-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#363b41';
+    ctx.fillRect(0, 0, 256, 256);
+    // Subtle wheel track bands along V
+    ctx.fillStyle = 'rgba(18,20,24,0.16)';
+    ctx.fillRect(46, 0, 38, 256);
+    ctx.fillRect(172, 0, 38, 256);
+    for (let i = 0; i < 2200; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.13)';
+      ctx.fillRect(rng() * 256, rng() * 256, 2, 2);
+    }
+    return finalizeTexture(canvas, 1, 1);
+  };
+
+  // Natural dark slate-teal tropical river water with organic flow streaks
+  const makeRiverWater = () => {
+    const rng = mulberry32(hashString('river-water-v2'));
+    const { canvas, ctx } = makeCanvas(256);
+    // Cross-channel gradient: slightly lighter olive-teal banks -> deep slate-teal center
+    const grad = ctx.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0.0, '#2c524d');
+    grad.addColorStop(0.22, '#224646');
+    grad.addColorStop(0.5, '#1b3d40');
+    grad.addColorStop(0.78, '#224646');
+    grad.addColorStop(1.0, '#2c524d');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle longitudinal current streaks & soft ripples (seamless along V)
+    for (let i = 0; i < 420; i++) {
+      const x = rng() * 256;
+      const y = rng() * 256;
+      const w = 1.5 + rng() * 4.5;
+      const h = 14 + rng() * 42;
+      const bright = rng() > 0.52;
+      ctx.fillStyle = bright ? 'rgba(92, 134, 128, 0.14)' : 'rgba(14, 32, 34, 0.22)';
+      ctx.fillRect(x, y, w, h);
+      if (y + h > 256) {
+        ctx.fillRect(x, y - 256, w, h);
+      }
+    }
+    // Fine shore darkening edges
+    ctx.fillStyle = 'rgba(16, 30, 28, 0.34)';
+    ctx.fillRect(0, 0, 10, 256);
+    ctx.fillRect(246, 0, 10, 256);
+    return finalizeTexture(canvas, 1, 1);
+  };
+
+  // --- 3. Backwards-compatible colored aliases for Tier A landmarks ---
+  const makeGentengColored = (baseHex, darkHex, hiHex, seed) => {
     const rng = mulberry32(hashString(seed));
     const { canvas, ctx } = makeCanvas(256);
     ctx.fillStyle = baseHex;
@@ -42,275 +323,244 @@ export function createProceduralTextures() {
     const cw = 256 / cols;
     for (let r = 0; r < rows; r++) {
       const y = r * rh;
-      // Subtle horizontal shadow under each tile row
       ctx.fillStyle = darkHex;
       ctx.fillRect(0, y + rh - 3.5, 256, 3.5);
       for (let c = 0; c < cols; c++) {
-        const x = c * cw + (r % 2 === 0 ? 0 : cw * 0.5);
+        const x = (c * cw + (r % 2 === 0 ? 0 : cw * 0.5)) % 256;
         const shade = rng();
         ctx.fillStyle = shade > 0.65 ? hiHex : shade < 0.25 ? darkHex : baseHex;
         ctx.globalAlpha = 0.28;
-        ctx.fillRect(x % 256, y, cw - 1, rh - 2);
+        ctx.fillRect(x, y, cw - 1, rh - 2);
         ctx.globalAlpha = 0.35;
         ctx.fillStyle = darkHex;
-        ctx.fillRect(x % 256, y, 1.5, rh);
+        ctx.fillRect(x, y, 1.5, rh);
       }
     }
     ctx.globalAlpha = 1;
     return finalizeTexture(canvas, 1, 1);
   };
 
-  // 2. Residential / Kampung stucco facade (tile covers ~12m wide x 9m tall = 3 floors)
-  const makeResidentialFacade = (wallHex, trimHex, winHex, seed) => {
-    const rng = mulberry32(hashString(seed));
+  const makeConcreteFlatDeck = () => {
+    const rng = mulberry32(hashString('roof-flat-concrete-v2'));
     const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = wallHex;
+    ctx.fillStyle = '#92948f';
     ctx.fillRect(0, 0, 256, 256);
-    const floors = 3;
-    const fh = 256 / floors;
-    for (let f = 0; f < floors; f++) {
-      const y0 = f * fh;
-      // Plaster floor band / ledge
-      ctx.fillStyle = trimHex;
-      ctx.fillRect(0, y0, 256, 6);
-      // Faint AO near bottom of floor
-      ctx.fillStyle = 'rgba(40,35,30,0.08)';
-      ctx.fillRect(0, y0 + 6, 256, 8);
-      // Recessed windows across 4 bays
-      const bays = 4;
-      const bw = 256 / bays;
-      for (let b = 0; b < bays; b++) {
-        const wx = b * bw + 14;
-        const wy = y0 + 22;
-        const ww = bw - 28;
-        const wh = fh - 40;
-        // Outer recessed reveal shadow
-        ctx.fillStyle = '#3b3733';
-        ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
-        // Glass pane
-        const lit = rng() > 0.72;
-        ctx.fillStyle = lit ? '#7a95ab' : winHex;
-        ctx.fillRect(wx, wy, ww, wh);
-        // Mullion cross
-        ctx.fillStyle = '#dcd7cc';
-        ctx.fillRect(wx + ww * 0.5 - 1.5, wy, 3, wh);
-        ctx.fillRect(wx, wy + wh * 0.45, ww, 2);
-        // Window sill
-        ctx.fillStyle = trimHex;
-        ctx.fillRect(wx - 3, wy + wh, ww + 6, 4);
-      }
-    }
-    return finalizeTexture(canvas, 1, 1);
-  };
-
-  // 3. Commercial / Ruko / Office facade (tile covers ~16m wide x 14m tall = 4 floors)
-  const makeCommercialFacade = (wallHex, glassHex, seed) => {
-    const rng = mulberry32(hashString(seed));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = wallHex;
-    ctx.fillRect(0, 0, 256, 256);
-    const floors = 4;
-    const fh = 256 / floors;
-    for (let f = 0; f < floors; f++) {
-      const y0 = f * fh;
-      ctx.fillStyle = 'rgba(20,30,40,0.16)';
-      ctx.fillRect(0, y0, 256, 5);
-      // Continuous recessed blue-slate curtain window strip
-      const cols = 6;
-      const cw = 256 / cols;
-      for (let c = 0; c < cols; c++) {
-        const x = c * cw + 5;
-        const w = cw - 10;
-        const h = f === floors - 1 ? fh - 16 : fh - 22;
-        const y = y0 + (f === floors - 1 ? 10 : 12);
-        ctx.fillStyle = '#1d2b36';
-        ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-        ctx.fillStyle = rng() > 0.5 ? glassHex : '#385873';
-        ctx.fillRect(x, y, w, h);
-        // Diagonal subtle sky highlight
-        ctx.fillStyle = 'rgba(200,228,248,0.18)';
-        ctx.fillRect(x + 2, y + 2, w * 0.35, h - 4);
-      }
-      // Subtle floor spandrel line
-      ctx.fillStyle = wallHex;
-      ctx.fillRect(0, y0 + fh - 6, 256, 6);
-    }
-    return finalizeTexture(canvas, 1, 1);
-  };
-
-  // 4. Civic / Institutional facade (white plaster + tall vertical recessed windows)
-  const makeCivicFacade = () => {
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#ece7dc';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let f = 0; f < 3; f++) {
-      const y0 = f * (256 / 3);
-      ctx.fillStyle = '#d3cbb9';
-      ctx.fillRect(0, y0, 256, 8);
-      for (let c = 0; c < 4; c++) {
-        const x = c * 64 + 16;
-        ctx.fillStyle = '#dfd8c8';
-        ctx.fillRect(x - 8, y0 + 8, 6, 76);
-        ctx.fillStyle = '#2d3b46';
-        ctx.fillRect(x, y0 + 18, 32, 54);
-        ctx.fillStyle = '#476072';
-        ctx.fillRect(x + 2, y0 + 20, 28, 50);
-      }
-    }
-    return finalizeTexture(canvas, 1, 1);
-  };
-
-  // 5. Corrugated industrial metal roof / wall
-  const makeMetalRib = (hex, darkHex) => {
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = hex;
-    ctx.fillRect(0, 0, 256, 256);
-    for (let x = 0; x < 256; x += 8) {
-      ctx.fillStyle = darkHex;
-      ctx.fillRect(x, 0, 2, 256);
-      ctx.fillStyle = 'rgba(255,255,255,0.09)';
-      ctx.fillRect(x + 3, 0, 2, 256);
-    }
-    return finalizeTexture(canvas, 1, 1);
-  };
-
-  // 6. Lush grass lawn texture
-  const makeGrass = () => {
-    const rng = mulberry32(hashString('alun-grass'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#5f9440';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1600; i++) {
-      const x = rng() * 256;
-      const y = rng() * 256;
-      ctx.fillStyle = rng() > 0.5 ? '#6ea649' : '#4f7f34';
-      ctx.globalAlpha = 0.35;
-      ctx.fillRect(x, y, 4 + rng() * 6, 4 + rng() * 6);
-    }
-    ctx.globalAlpha = 1;
-    return finalizeTexture(canvas, 6, 6);
-  };
-
-  // 7. Plaza paving block grid
-  const makePaving = () => {
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#cbc4b4';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = 'rgba(90,82,70,0.22)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i <= 256; i += 32) {
-      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
-    }
-    return finalizeTexture(canvas, 8, 8);
-  };
-
-  // 8. Flat concrete rooftop deck with subtle panel joints
-  const makeRoofDeck = () => {
-    const rng = mulberry32(hashString('flat-deck'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#a8a69f';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = 'rgba(70,68,62,0.25)';
+    ctx.strokeStyle = 'rgba(54,54,50,0.28)';
     ctx.lineWidth = 2;
     for (let i = 0; i <= 256; i += 64) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
     }
-    for (let i = 0; i < 600; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(40,40,36,0.07)';
-      ctx.fillRect(rng() * 256, rng() * 256, 6, 6);
+    for (let i = 0; i < 700; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(32,32,28,0.08)';
+      ctx.fillRect(rng() * 256, rng() * 256, 5, 5);
     }
     return finalizeTexture(canvas, 1, 1);
   };
 
-  // 9. Asphalt with subtle aggregate noise
-  const makeAsphalt = () => {
-    const rng = mulberry32(hashString('asphalt'));
-    const { canvas, ctx } = makeCanvas(128);
-    ctx.fillStyle = '#3b4046';
-    ctx.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 700; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.12)';
-      ctx.fillRect(rng() * 128, rng() * 128, 2, 2);
-    }
-    return finalizeTexture(canvas, 1, 1);
-  };
+  const wallResNeutral = makeWallResNeutral();
+  const wallCommNeutral = makeWallCommNeutral();
+  const wallCivicNeutral = makeWallCivicNeutral();
+  const roofTileNeutral = makeRoofTileNeutral();
+  const roofRibNeutral = makeRoofRibNeutral();
+  const roofDeckNeutral = makeRoofDeckNeutral();
+  const grass = makeGrass();
+  const paving = makePaving();
+  const asphalt = makeAsphalt();
+  const riverWater = makeRiverWater();
 
   return {
+    // Primary neutral textures (for vertex-colored chunked buildings)
+    wallResNeutral,
+    wallCommNeutral,
+    wallCivicNeutral,
+    roofTileNeutral,
+    roofRibNeutral,
+    roofDeckNeutral,
+    // Ground / street / water textures
+    grass,
+    paving,
+    asphalt,
+    riverWater,
+    // Backwards-compatible aliases used by handcrafted Tier A landmarks
     roofTerracotta: [
-      makeGenteng('#b65336', '#7d3420', '#cc6b4b', 'roof-0'),
-      makeGenteng('#9e4e34', '#69301e', '#b56347', 'roof-1'),
-      makeGenteng('#7d5240', '#4f3125', '#966956', 'roof-2'),
+      makeGentengColored('#b55436', '#7a331e', '#cc6b4b', 'roof-0'),
+      makeGentengColored('#98452c', '#632b1a', '#b05b40', 'roof-1'),
+      makeGentengColored('#6e4434', '#46291e', '#865846', 'roof-2'),
     ],
-    roofFlat: makeRoofDeck(),
-    roofMetal: makeMetalRib('#88929b', '#5d666e'),
-    wallRes: [
-      makeResidentialFacade('#eee6d8', '#d7ccb8', '#3c4e5e', 'wres-0'),
-      makeResidentialFacade('#e3d9c5', '#c8bba3', '#354856', 'wres-1'),
-    ],
-    wallComm: makeCommercialFacade('#cfd6dc', '#4b7191', 'wcomm'),
-    wallCivic: makeCivicFacade(),
-    wallInd: makeMetalRib('#9fa7ad', '#747c82'),
-    grass: makeGrass(),
-    paving: makePaving(),
-    asphalt: makeAsphalt(),
+    roofFlat: makeConcreteFlatDeck(),
+    roofMetal: roofRibNeutral,
+    wallRes: [wallResNeutral, wallResNeutral],
+    wallComm: wallCommNeutral,
+    wallCivic: wallCivicNeutral,
+    wallInd: roofRibNeutral,
   };
+}
+
+// --- Precomputed linear color palettes (converted once via THREE.Color) ---
+
+const _tmpCol = new THREE.Color();
+
+function toLinearRGB(hex) {
+  _tmpCol.set(hex);
+  return [_tmpCol.r, _tmpCol.g, _tmpCol.b];
+}
+
+// 7 muted tropical wall tones + commercial tints
+const WALL_PALETTE = [
+  toLinearRGB('#dcd4c4'),
+  toLinearRGB('#d0bc98'),
+  toLinearRGB('#b5bec4'),
+  toLinearRGB('#a4b3a6'),
+  toLinearRGB('#98abbd'),
+  toLinearRGB('#c49884'),
+  toLinearRGB('#beb9ae'),
+];
+
+const COMM_WALL_PALETTE = [
+  toLinearRGB('#b7c8d6'),
+  toLinearRGB('#a3bacb'),
+  toLinearRGB('#c8cdd2'),
+  toLinearRGB('#95afc2'),
+];
+
+const CIVIC_WALL_PALETTE = [
+  toLinearRGB('#e2dcd0'),
+  toLinearRGB('#d6ceb8'),
+  toLinearRGB('#ccd3d6'),
+];
+
+// 7 Indonesian roof mixes:
+//   48% terracotta, 14% dark espresso, 14% charcoal/slate,
+//   12% zinc/spandek, 6% sage/teal metal, 6% concrete flat
+const ROOF_TERRACOTTA = [
+  toLinearRGB('#b55436'),
+  toLinearRGB('#98452c'),
+  toLinearRGB('#7c3c29'),
+];
+const ROOF_ESPRESSO = [
+  toLinearRGB('#4f392c'),
+  toLinearRGB('#5c4334'),
+];
+const ROOF_CHARCOAL = [
+  toLinearRGB('#3e434a'),
+  toLinearRGB('#555b63'),
+];
+const ROOF_ZINC = [
+  toLinearRGB('#79828a'),
+  toLinearRGB('#666e74'),
+];
+const ROOF_SAGE_METAL = [
+  toLinearRGB('#3d5c50'),
+  toLinearRGB('#3b5968'),
+];
+const ROOF_CONCRETE = [
+  toLinearRGB('#7a7d80'),
+  toLinearRGB('#66696d'),
+];
+
+function packU8(v) {
+  const n = Math.round(v * 255);
+  return n < 0 ? 0 : n > 255 ? 255 : n;
+}
+
+function packI8(v) {
+  const n = Math.round(v * 127);
+  return n < -127 ? -127 : n > 127 ? 127 : n;
 }
 
 function makeBucket() {
-  return { pos: [], uv: [] };
+  return { pos: [], norm: [], col: [], uv: [] };
 }
 
-function pushExtrudedWallAndUV(bucket, ring, baseY, topY, tileW, tileH) {
+function signedAreaXZ(ring) {
   const n = Math.floor(ring.length / 2);
-  let accU = 0;
-  const h = topY - baseY;
-  const vTop = h / tileH;
+  let area2 = 0;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    const x0 = ring[i * 2], z0 = ring[i * 2 + 1];
-    const x1 = ring[j * 2], z1 = ring[j * 2 + 1];
-    const edgeLen = Math.hypot(x1 - x0, z1 - z0);
+    area2 += ring[i * 2] * ring[j * 2 + 1] - ring[j * 2] * ring[i * 2 + 1];
+  }
+  return area2 * 0.5;
+}
+
+/**
+ * Normalize ring winding so signedAreaXZ < 0 (CCW looking down +Y -> -Y),
+ * ensuring all extruded wall and roof normals point strictly outward/upward.
+ */
+function ensureOutwardRing(ring) {
+  const n = Math.floor(ring.length / 2);
+  if (n < 3) return null;
+  if (signedAreaXZ(ring) <= 0) return ring;
+  const out = new Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const src = (n - 1 - i) * 2;
+    out[i * 2] = ring[src];
+    out[i * 2 + 1] = ring[src + 1];
+  }
+  return out;
+}
+
+function pushExtrudedWalls(bucket, ring, sinkY, topY, tileW, tileH, rgb, botAO = 0.62, topAO = 1.0) {
+  const n = Math.floor(ring.length / 2);
+  const h = topY - sinkY;
+  if (h <= 0.1) return;
+  const vTop = h / tileH;
+  let accU = 0;
+
+  const br = packU8(rgb[0] * botAO);
+  const bg = packU8(rgb[1] * botAO);
+  const bb = packU8(rgb[2] * botAO);
+  const tr = packU8(rgb[0] * topAO);
+  const tg = packU8(rgb[1] * topAO);
+  const tb = packU8(rgb[2] * topAO);
+
+  const pos = bucket.pos;
+  const norm = bucket.norm;
+  const col = bucket.col;
+  const uv = bucket.uv;
+
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const x0 = ring[i * 2];
+    const z0 = ring[i * 2 + 1];
+    const x1 = ring[j * 2];
+    const z1 = ring[j * 2 + 1];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const edgeLen = Math.hypot(dx, dz);
     if (edgeLen < 0.15) continue;
+
+    // Outward normal for signedAreaXZ < 0: (-dz, 0, dx) / edgeLen
+    const nx = packI8(-dz / edgeLen);
+    const nz = packI8(dx / edgeLen);
     const u0 = accU / tileW;
     const u1 = (accU + edgeLen) / tileW;
     accU += edgeLen;
 
-    bucket.pos.push(
-      x0, baseY, z0, x1, baseY, z1, x1, topY, z1,
-      x0, baseY, z0, x1, topY, z1, x0, topY, z0
+    pos.push(
+      x0, sinkY, z0, x1, sinkY, z1, x1, topY, z1,
+      x0, sinkY, z0, x1, topY, z1, x0, topY, z0
     );
-    bucket.uv.push(
+    norm.push(
+      nx, 0, nz, nx, 0, nz, nx, 0, nz,
+      nx, 0, nz, nx, 0, nz, nx, 0, nz
+    );
+    col.push(
+      br, bg, bb, br, bg, bb, tr, tg, tb,
+      br, bg, bb, tr, tg, tb, tr, tg, tb
+    );
+    uv.push(
       u0, 0, u1, 0, u1, vTop,
       u0, 0, u1, vTop, u0, vTop
     );
   }
 }
 
-function pushBox(bucket, cx, cz, w, d, y0, y1, scale = 8) {
-  const hw = w * 0.5, hd = d * 0.5;
-  const x0 = cx - hw, x1 = cx + hw, z0 = cz - hd, z1 = cz + hd;
-  // 4 sides
-  const faces = [
-    [x0, z1, x1, z1],
-    [x1, z1, x1, z0],
-    [x1, z0, x0, z0],
-    [x0, z0, x0, z1],
-  ];
-  for (const [ax, az, bx, bz] of faces) {
-    bucket.pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
-    bucket.uv.push(0, 0, w / scale, 0, w / scale, (y1 - y0) / scale, 0, 0, w / scale, (y1 - y0) / scale, 0, (y1 - y0) / scale);
-  }
-  // Top cap
-  bucket.pos.push(x0, y1, z0, x0, y1, z1, x1, y1, z1, x0, y1, z0, x1, y1, z1, x1, y1, z0);
-  bucket.uv.push(0, 0, 0, d / scale, w / scale, d / scale, 0, 0, w / scale, d / scale, w / scale, 0);
-}
-
-function pushPitchedRoof(bucket, ring, eaveY, peakBoost, tileScale = 7.5) {
+function pushPitchedRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb) {
   const n = Math.floor(ring.length / 2);
   if (n < 3) return;
-  let cx = 0, cz = 0;
+  let cx = 0;
+  let cz = 0;
   for (let i = 0; i < n; i++) {
     cx += ring[i * 2];
     cz += ring[i * 2 + 1];
@@ -319,14 +569,52 @@ function pushPitchedRoof(bucket, ring, eaveY, peakBoost, tileScale = 7.5) {
   cz /= n;
   const peakY = eaveY + peakBoost;
 
+  const pr = packU8(rgb[0] * 1.06);
+  const pg = packU8(rgb[1] * 1.06);
+  const pb = packU8(rgb[2] * 1.06);
+  const er = packU8(rgb[0] * 0.88);
+  const eg = packU8(rgb[1] * 0.88);
+  const eb = packU8(rgb[2] * 0.88);
+
+  const pos = bucket.pos;
+  const norm = bucket.norm;
+  const col = bucket.col;
+  const uv = bucket.uv;
+
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    const x0 = ring[i * 2], z0 = ring[i * 2 + 1];
-    const x1 = ring[j * 2], z1 = ring[j * 2 + 1];
+    const x0 = ring[i * 2];
+    const z0 = ring[i * 2 + 1];
+    const x1 = ring[j * 2];
+    const z1 = ring[j * 2 + 1];
     const edgeLen = Math.hypot(x1 - x0, z1 - z0);
+    if (edgeLen < 0.12) continue;
+
+    // Triangle (peak -> p0 -> p1)
+    const e1x = x0 - cx;
+    const e1y = eaveY - peakY;
+    const e1z = z0 - cz;
+    const e2x = x1 - cx;
+    const e2y = eaveY - peakY;
+    const e2z = z1 - cz;
+    let nx = e1y * e2z - e1z * e2y;
+    let ny = e1z * e2x - e1x * e2z;
+    let nz = e1x * e2y - e1y * e2x;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    if (ny < 0) {
+      nx = -nx;
+      ny = -ny;
+      nz = -nz;
+    }
+    const inx = packI8(nx / nLen);
+    const iny = packI8(ny / nLen);
+    const inz = packI8(nz / nLen);
+
     const slopeLen = Math.hypot((x0 + x1) * 0.5 - cx, (z0 + z1) * 0.5 - cz, peakBoost);
-    bucket.pos.push(cx, peakY, cz, x0, eaveY, z0, x1, eaveY, z1);
-    bucket.uv.push(
+    pos.push(cx, peakY, cz, x0, eaveY, z0, x1, eaveY, z1);
+    norm.push(inx, iny, inz, inx, iny, inz, inx, iny, inz);
+    col.push(pr, pg, pb, er, eg, eb, er, eg, eb);
+    uv.push(
       (edgeLen * 0.5) / tileScale, slopeLen / tileScale,
       0, 0,
       edgeLen / tileScale, 0
@@ -334,124 +622,469 @@ function pushPitchedRoof(bucket, ring, eaveY, peakBoost, tileScale = 7.5) {
   }
 }
 
-function pushFlatRoof(bucket, ring, topY, tileScale = 10) {
+function pushFlatRoofWithParapet(bucket, ring, topY, tileScale, rgb, parapetH = 0.65) {
   const n = Math.floor(ring.length / 2);
   if (n < 3) return;
-  let cx = 0, cz = 0;
-  for (let i = 0; i < n; i++) { cx += ring[i * 2]; cz += ring[i * 2 + 1]; }
-  cx /= n;
-  cz /= n;
+
+  // 1. Flat roof deck triangulated accurately for concave/L-shaped footprints
+  const contour = [];
+  for (let i = 0; i < n; i++) {
+    const x = ring[i * 2];
+    const z = ring[i * 2 + 1];
+    if (contour.length > 0) {
+      const prev = contour[contour.length - 1];
+      if (Math.hypot(x - prev.x, z - prev.y) < 0.05) continue;
+    }
+    contour.push(new THREE.Vector2(x, z));
+  }
+  if (contour.length > 2 && Math.hypot(contour[0].x - contour[contour.length - 1].x, contour[0].y - contour[contour.length - 1].y) < 0.05) {
+    contour.pop();
+  }
+  const faces = contour.length >= 3 ? THREE.ShapeUtils.triangulateShape(contour, []) : [];
+  const dr = packU8(rgb[0] * 0.88);
+  const dg = packU8(rgb[1] * 0.88);
+  const db = packU8(rgb[2] * 0.88);
+  const deckY = topY + 0.04;
+
+  const pos = bucket.pos;
+  const norm = bucket.norm;
+  const col = bucket.col;
+  const uv = bucket.uv;
+
+  for (let f = 0; f < faces.length; f++) {
+    const tri = faces[f];
+    let ax = contour[tri[0]].x, az = contour[tri[0]].y;
+    let bx = contour[tri[1]].x, bz = contour[tri[1]].y;
+    let cx = contour[tri[2]].x, cz = contour[tri[2]].y;
+    // Ensure upward +Y normal: crossY = (bz - az)*(cx - ax) - (bx - ax)*(cz - az)
+    if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) {
+      const tx = bx, tz = bz;
+      bx = cx; bz = cz;
+      cx = tx; cz = tz;
+    }
+    pos.push(ax, deckY, az, bx, deckY, bz, cx, deckY, cz);
+    norm.push(0, 127, 0, 0, 127, 0, 0, 127, 0);
+    col.push(dr, dg, db, dr, dg, db, dr, dg, db);
+    uv.push(ax / tileScale, az / tileScale, bx / tileScale, bz / tileScale, cx / tileScale, cz / tileScale);
+  }
+
+  // 2. Raised concrete parapet rim around exact perimeter (5th facade articulation)
+  const paraTop = topY + parapetH;
+  const prBot = packU8(rgb[0] * 0.94);
+  const pgBot = packU8(rgb[1] * 0.94);
+  const pbBot = packU8(rgb[2] * 0.94);
+  const prTop = packU8(rgb[0] * 1.12);
+  const pgTop = packU8(rgb[1] * 1.12);
+  const pbTop = packU8(rgb[2] * 1.12);
+
+  let accU = 0;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     const x0 = ring[i * 2], z0 = ring[i * 2 + 1];
     const x1 = ring[j * 2], z1 = ring[j * 2 + 1];
-    bucket.pos.push(cx, topY, cz, x0, topY, z0, x1, topY, z1);
-    bucket.uv.push(cx / tileScale, cz / tileScale, x0 / tileScale, z0 / tileScale, x1 / tileScale, z1 / tileScale);
+    const dx = x1 - x0, dz = z1 - z0;
+    const edgeLen = Math.hypot(dx, dz);
+    if (edgeLen < 0.15) continue;
+    const nx = packI8(-dz / edgeLen);
+    const nz = packI8(dx / edgeLen);
+    const u0 = accU / tileScale;
+    const u1 = (accU + edgeLen) / tileScale;
+    accU += edgeLen;
+
+    pos.push(
+      x0, topY, z0, x1, topY, z1, x1, paraTop, z1,
+      x0, topY, z0, x1, paraTop, z1, x0, paraTop, z0
+    );
+    norm.push(
+      nx, 0, nz, nx, 0, nz, nx, 0, nz,
+      nx, 0, nz, nx, 0, nz, nx, 0, nz
+    );
+    col.push(
+      prBot, pgBot, pbBot, prBot, pgBot, pbBot, prTop, pgTop, pbTop,
+      prBot, pgBot, pbBot, prTop, pgTop, pbTop, prTop, pgTop, pbTop
+    );
+    uv.push(u0, 0, u1, 0, u1, 0.15, u0, 0, u1, 0.15, u0, 0.15);
   }
 }
 
-function buildMesh(bucket, mat, name) {
+function pushRooftopBox(bucket, cx, cz, w, d, y0, y1, rgb, scale = 6) {
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const x0 = cx - hw, x1 = cx + hw;
+  const z0 = cz - hd, z1 = cz + hd;
+  const h = y1 - y0;
+
+  const br = packU8(rgb[0] * 0.78);
+  const bg = packU8(rgb[1] * 0.78);
+  const bb = packU8(rgb[2] * 0.78);
+  const tr = packU8(rgb[0] * 1.04);
+  const tg = packU8(rgb[1] * 1.04);
+  const tb = packU8(rgb[2] * 1.04);
+
+  const pos = bucket.pos;
+  const norm = bucket.norm;
+  const col = bucket.col;
+  const uv = bucket.uv;
+
+  const faces = [
+    [x0, z1, x1, z1, 0, 127, w],
+    [x1, z1, x1, z0, 127, 0, d],
+    [x1, z0, x0, z0, 0, -127, w],
+    [x0, z0, x0, z1, -127, 0, d],
+  ];
+  for (const [ax, az, bx, bz, nx, nz, span] of faces) {
+    pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
+    norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    col.push(br, bg, bb, br, bg, bb, tr, tg, tb, br, bg, bb, tr, tg, tb, tr, tg, tb);
+    uv.push(0, 0, span / scale, 0, span / scale, h / scale, 0, 0, span / scale, h / scale, 0, h / scale);
+  }
+  // Top cap (+Y normal)
+  pos.push(x0, y1, z0, x0, y1, z1, x1, y1, z1, x0, y1, z0, x1, y1, z1, x1, y1, z0);
+  norm.push(0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0);
+  col.push(tr, tg, tb, tr, tg, tb, tr, tg, tb, tr, tg, tb, tr, tg, tb, tr, tg, tb);
+  uv.push(0, 0, 0, d / scale, w / scale, d / scale, 0, 0, w / scale, d / scale, w / scale, 0);
+}
+
+function buildCompactMesh(bucket, mat, name) {
   if (!bucket.pos.length) return null;
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
-  g.computeVertexNormals();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bucket.pos), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bucket.norm), 3, true));
+  g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(bucket.col), 3, true));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bucket.uv), 2));
+  g.computeBoundingSphere();
+
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = name;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
   return mesh;
 }
 
-export function buildPilotBuildingsGroup(pilotData, sampler, textures) {
-  const group = new THREE.Group();
-  group.name = 'pilot-osm-buildings';
-  const rng = mulberry32(hashString('pilot-rooftop-props'));
+function pickBuildingStyle(b) {
+  const hSeed = hashString(String(b.id || `${Math.round(b.cx)},${Math.round(b.cz)}`));
+  const rRoll = (hSeed % 1000) / 1000;
+  const sub = (hSeed >>> 10) & 0xff;
+  const wIdx = typeof b.v === 'number' ? Math.abs(b.v) % 7 : (hSeed >>> 18) % 7;
+  // Subtle deterministic ±4% tone variation so adjacent houses stay visually distinct
+  const jitter = 0.96 + ((hSeed >>> 24) % 9) * 0.01;
 
-  const wallBuckets = {
-    res0: makeBucket(),
-    res1: makeBucket(),
-    comm: makeBucket(),
-    civic: makeBucket(),
-    ind: makeBucket(),
-  };
-  const roofBuckets = {
-    tile0: makeBucket(),
-    tile1: makeBucket(),
-    tile2: makeBucket(),
-    flat: makeBucket(),
-    metal: makeBucket(),
-  };
-
-  for (const b of pilotData.buildings || []) {
-    const groundY = sampler.getTerrainHeight(b.cx, b.cz);
-    const sinkY = groundY - 2.0;
-    const topY = groundY + b.h;
-    const n = Math.floor(b.r.length / 2);
-    if (n < 3) continue;
-
-    if (b.k === 'commercial') {
-      pushExtrudedWallAndUV(wallBuckets.comm, b.r, sinkY, topY, 16, 14);
-    } else if (b.k === 'civic') {
-      pushExtrudedWallAndUV(wallBuckets.civic, b.r, sinkY, topY, 14, 10.5);
-    } else if (b.k === 'industrial') {
-      pushExtrudedWallAndUV(wallBuckets.ind, b.r, sinkY, topY, 14, 8);
-    } else {
-      const wb = b.v % 2 === 0 ? wallBuckets.res0 : wallBuckets.res1;
-      pushExtrudedWallAndUV(wb, b.r, sinkY, topY, 12, 9);
-    }
-
-    if (b.rf === 'flat') {
-      pushFlatRoof(roofBuckets.flat, b.r, topY, 10);
-      // Simple rooftop penthouse / AC core box on larger commercial buildings (5th facade)
-      if (b.h >= 11.5 && rng() > 0.35) {
-        const bw = 3.2 + rng() * 3.4;
-        const bd = 2.8 + rng() * 3.0;
-        const bh = 1.6 + rng() * 1.4;
-        pushBox(roofBuckets.flat, b.cx, b.cz, bw, bd, topY, topY + bh, 6);
-      }
-    } else if (b.k === 'industrial') {
-      pushPitchedRoof(roofBuckets.metal, b.r, topY, 2.2, 8);
-    } else {
-      const rb = b.v === 0 ? roofBuckets.tile0 : b.v === 1 ? roofBuckets.tile1 : roofBuckets.tile2;
-      const pitch = b.h > 8.5 ? 2.6 : 2.1 + (b.v * 0.25);
-      pushPitchedRoof(rb, b.r, topY, pitch, 6.5);
-    }
+  // Wall palette + material class
+  let wallKind = 'res';
+  let wallRgb = WALL_PALETTE[wIdx];
+  if (b.k === 'commercial') {
+    wallKind = 'comm';
+    wallRgb = COMM_WALL_PALETTE[sub % COMM_WALL_PALETTE.length];
+  } else if (b.k === 'civic') {
+    wallKind = 'civic';
+    wallRgb = CIVIC_WALL_PALETTE[sub % CIVIC_WALL_PALETTE.length];
+  } else if (b.k === 'industrial') {
+    wallKind = 'res';
+    wallRgb = WALL_PALETTE[2]; // cool slate grey
   }
 
-  const mats = [
-    [wallBuckets.res0, new THREE.MeshStandardMaterial({ map: textures.wallRes[0], roughness: 0.88, metalness: 0.02 }), 'walls-res-0'],
-    [wallBuckets.res1, new THREE.MeshStandardMaterial({ map: textures.wallRes[1], roughness: 0.9, metalness: 0.02 }), 'walls-res-1'],
-    [wallBuckets.comm, new THREE.MeshStandardMaterial({ map: textures.wallComm, roughness: 0.55, metalness: 0.16 }), 'walls-comm'],
-    [wallBuckets.civic, new THREE.MeshStandardMaterial({ map: textures.wallCivic, roughness: 0.82, metalness: 0.04 }), 'walls-civic'],
-    [wallBuckets.ind, new THREE.MeshStandardMaterial({ map: textures.wallInd, roughness: 0.65, metalness: 0.25 }), 'walls-ind'],
-    [roofBuckets.tile0, new THREE.MeshStandardMaterial({ map: textures.roofTerracotta[0], roughness: 0.82, metalness: 0.02, side: THREE.DoubleSide }), 'roofs-tile-0'],
-    [roofBuckets.tile1, new THREE.MeshStandardMaterial({ map: textures.roofTerracotta[1], roughness: 0.84, metalness: 0.02, side: THREE.DoubleSide }), 'roofs-tile-1'],
-    [roofBuckets.tile2, new THREE.MeshStandardMaterial({ map: textures.roofTerracotta[2], roughness: 0.86, metalness: 0.02, side: THREE.DoubleSide }), 'roofs-tile-2'],
-    [roofBuckets.flat, new THREE.MeshStandardMaterial({ map: textures.roofFlat, roughness: 0.9, metalness: 0.05, side: THREE.DoubleSide }), 'roofs-flat'],
-    [roofBuckets.metal, new THREE.MeshStandardMaterial({ map: textures.roofMetal, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }), 'roofs-metal'],
+  const wallColor = [
+    clamp(wallRgb[0] * jitter, 0, 1),
+    clamp(wallRgb[1] * jitter, 0, 1),
+    clamp(wallRgb[2] * jitter, 0, 1),
   ];
 
-  const wallMats = [];
-  for (const [bucket, mat, name] of mats) {
-    const mesh = buildMesh(bucket, mat, name);
-    if (mesh) group.add(mesh);
-    if (name.startsWith('walls-')) wallMats.push(mat);
+  // Roof palette + geometry style (7 Indonesian mixes)
+  const h = Math.max(3.6, b.h || 5.5);
+  let roofType = 'pitched'; // 'pitched' | 'flat'
+  let roofKind = 'tile';    // 'tile' | 'rib' | 'deck'
+  let roofRgb = ROOF_TERRACOTTA[0];
+
+  if (b.rf === 'flat') {
+    roofType = 'flat';
+    roofKind = 'deck';
+    roofRgb = ROOF_CONCRETE[sub % ROOF_CONCRETE.length];
+  } else if (b.k === 'industrial' || b.rf === 'gable') {
+    roofType = 'pitched';
+    roofKind = 'rib';
+    roofRgb = sub % 3 === 0 ? ROOF_SAGE_METAL[sub % ROOF_SAGE_METAL.length] : ROOF_ZINC[sub % ROOF_ZINC.length];
+  } else if (h > 11.0 && b.k === 'commercial') {
+    roofType = 'flat';
+    roofKind = 'deck';
+    roofRgb = ROOF_CONCRETE[sub % ROOF_CONCRETE.length];
+  } else {
+    // 7 authentic Indonesian roof mixes:
+    // 48% terracotta, 14% espresso, 14% charcoal, 12% zinc, 6% sage/teal, 6% concrete flat
+    if (rRoll < 0.48) {
+      roofKind = 'tile';
+      roofRgb = ROOF_TERRACOTTA[sub % ROOF_TERRACOTTA.length];
+    } else if (rRoll < 0.62) {
+      roofKind = 'tile';
+      roofRgb = ROOF_ESPRESSO[sub % ROOF_ESPRESSO.length];
+    } else if (rRoll < 0.76) {
+      roofKind = 'tile';
+      roofRgb = ROOF_CHARCOAL[sub % ROOF_CHARCOAL.length];
+    } else if (rRoll < 0.88) {
+      roofKind = 'rib';
+      roofRgb = ROOF_ZINC[sub % ROOF_ZINC.length];
+    } else if (rRoll < 0.94) {
+      roofKind = 'rib';
+      roofRgb = ROOF_SAGE_METAL[sub % ROOF_SAGE_METAL.length];
+    } else {
+      roofType = 'flat';
+      roofKind = 'deck';
+      roofRgb = ROOF_CONCRETE[sub % ROOF_CONCRETE.length];
+    }
   }
 
-  function applyMode(mode) {
-    const isIlus = mode === 'ilustrasi';
-    for (const [, mat] of mats) {
-      mat.roughness = isIlus ? 0.92 : Math.max(0.45, mat.roughness - 0.14);
+  const rJitter = 0.95 + ((hSeed >>> 6) % 11) * 0.01;
+  const roofColor = [
+    clamp(roofRgb[0] * rJitter, 0, 1),
+    clamp(roofRgb[1] * rJitter, 0, 1),
+    clamp(roofRgb[2] * rJitter, 0, 1),
+  ];
+
+  return { wallKind, wallColor, roofType, roofKind, roofColor, sub, hSeed };
+}
+
+/**
+ * Partition ALL buildings in a district into 1,000 m × 1,000 m spatial chunks
+ * with zero building cap, compact typed buffers, neutral textures × vertex
+ * colors, baked ground-contact AO, and distance-based shadow LOD.
+ */
+export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilustrasi') {
+  const slug = districtData.slug || 'district';
+  const chunkSize = HARDWARE_PROFILE.chunkSizeM || 1000;
+  const shadowRadiusM = HARDWARE_PROFILE.shadowRadiusM || 1450;
+  const root = new THREE.Group();
+  root.name = `district-buildings-${slug}`;
+
+  const isIlus = mode === 'ilustrasi';
+  const wallResMat = new THREE.MeshStandardMaterial({
+    map: textures.wallResNeutral,
+    vertexColors: true,
+    roughness: isIlus ? 0.9 : 0.82,
+    metalness: 0.02,
+  });
+  const wallCommMat = new THREE.MeshStandardMaterial({
+    map: textures.wallCommNeutral,
+    vertexColors: true,
+    roughness: isIlus ? 0.62 : 0.44,
+    metalness: 0.16,
+  });
+  const wallCivicMat = new THREE.MeshStandardMaterial({
+    map: textures.wallCivicNeutral,
+    vertexColors: true,
+    roughness: isIlus ? 0.86 : 0.76,
+    metalness: 0.04,
+  });
+  const roofTileMat = new THREE.MeshStandardMaterial({
+    map: textures.roofTileNeutral,
+    vertexColors: true,
+    roughness: isIlus ? 0.86 : 0.78,
+    metalness: 0.03,
+    side: THREE.DoubleSide,
+  });
+  const roofRibMat = new THREE.MeshStandardMaterial({
+    map: textures.roofRibNeutral,
+    vertexColors: true,
+    roughness: isIlus ? 0.62 : 0.48,
+    metalness: 0.28,
+    side: THREE.DoubleSide,
+  });
+  const roofDeckMat = new THREE.MeshStandardMaterial({
+    map: textures.roofDeckNeutral,
+    vertexColors: true,
+    roughness: isIlus ? 0.92 : 0.86,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+
+  const wallMats = [wallResMat, wallCommMat, wallCivicMat];
+  const allMats = [
+    { mat: wallResMat, ilusR: 0.9, realR: 0.82 },
+    { mat: wallCommMat, ilusR: 0.62, realR: 0.44 },
+    { mat: wallCivicMat, ilusR: 0.86, realR: 0.76 },
+    { mat: roofTileMat, ilusR: 0.86, realR: 0.78 },
+    { mat: roofRibMat, ilusR: 0.62, realR: 0.48 },
+    { mat: roofDeckMat, ilusR: 0.92, realR: 0.86 },
+  ];
+
+  // 1. Partition every building into 1,000 m × 1,000 m spatial chunks (NO cap!)
+  const chunkMap = new Map();
+  const buildings = districtData.buildings || [];
+  let renderedBuildings = 0;
+
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (!b.r || b.r.length < 6) continue;
+    const gx = Math.floor(b.cx / chunkSize);
+    const gz = Math.floor(b.cz / chunkSize);
+    const key = `${gx},${gz}`;
+    let entry = chunkMap.get(key);
+    if (!entry) {
+      entry = {
+        key,
+        cx: (gx + 0.5) * chunkSize,
+        cz: (gz + 0.5) * chunkSize,
+        items: [],
+      };
+      chunkMap.set(key, entry);
+    }
+    entry.items.push(b);
+  }
+
+  // 2. Build compact BufferGeometries per chunk
+  const chunks = [];
+  for (const entry of chunkMap.values()) {
+    const wRes = makeBucket();
+    const wComm = makeBucket();
+    const wCivic = makeBucket();
+    const rTile = makeBucket();
+    const rRib = makeBucket();
+    const rDeck = makeBucket();
+
+    for (let i = 0; i < entry.items.length; i++) {
+      const b = entry.items[i];
+      const ring = ensureOutwardRing(b.r);
+      if (!ring) continue;
+      const n = Math.floor(ring.length / 2);
+
+      // Sample corners so sloped Baturraden buildings anchor cleanly without floating
+      let minY = Infinity;
+      let maxY = -Infinity;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let k = 0; k < n; k++) {
+        const vx = ring[k * 2];
+        const vz = ring[k * 2 + 1];
+        const vy = sampler.getTerrainHeight(vx, vz);
+        if (vy < minY) minY = vy;
+        if (vy > maxY) maxY = vy;
+        if (vx < minX) minX = vx;
+        if (vx > maxX) maxX = vx;
+        if (vz < minZ) minZ = vz;
+        if (vz > maxZ) maxZ = vz;
+      }
+
+      const groundY = sampler.getTerrainHeight(b.cx, b.cz);
+      const h = Math.max(3.6, b.h || 5.5);
+      const sinkY = Math.min(minY, groundY) - 2.2;
+      const topY = Math.max(groundY + h, maxY + Math.max(2.8, h * 0.55));
+
+      const style = pickBuildingStyle(b);
+      renderedBuildings++;
+
+      // Extrude all 4+ walls including rear faces with metric UVs & baked ground-contact AO
+      if (style.wallKind === 'comm') {
+        pushExtrudedWalls(wComm, ring, sinkY, topY, 16, 14, style.wallColor, 0.62, 1.0);
+      } else if (style.wallKind === 'civic') {
+        pushExtrudedWalls(wCivic, ring, sinkY, topY, 14, 10.5, style.wallColor, 0.62, 1.0);
+      } else {
+        pushExtrudedWalls(wRes, ring, sinkY, topY, 12, 9, style.wallColor, 0.62, 1.0);
+      }
+
+      // Roof (5th facade): flat + parapet + optional AC core, OR pitched hip/gable
+      const spanX = maxX - minX;
+      const spanZ = maxZ - minZ;
+      const useFlat = style.roofType === 'flat' || n > 10;
+
+      if (useFlat) {
+        pushFlatRoofWithParapet(rDeck, ring, topY, 10, style.roofColor, h >= 10 ? 0.8 : 0.6);
+        // Small rooftop AC/stairwell core on larger flat-roof buildings
+        if (h >= 9.5 && spanX >= 8 && spanZ >= 8 && style.sub > 85) {
+          const bw = clamp(spanX * 0.28, 2.4, 5.2);
+          const bd = clamp(spanZ * 0.28, 2.2, 4.8);
+          const bh = 1.4 + (style.sub % 5) * 0.28;
+          pushRooftopBox(rDeck, b.cx, b.cz, bw, bd, topY + 0.04, topY + 0.04 + bh, style.roofColor, 6);
+        }
+      } else {
+        const pitch = clamp(Math.min(spanX, spanZ) * 0.22, 1.5, 3.2);
+        if (style.roofKind === 'rib') {
+          pushPitchedRoof(rRib, ring, topY, pitch * 0.85, 7.5, style.roofColor);
+        } else {
+          pushPitchedRoof(rTile, ring, topY, pitch, 6.5, style.roofColor);
+        }
+      }
+    }
+
+    const chunkGroup = new THREE.Group();
+    chunkGroup.name = `chunk-${slug}-${entry.key}`;
+    const meshes = [];
+    const pairs = [
+      [wRes, wallResMat, `w-res-${entry.key}`],
+      [wComm, wallCommMat, `w-comm-${entry.key}`],
+      [wCivic, wallCivicMat, `w-civic-${entry.key}`],
+      [rTile, roofTileMat, `r-tile-${entry.key}`],
+      [rRib, roofRibMat, `r-rib-${entry.key}`],
+      [rDeck, roofDeckMat, `r-deck-${entry.key}`],
+    ];
+    for (const [bkt, mat, mName] of pairs) {
+      const m = buildCompactMesh(bkt, mat, mName);
+      if (m) {
+        chunkGroup.add(m);
+        meshes.push(m);
+      }
+    }
+
+    if (meshes.length > 0) {
+      root.add(chunkGroup);
+      chunks.push({
+        group: chunkGroup,
+        cx: entry.cx,
+        cz: entry.cz,
+        meshes,
+        wallMats,
+      });
+    }
+  }
+
+  function updateLod(targetPos) {
+    if (!targetPos) return;
+    const tx = targetPos.x;
+    const tz = targetPos.z;
+    for (let i = 0; i < chunks.length; i++) {
+      const ch = chunks[i];
+      const dist = Math.hypot(ch.cx - tx, ch.cz - tz);
+      const cast = dist <= shadowRadiusM;
+      for (let j = 0; j < ch.meshes.length; j++) {
+        ch.meshes[j].castShadow = cast;
+      }
     }
   }
 
   function setNightGlow(intensity) {
-    for (const m of wallMats) {
-      m.emissive.setHex(0xffd28a);
-      m.emissiveIntensity = intensity * 0.22;
+    const val = clamp(intensity || 0, 0, 1) * 0.22;
+    for (let i = 0; i < wallMats.length; i++) {
+      wallMats[i].emissive.setHex(0xffd28a);
+      wallMats[i].emissiveIntensity = val;
     }
   }
 
-  return { group, applyMode, setNightGlow };
+  function applyMode(nextMode) {
+    const ilus = nextMode === 'ilustrasi';
+    for (let i = 0; i < allMats.length; i++) {
+      allMats[i].mat.roughness = ilus ? allMats[i].ilusR : allMats[i].realR;
+    }
+  }
+
+  return {
+    group: root,
+    renderedBuildings,
+    chunks,
+    updateLod,
+    setNightGlow,
+    applyMode,
+  };
+}
+
+/**
+ * Legacy helper retained for compatibility; delegates to chunked builder.
+ */
+export function buildPilotBuildingsGroup(pilotData, sampler, textures, mode = 'ilustrasi') {
+  return buildDistrictChunks(
+    { slug: 'pilot', buildings: pilotData.buildings || [] },
+    sampler,
+    textures,
+    mode
+  );
 }

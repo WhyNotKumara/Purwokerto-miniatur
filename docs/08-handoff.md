@@ -32,26 +32,44 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 12. Fondasi PurwokertoSim versi 0.1 selesai di `D:\PurwokertoMiniatur` (25 Desember 2026):
     - Referensi JakSim (MIT) di-clone ke `_reference/JakSim`; `AGENTS.md` dipasang di root dan catatan `00`–`09` disalin ke `docs/`.
     - Batas resmi enam wilayah dari HDX/BPS/Kemendagri (`cod-ab-idn`, CC BY-IGO); data mentah OSM enam wilayah (`187.948` elemen / `112,11 MB`) + titik Gunung Slamet (`node/5963919037`, `3.428 mdpl`) dan GeoTIFF resmi **EU Copernicus DEM GLO-30** (`35,64 MB`) utuh tanpa diubah dengan SHA-256 di `data/raw/manifest.json`.
-13. Kawasan percontohan **Alun-alun Purwokerto dan sekitarnya** bergaya diorama miniatur JakSim selesai & terverifikasi (25 Desember 2026):
-    - Catatan: `docs/referensi-jaksim.png` tidak ditemukan di disk; acuan visual menggunakan screenshot resmi di `_reference/JakSim/docs/screenshots/` (`monas-istiqlal-katedral.jpg`, `bundaran-hi-thamrin-cbd.jpg`, `jakarta-diorama-overview.jpg`).
-    - 5 dokumen riset Tier A dibuat di `docs/research/` dengan sumber OSM lokal + web publik dan bagian tak terverifikasi ditandai `UNKNOWN`: `alun-alun-purwokerto.md`, `menara-teratai.md`, `stasiun-purwokerto.md`, `rita-supermall.md`, `gor-satria.md`.
-    - Dataset deduplikasi `public/data/pilot-alun-alun.json` (`1,88 MB`, `9.772` bangunan, `896` jalan, `40` rel, `10` sungai, `110` poligon taman/lahan, `9/9` tapak bespoke dipisahkan agar nol duplikasi; `data/raw/` tidak tersentuh).
-    - Kit prosedural `src/world/building-kit.js`: tekstur `CanvasTexture` genteng terakota (3 variasi), fasad residensial/komersial/sipil/industri berjendela dengan UV metrik di seluruh sisi termasuk belakang, atap limas/pelana dan atap datar berbox utilitas.
-    - `src/world/pilot-streetscape.js`: trotoar, aspal bermarka putus-putus, zebra cross 4 sisi Alun-alun, rel ballast Stasiun Purwokerto, `2.250` pohon tropis berbatang & berkanopi multi-lobe (menghindari tapak bangunan), dan `52` kendaraan animasi (Bus Trans Banyumas biru, angkot, mobil pribadi, kereta KAI).
-    - `src/world/landmarks/alun-alun-landmarks.js`: Alun-alun Purwokerto (air mancur, beringin kembar berpagar), Pendopo Si Panji & Kantor Bupati (atap Joglo bersusun), Masjid Agung Baitussalam (kubah hijau + 4 kubah sudut + menara), Rita SuperMall & Swiss-Belhotel (podium 4 lantai kaca biru menjorok + menara terintegrasi), Menara Pandang Teratai (`114 m`, dek kaca, mahkota teratai), Stasiun Purwokerto (Bangunan Utama, Hall Timur kaca, Skybridge, Pintu Barat), dan GOR Satria.
-    - Lighting & HUD bergaya JakSim: matahari `PCFSoftShadowMap` `2048×2048`, slider jam (default `07:45 PAGI`), `LIVE`, cuaca `Cerah/Berawan/Hujan`, toggle `Persp/Ortho`, default **Mode Ilustrasi** / **Realism**, blur tilt-shift optik tepi atas/bawah (`backdrop-filter`), siluet utara **Gunung Slamet** tetap terlihat jelas.
-    - Verifikasi Chrome WebGL2 lulus (`0` page error, `0` console error, 4 screenshot pilot terinspeksi visual) dan `npm run check` lulus (7/7 test, audit invarian & geometri OK, build lulus).
+13. Kawasan percontohan awal **Alun-alun Purwokerto dan sekitarnya** (25 Desember 2026): 5 dokumen riset awal `docs/research/`, dataset pilot, kit bangunan & streetscape awal, HUD jam/cuaca & tilt-shift.
+14. **Peningkatan paritas visual JakSim & kepadatan penuh 6 wilayah** (25 Desember 2026):
+    - **Seluruh `85.243` tapak bangunan OSM unik di 6 wilayah tampil penuh** (batas 10.000/wilayah dihapus; dibagi dalam spatial chunk `1.000 m × 1.000 m`, shadow LOD `1.450 m`, muat bertahap ringan RAM 8 GB; `bespoke-shapes.json` memisahkan 12/13 tapak Tier A agar nol duplikasi; `data/raw/` tidak tersentuh).
+    - **Variasi warna & tinggi bangunan**: tekstur netral `CanvasTexture` × warna vertex `Uint8` per bangunan (7 campuran atap Indonesia: terakota, espresso, slate, spandek seng, sage/teal metal, dak beton; 7 warna dinding tropis), tinggi bervariasi berdasarkan `osm:height`/`osm:levels`/tipe/luas, serta *ground-contact AO* di dasar dinding & atap.
+    - **Permukaan tanah & sungai natural**: 2 canvas ground ter-bake (`2048×2048` makro + `2048×2048` inti kota) dengan rasterisasi `landPolys`, sawah, AO tapak bangunan, dan bantalan parkir (nol lahan krem kosong polos); sungai biru tua slate-teal (`MeshStandardMaterial`) bertanggul batu; jalan & marka flush `polygonOffset`; pin kartun di puncak Gunung Slamet dihapus.
+    - **Vegetasi rapat & berjenjang (`14.670` pohon)**: kanopi tropis 3-lobe berbatang (`5` nuansa hijau olive/emerald) di kota & Dukuhwaluh, dibedakan dari **6.500 pinus 3-tier skala realistis (`14–26 m`)** di Baturraden dan lereng Gunung Slamet (`<= 2.050 m`).
+    - **Pembaruan 7 dokumen riset Tier A (`docs/research/`, 2024–2026)** & pemodelan ulang landmark ke keadaan sekarang (bagian tak terlihat ditandai `UNKNOWN`):
+      - **Alun-alun Purwokerto** (`w774902102`): poligon trapesium OSM asli, jalur pedestrian `6 m` Malioboro, rumput hijau terpadu (tanpa terpotong sudut chamfer), beringin sungsang selatan-tengah, air mancur lantai interaktif utara-barat laut, videotron Dinkominfo tenggara, tiang bendera, signage 3D `ALUN-ALUN PURWOKERTO`.
+      - **Masjid Agung Baitussalam** (`w193845415`): 2 kubah besar timur–barat (**timur hijau beton, barat stainless silver** — tanpa 4 kubah sudut fiktif), 1 menara ramping, serambi lengkung menjorok.
+      - **Pendopo Si Panji & Kantor Bupati** (`w190870205`): atap Joglo Tajug bersusun, Kuncungan menghadap timur, hierarki Pendopo → Pringgitan → Dalem Ageng & sayap Setda.
+      - **Rita SuperMall** (`w196614979`): **menara Swiss-Belhotel fiktif dihapus**; diekstrusi persis di dalam poligon L-notched OSM asli (`inset 1,35–1,95 m`) sehingga **jalan belakang (Jl. Pereng), Jl. Jend. Soedirman, dan jalan samping 100% terbuka**; kaca biru menjorok, kanopi kaca spider-fitting, signage 3D `RITA SUPERMALL`, dan **atap ke-5 lengkap** (parapet, skylight atrium, teras kuliner pergola, sky garden, boks utilitas tertutup).
+      - **Menara Pandang Teratai** (`114 m`), **Stasiun Purwokerto** (overcapping `300 m`, Hall Timur kaca, Skybridge `36×6 m` + inti lift/eskalator, Pintu Barat), **GOR Satria** (lintasan kerikil tanah, tribun kursi merah-biru, atap hanya sisi barat).
+      - **Kampus I UMP Dukuhwaluh** (`outer-landmarks.js`, Kampus II Sokaraja di luar v0.1): Tower 10 lantai (`41,1 m / 53,3 m`), Masjid K.H. Ahmad Dahlan (`w211424676`), Auditorium Ukhuwah Islamiyah, Rektorat, gerbang dengan emblem pentagon & huruf 3D `UMP`.
+      - **Lokawisata & Kebun Raya Baturraden** (`outer-landmarks.js`): menapak lereng Copernicus DEM (tidak didatarkan), plaza + huruf 3D `LOKAWISATA BATURRADEN`, Teater Alam Fokker F-28, Jembatan Merah, Taman Teratai, Pancuran Telu, Gedung Putih, Rumah Kaca, Joglo, Taman Labirin.
+    - **Pencahayaan, label & verifikasi**: `THREE.AgXToneMapping`, shadow frustum mengikuti target terkuantisasi (`2048×2048`, `normalBias 0.18`), label prioritas bebas tumpuk (AABB), HUD jam/cuaca bergaya JakSim, default **Mode Ilustrasi**. Lulus Chrome WebGL2 (`0` page error, `0` console error, 5 screenshot sudut miring terinspeksi) dan `npm run check` (`8/8` test, `audit:perf` OK, `audit:geo` OK, `vite build` lulus).
+
+## Catatan kekosongan data OSM per wilayah
+
+Data mentah OSM **tidak diubah** dan **tidak ada bangunan karangan yang ditambahkan** untuk mengisi area kosong. Ringkasan faktual dari `osmGapReport` (`public/data/world-index.json`):
+
+| Wilayah | Luas (km²) | Bangunan | Kepadatan (/km²) | Jalan | `landPolys` | Sungai | Catatan kekosongan OSM |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Purwokerto Utara | 9,71 | 15.476 | 1.593,8 | 1.144 | 131 | 33 | `99,9%` tinggi bangunan diestimasi deterministik (`osm:height`=1, `osm:levels`=19). |
+| Purwokerto Barat | 8,04 | 13.794 | 1.715,7 | 1.155 | 28 | 24 | `landPolys` jarang; `99,9%` tinggi diestimasi (`osm:height`=0, `osm:levels`=8). |
+| Purwokerto Selatan | 15,12 | 23.269 | 1.539,0 | 1.790 | 28 | 12 | `landPolys` jarang (28 poligon pada 15,12 km²); `100%` tinggi diestimasi (`osm:height`=2, `osm:levels`=2). |
+| Purwokerto Timur | 8,27 | 13.294 | 1.607,5 | 1.226 | 90 | 13 | `99,9%` tinggi diestimasi (`osm:height`=4, `osm:levels`=10). |
+| Dukuhwaluh | 1,94 | 2.493 | 1.285,1 | 181 | **0** | **0** | **`landPolys=0` dan `waterways=0`** di ekstrak OSM mentah (diisi tekstur sawah/halaman/apron kampus & pohon rapat tanpa mengarang bangunan); sebagian timur Kampus I UMP (`w1320772638`) melampaui batas timur desa Dukuhwaluh. |
+| Baturraden | 46,10 | 16.917 | 367,0 | 977 | 104 | 61 | Perbukitan utara & hutan pinus (`107,5–3.093,2 m`) berkepadatan bangunan OSM rendah di luar koridor desa/wisata; `100%` tinggi diestimasi (`osm:levels`=3). |
 
 ## Sedang dikerjakan
 
-Kawasan percontohan Alun-alun Purwokerto v0.1 selesai & terverifikasi. Siap lanjut ke perluasan Dukuhwaluh & kampus UMP atau penyempurnaan detail `UNKNOWN` dari foto Street View langsung.
+Paritas visual JakSim dan kepadatan 6 wilayah v0.1 selesai & terverifikasi. Menunggu review screenshot oleh Paduka Raja sebelum perluasan kecamatan berikutnya.
 
 ## Belum dikerjakan
 
-1. Perluasan detail Dukuhwaluh dan kampus UMP (dengan riset 3 tahap terlebih dulu).
-2. Penyempurnaan Baturraden dengan elevasi, hutan pinus detail, dan lokawisata.
-3. Penyempurnaan detail `UNKNOWN` Tier A (tampak belakang, MEP atap, signage 3D huruf timbul resmi KAI/Rita/UMP/Unsoed) berbasis foto Street View langsung.
-4. Nama proyek final, sementara PurwokertoSim (folder kerja `D:\PurwokertoMiniatur`).
+1. Penyempurnaan detail `UNKNOWN` Tier A (foto Street View interaktif langsung semua sisi, poligon tepat Menara Teratai & gedung per fakultas UMP, signage logo resmi Trans Banyumas/UMP/Unsoed/KAI dari aset SVG/vektor resmi).
+2. Perluasan kecamatan berikutnya (ongoing, mis. Sokaraja termasuk Kampus II UMP, Karanglewas, Sumbang) — hanya setelah Paduka Raja menyetujui hasil visual 6 wilayah v0.1.
+3. Nama proyek final, sementara PurwokertoSim (folder kerja `D:\PurwokertoMiniatur`).
 
 ## Keputusan yang sudah diambil
 
@@ -64,13 +82,14 @@ Kawasan percontohan Alun-alun Purwokerto v0.1 selesai & terverifikasi. Siap lanj
 - Yang tidak disalin dari JakSim: zonasi RDTR DKI, logo brand Jakarta, TransJakarta, KRL, MRT. Penggantinya Trans Banyumas, angkot, kereta Stasiun Purwokerto.
 - 25 Desember 2026: Perintah eksplisit Paduka Raja memulai fondasi di `D:\PurwokertoMiniatur`.
 - 25 Desember 2026: Batas kecamatan/desa enam wilayah memakai HDX/BPS/Kemendagri (`cod-ab-idn`, CC BY-IGO); elevasi memakai GeoTIFF resmi **EU Copernicus DEM GLO-30 (30 m)** dari AWS Open Data.
-- 25 Desember 2026: Acuan visual pilot Alun-alun memakai `_reference/JakSim/docs/screenshots/` karena `docs/referensi-jaksim.png` belum ada di disk.
+- 25 Desember 2026: Acuan visual memakai `_reference/JakSim/docs/screenshots/` karena `docs/referensi-jaksim.png` belum ada di disk.
+- 25 Desember 2026: Prioritas kualitas penuh 6 wilayah (`85.243` bangunan unik tanpa batas 10k, bentuk landmark keadaan 2024–2026, celah jalan belakang Rita SuperMall, variasi tekstur/warna) sebelum perluasan wilayah berikutnya.
 
 ## Langkah berikutnya yang persis
 
-1. Lakukan riset bukti 3 tahap untuk **Kampus UMP Dukuhwaluh** (`docs/research/ump-dukuhwaluh.md`) dan periksa kepemilikan zona dengan `node scripts/inspect-zone.mjs --district dukuhwaluh`.
-2. Jika foto Street View langsung tersedia untuk Alun-alun, Pendopo Si Panji, Masjid Agung Baitussalam, Rita SuperMall, Menara Teratai, Stasiun Purwokerto, atau GOR Satria, sempurnakan bagian yang saat ini ditandai `UNKNOWN` di `docs/research/*.md`.
-3. Perluas kit prosedural bangunan/jalan/pohon/kendaraan ke kawasan **Dukuhwaluh & UMP**, lalu lanjut ke **Baturraden** (tanpa menduplikasi modul yang sudah ada).
+1. Review 5 screenshot v0.2 (`overview-6wilayah`, `alun-masjid`, `rita-supermall`, `dukuhwaluh-ump`, `baturraden-slamet`) bersama Paduka Raja.
+2. Jika masih ada penyesuaian mikro visual/landmark, perbaiki langsung pada pemilik modul (`node scripts/who-owns.mjs <query>`).
+3. Setelah disetujui, sempurnakan item `UNKNOWN` Tier A dengan foto Street View langsung atau mulai perluasan kecamatan berikutnya (naikkan versi di file ini).
 
 ## Aturan memperbarui file ini
 

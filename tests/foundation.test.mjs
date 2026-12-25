@@ -75,19 +75,71 @@ test('compiled world contains all 6 regions + Gunung Slamet north backdrop', () 
   assert.ok(btr.elevation.maxM > pwtSel.elevation.meanM + 100, 'Baturraden must rise above Purwokerto');
 });
 
-test('pilot Alun-alun dataset has zero duplicate bespoke IDs and all 5 research dossiers exist', () => {
-  const pilot = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'data', 'pilot-alun-alun.json'), 'utf8'));
-  assert.ok(pilot.buildings.length >= 5000);
-  const bespokeSet = new Set(pilot.bespokeIds);
-  for (const b of pilot.buildings) {
-    assert.equal(bespokeSet.has(b.id), false, `Bespoke ID ${b.id} leaked into generic buildings`);
+test('bespoke-shapes.json exists, zero BESPOKE_IDS leak into districts, buildings have varied heights/roofs/v, and osmGapReport covers all 6 districts', () => {
+  const BESPOKE_IDS = [
+    'w774902102',
+    'w190870205',
+    'w193845415',
+    'w196614979',
+    'w190400100',
+    'w867542859',
+    'w874773228',
+    'w1573340770',
+    'w194870438',
+    'w211424676',
+    'w1320772638',
+    'w988461595',
+    'w916796106',
+  ];
+  const bespokeSet = new Set(BESPOKE_IDS);
+  const bespokePath = path.join(ROOT, 'public', 'data', 'bespoke-shapes.json');
+  assert.equal(fs.existsSync(bespokePath), true, 'public/data/bespoke-shapes.json missing');
+
+  const bespoke = JSON.parse(fs.readFileSync(bespokePath, 'utf8'));
+  assert.equal(bespoke.schema, 'purwokertosim.bespoke.v1');
+  assert.deepEqual(bespoke.bespokeIds, BESPOKE_IDS);
+  for (const wid of ['w196614979', 'w774902102', 'w193845415', 'w190870205', 'w211424676']) {
+    const sh = bespoke.shapes?.[wid];
+    assert.ok(sh, `bespoke-shapes.json missing ${wid}`);
+    assert.ok(Array.isArray(sh.r) && sh.r.length >= 6, `${wid} polygon ring too short`);
+    assert.ok(Number.isFinite(sh.cx) && Number.isFinite(sh.cz), `${wid} centroid must be finite`);
   }
+
+  const wi = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'data', 'world-index.json'), 'utf8'));
+  const validRoofs = new Set(['flat', 'gable', 'hip']);
+  let totalBuildings = 0;
+
+  for (const d of wi.districts) {
+    assert.ok(d.osmGapReport, `${d.slug} missing osmGapReport`);
+    for (const k of ['areaKm2', 'buildings', 'buildingsPerKm2', 'roads', 'landPolys', 'waterways']) {
+      assert.ok(Number.isFinite(d.osmGapReport[k]), `${d.slug} invalid osmGapReport.${k}`);
+    }
+    assert.ok(Array.isArray(d.osmGapReport.notes) && d.osmGapReport.notes.length > 0, `${d.slug} osmGapReport.notes empty`);
+
+    const dd = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', d.file.replace(/^\//, '')), 'utf8'));
+    const heights = new Set();
+    for (const b of dd.buildings) {
+      assert.equal(bespokeSet.has(b.id), false, `Bespoke ID ${b.id} leaked into ${d.slug} generic buildings`);
+      assert.ok(validRoofs.has(b.rf), `${d.slug} building ${b.id} invalid roof type ${b.rf}`);
+      assert.ok(Number.isInteger(b.v) && b.v >= 0 && b.v <= 6, `${d.slug} building ${b.id} invalid variation ${b.v}`);
+      assert.ok(Number.isFinite(b.h) && b.h > 0, `${d.slug} building ${b.id} invalid height ${b.h}`);
+      heights.add(b.h);
+    }
+    assert.ok(heights.size >= 10, `${d.slug} building heights must not be uniform`);
+    totalBuildings += dd.buildings.length;
+  }
+  assert.ok(totalBuildings >= 80000, `Expected >= 80000 total buildings across 6 districts, got ${totalBuildings}`);
+});
+
+test('all 7 Tier A research dossiers exist and explicitly mark UNKNOWN items', () => {
   const researchDocs = [
     'alun-alun-purwokerto.md',
     'menara-teratai.md',
     'stasiun-purwokerto.md',
     'rita-supermall.md',
     'gor-satria.md',
+    'ump-dukuhwaluh.md',
+    'lokawisata-baturraden.md',
   ];
   for (const f of researchDocs) {
     const p = path.join(ROOT, 'docs', 'research', f);

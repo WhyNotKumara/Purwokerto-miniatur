@@ -88,13 +88,18 @@ html, body, #app {
 .map-label {
   position: absolute;
   transform: translate(-50%, -50%);
-  padding: 2.5px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
-  background: rgba(18, 24, 26, 0.78);
+  background: rgba(18, 24, 26, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.28);
   color: #f6f8f5;
   font-size: 10.5px;
   font-weight: 700;
+  line-height: 1;
   letter-spacing: 0.01em;
   white-space: nowrap;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
@@ -103,14 +108,14 @@ html, body, #app {
   font-weight: 500;
   font-size: 9.5px;
   color: #cde0d4;
-  margin-left: 4px;
 }
 .map-label.slamet {
+  height: 28px;
   background: rgba(20, 28, 32, 0.88);
   border-color: rgba(184, 242, 77, 0.55);
   color: #ffffff;
   font-size: 11.5px;
-  padding: 3.5px 10px;
+  padding: 0 11px;
 }
 
 /* HUD root */
@@ -205,12 +210,13 @@ html, body, #app {
 }
 .compass-dial small { font-size: 7.5px; color: #fff; font-weight: 600; }
 
-/* Bottom-left compact JakSim-style clock / weather / camera dock */
+/* Bottom-left compact clock / weather / camera dock */
 .hud-dock {
   position: fixed;
   bottom: 14px;
   left: 14px;
-  width: 332px;
+  width: 378px;
+  max-width: calc(100vw - 28px);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -252,7 +258,7 @@ html, body, #app {
 .seg-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .seg-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
 .preset-strip { display: flex; flex-wrap: wrap; gap: 4px; }
-.preset-strip .pill-btn { padding: 4px 7px; font-size: 10px; }
+.preset-strip .pill-btn { padding: 4px 7px; font-size: 10px; white-space: nowrap; }
 
 /* Collapsible 6-region drawer */
 .drawer-panel {

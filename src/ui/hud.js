@@ -1,13 +1,14 @@
 import { APP_VERSION, DISTRICT_STYLE } from '../config.js';
 
 /**
- * JakSim-style sleek dark-glass HUD for PurwokertoSim v0.1:
+ * Sleek dark-glass HUD for PurwokertoSim v0.1:
  *   - Top-left: PURWOKERTOSIM badge, active zone breadcrumb, target lat/lon
  *   - Top-right: Scale bar & North compass (U -> Gunung Slamet)
  *   - Bottom-left: Clock + time slider + LIVE play, Weather (Cerah/Berawan/Hujan),
- *                  Ortho/Persp toggle, Ilustrasi/Realism toggle, Camera presets,
+ *                  Ortho/Persp toggle, Ilustrasi/Realism toggle, 9 Camera presets,
  *                  and collapsible 6-region layer drawer toggle
  *   - Bottom-right: ODbL / Copernicus / HDX / JakSim MIT attributions
+ *   - Collision-rejected 3D map labels with priority & distance culling
  */
 
 function formatClock(hourFloat) {
@@ -15,9 +16,70 @@ function formatClock(hourFloat) {
   const m = Math.round((hourFloat - h) * 60) % 60;
   const hh = String(h).padStart(2, '0');
   const mm = String(m).padStart(2, '0');
-  const phase = hourFloat < 6 ? 'SUBUH' : hourFloat < 10.5 ? 'PAGI' : hourFloat < 15 ? 'SIANG' : hourFloat < 18 ? 'SORE' : 'MALAM';
+  const phase =
+    hourFloat < 6
+      ? 'SUBUH'
+      : hourFloat < 10.5
+        ? 'PAGI'
+        : hourFloat < 15
+          ? 'SIANG'
+          : hourFloat < 18
+            ? 'SORE'
+            : 'MALAM';
   return { hhmm: `${hh}:${mm}`, phase };
 }
+
+const PRESET_META = Object.freeze({
+  alun: {
+    label: 'Kawasan Purwokerto Timur › Alun-alun Purwokerto',
+    coord: '-7.42449°, 109.23011°',
+    scale: '100 m',
+  },
+  rita: {
+    label: 'Jl. Jend. Soedirman › Rita SuperMall Purwokerto',
+    coord: '-7.42549°, 109.23041°',
+    scale: '100 m',
+  },
+  teratai: {
+    label: 'Jl. Bung Karno › Menara Pandang Teratai (114 m)',
+    coord: '-7.43145°, 109.23261°',
+    scale: '100 m',
+  },
+  stasiun: {
+    label: 'Purwokerto Barat › Stasiun Purwokerto & Skybridge',
+    coord: '-7.41913°, 109.22199°',
+    scale: '100 m',
+  },
+  gor: {
+    label: 'Purwokerto Timur › GOR Satria Purwokerto',
+    coord: '-7.41598°, 109.25075°',
+    scale: '100 m',
+  },
+  dukuhwaluh: {
+    label: 'Dukuhwaluh › Kampus I UMP & Tower 10 Lantai',
+    coord: '-7.41313°, 109.27300°',
+    scale: '100 m',
+  },
+  baturraden: {
+    label: 'Baturraden › Lokawisata & Kebun Raya (Lereng Slamet)',
+    coord: '-7.31230°, 109.22778°',
+    scale: '200 m',
+  },
+  'alun-slamet': {
+    label: 'Alun-alun Purwokerto › Latar Utara Gunung Slamet',
+    coord: '-7.42449° → -7.24147°',
+    scale: '200 m',
+  },
+  overview: {
+    label: 'Ikhtisar 6 Wilayah + Gunung Slamet (Utara)',
+    coord: '-7.42°, 109.23°',
+    scale: '2 km',
+  },
+});
+
+const CLOSE_LABEL_MAX_DIST = 1750;
+const LABEL_MARGIN_X = 8;
+const LABEL_MARGIN_Y = 8;
 
 export function createHud(rootEl, labelLayerEl, options) {
   const {
@@ -48,8 +110,8 @@ export function createHud(rootEl, labelLayerEl, options) {
     <div class="brand-badge">PURWOKERTO<span>SIM</span></div>
     <div class="brand-meta">
       <div class="brand-title">Purwokerto · Diorama 3D v${APP_VERSION.slice(0, 3)}</div>
-      <div class="brand-sub" id="hud-zone-label">Kawasan Purwokerto Timur › Alun-alun Purwokerto</div>
-      <div class="brand-coord" id="hud-coord-label">PUSAT -7.42449°, 109.23011°</div>
+      <div class="brand-sub" id="hud-zone-label">${PRESET_META.alun.label}</div>
+      <div class="brand-coord" id="hud-coord-label">PUSAT ${PRESET_META.alun.coord}</div>
     </div>
   `;
   rootEl.appendChild(brand);
@@ -60,7 +122,7 @@ export function createHud(rootEl, labelLayerEl, options) {
   topRight.innerHTML = `
     <div class="scale-box">
       <div class="scale-line"></div>
-      <span id="hud-scale-label">100 m</span>
+      <span id="hud-scale-label">${PRESET_META.alun.scale}</span>
     </div>
     <div class="compass-dial" title="Utara ke Gunung Slamet">U<small>Slamet</small></div>
   `;
@@ -90,10 +152,13 @@ export function createHud(rootEl, labelLayerEl, options) {
     </div>
     <div class="preset-strip">
       <button class="pill-btn active" data-preset="alun">Alun-alun</button>
-      <button class="pill-btn" data-preset="alun-slamet">+ Slamet</button>
+      <button class="pill-btn" data-preset="rita">Rita Mall</button>
       <button class="pill-btn" data-preset="teratai">Teratai</button>
       <button class="pill-btn" data-preset="stasiun">Stasiun</button>
       <button class="pill-btn" data-preset="gor">GOR</button>
+      <button class="pill-btn" data-preset="dukuhwaluh">UMP</button>
+      <button class="pill-btn" data-preset="baturraden">Baturraden</button>
+      <button class="pill-btn" data-preset="alun-slamet">+ Slamet</button>
       <button class="pill-btn" data-preset="overview">6 Wilayah</button>
       <button class="pill-btn" id="btn-drawer" title="Daftar lapisan 6 wilayah">☰ Layer</button>
     </div>
@@ -133,7 +198,8 @@ export function createHud(rootEl, labelLayerEl, options) {
   // Bottom-right attributions
   const attr = document.createElement('div');
   attr.className = 'hud-glass hud-bottomright';
-  attr.textContent = '© OpenStreetMap (ODbL) · Copernicus DEM GLO-30 · HDX/BPS (CC BY-IGO) · Ref. JakSim (MIT)';
+  attr.textContent =
+    '© OpenStreetMap (ODbL) · Copernicus DEM GLO-30 · HDX/BPS (CC BY-IGO) · Ref. JakSim (MIT)';
   rootEl.appendChild(attr);
 
   // Bindings
@@ -184,10 +250,25 @@ export function createHud(rootEl, labelLayerEl, options) {
   });
 
   const presetBtns = dock.querySelectorAll('[data-preset]');
+  const zoneLabelEl = brand.querySelector('#hud-zone-label');
+  const coordLabelEl = brand.querySelector('#hud-coord-label');
+  const scaleLabelEl = topRight.querySelector('#hud-scale-label');
+  let activePreset = 'alun';
+
+  function setPresetUi(id) {
+    activePreset = PRESET_META[id] ? id : 'alun';
+    const meta = PRESET_META[activePreset];
+    zoneLabelEl.textContent = meta.label;
+    coordLabelEl.textContent = `PUSAT ${meta.coord}`;
+    scaleLabelEl.textContent = meta.scale;
+    presetBtns.forEach((b) => b.classList.toggle('active', b.dataset.preset === activePreset));
+  }
+
   presetBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      presetBtns.forEach((b) => b.classList.toggle('active', b === btn));
-      onPresetSelect(btn.dataset.preset);
+      const id = btn.dataset.preset;
+      setPresetUi(id);
+      onPresetSelect(id);
     });
   });
 
@@ -205,76 +286,173 @@ export function createHud(rootEl, labelLayerEl, options) {
     onToggleBoundaries(boundariesVisible);
   });
 
-  // Projected 3D Labels (compact Tier A + Gunung Slamet + region names in overview)
+  // Projected 3D Labels with priority & 2D screen-space AABB collision rejection
   const labelItems = [];
-  const addLabel = (text, sub, x, z, yLift, scope, isSlamet = false) => {
+  const addLabel = (
+    text,
+    sub,
+    x,
+    z,
+    yLift,
+    scope,
+    { isSlamet = false, basePriority = 80, primaryFor = null } = {}
+  ) => {
     const el = document.createElement('div');
     el.className = isSlamet ? 'map-label slamet' : 'map-label';
     el.innerHTML = `${text}${sub ? `<span class="sub">${sub}</span>` : ''}`;
+    el.style.display = 'none';
     labelLayerEl.appendChild(el);
-    labelItems.push({ el, x, z, yLift, scope });
+    const estWidth = Math.ceil((text.length + (sub ? sub.length + 1 : 0)) * (isSlamet ? 7.0 : 6.5) + (isSlamet ? 28 : 24));
+    const estHeight = isSlamet ? 28 : 24;
+    labelItems.push({
+      el,
+      x,
+      z,
+      yLift,
+      scope,
+      isSlamet,
+      basePriority,
+      primaryFor,
+      estWidth,
+      estHeight,
+      order: labelItems.length,
+    });
   };
 
-  addLabel('Alun-alun Purwokerto', '', -478, 43, 28, 'pilot');
-  addLabel('Pendopo Si Panji', '', -474, -129, 26, 'pilot');
-  addLabel('Masjid Agung Baitussalam', '', -574, 48, 46, 'pilot');
-  addLabel('Rita SuperMall', '', -459, 181, 56, 'pilot');
-  addLabel('Menara Teratai', '114 m', -202.4, 812.7, 126, 'pilot');
-  addLabel('Stasiun Purwokerto', 'Skybridge', -1361, -560, 28, 'pilot');
-  addLabel('GOR Satria', '', 1792.3, -898.2, 30, 'pilot');
+  // Tier A & verified landmarks
+  addLabel('Alun-alun Purwokerto', '', -478.1, 43, 28, 'pilot', {
+    basePriority: 84,
+    primaryFor: 'alun',
+  });
+  addLabel('Pendopo Si Panji', '', -474, -129, 28, 'pilot', { basePriority: 80 });
+  addLabel('Masjid Agung Baitussalam', '', -574, 48, 46, 'pilot', { basePriority: 82 });
+  addLabel('Rita SuperMall', '', -465, 185, 36, 'pilot', {
+    basePriority: 82,
+    primaryFor: 'rita',
+  });
+  addLabel('Menara Teratai', '114 m', -202.4, 812.7, 124, 'pilot', {
+    basePriority: 82,
+    primaryFor: 'teratai',
+  });
+  addLabel('Stasiun Purwokerto', 'Skybridge', -1361, -560, 30, 'pilot', {
+    basePriority: 82,
+    primaryFor: 'stasiun',
+  });
+  addLabel('GOR Satria', '', 1792.3, -898.2, 30, 'pilot', {
+    basePriority: 80,
+    primaryFor: 'gor',
+  });
+  addLabel('Kampus I UMP', 'Dukuhwaluh', 4256, -1212.6, 64, 'pilot', {
+    basePriority: 82,
+    primaryFor: 'dukuhwaluh',
+  });
+  addLabel('Masjid K.H. Ahmad Dahlan', '', 4228.5, -1253.0, 28, 'pilot', { basePriority: 78 });
+  addLabel('Lokawisata Baturraden', '664 mdpl', -735.4, -12361.7, 58, 'pilot', {
+    basePriority: 82,
+    primaryFor: 'baturraden',
+  });
+  addLabel('Kebun Raya Baturraden', '796 mdpl', -362.4, -13108.5, 52, 'pilot', { basePriority: 80 });
 
+  // 6 region labels in macro overview
   for (const d of worldIndex.districts) {
-    addLabel(d.name, `${Math.round(d.elevation.meanM)}m`, d.centroid[0], d.centroid[1], 340, 'macro');
+    addLabel(d.name, `${Math.round(d.elevation.meanM)}m`, d.centroid[0], d.centroid[1], 340, 'macro', {
+      basePriority: 70,
+    });
   }
+
+  // Gunung Slamet summit anchor (highest priority, visible in both close & macro views)
   const sm = worldIndex.slametSummit;
   if (sm) {
-    addLabel('▲ Gunung Slamet', `${Math.round(sm.elevationM)} mdpl · Utara`, sm.x, sm.z, 620, 'both', true);
+    addLabel('▲ Gunung Slamet', `${Math.round(sm.elevationM)} mdpl · Utara`, sm.x, sm.z, 620, 'both', {
+      isSlamet: true,
+      basePriority: 100,
+    });
   }
 
-  let activePreset = 'alun';
-  const zoneLabelEl = brand.querySelector('#hud-zone-label');
-  const coordLabelEl = brand.querySelector('#hud-coord-label');
-  const scaleLabelEl = topRight.querySelector('#hud-scale-label');
-
-  const PRESET_META = {
-    alun: { label: 'Kawasan Purwokerto Timur › Alun-alun Purwokerto', coord: '-7.42449°, 109.23011°', scale: '100 m' },
-    'alun-slamet': { label: 'Alun-alun Purwokerto › Latar Utara Gunung Slamet', coord: '-7.42449° → -7.24147°', scale: '100 m' },
-    teratai: { label: 'Jl. Bung Karno › Menara Pandang Teratai (114 m)', coord: '-7.43145°, 109.23261°', scale: '100 m' },
-    stasiun: { label: 'Purwokerto Barat › Stasiun Purwokerto & Skybridge', coord: '-7.41913°, 109.22199°', scale: '100 m' },
-    gor: { label: 'Purwokerto Timur › GOR Satria Purwokerto', coord: '-7.41598°, 109.25075°', scale: '100 m' },
-    overview: { label: 'Ikhtisar 6 Wilayah + Gunung Slamet (Utara)', coord: '-7.42°, 109.23°', scale: '2 km' },
-  };
-
-  function setPresetUi(id) {
-    activePreset = id;
-    const meta = PRESET_META[id] || PRESET_META.alun;
-    zoneLabelEl.textContent = meta.label;
-    coordLabelEl.textContent = `PUSAT ${meta.coord}`;
-    scaleLabelEl.textContent = meta.scale;
-    presetBtns.forEach((b) => b.classList.toggle('active', b.dataset.preset === id));
-  }
-
-  function updateLabels(camera, sampler, THREE) {
+  function updateLabels(camera, sampler, THREE, targetPos = null) {
     if (!labelsVisible) return;
     const w = window.innerWidth;
     const h = window.innerHeight;
     const v = new THREE.Vector3();
     const isMacro = activePreset === 'overview';
+    const tgtX = targetPos ? targetPos.x : camera.position.x;
+    const tgtZ = targetPos ? targetPos.z : camera.position.z;
+
+    const candidates = [];
     for (const item of labelItems) {
-      const showScope = item.scope === 'both' || (isMacro ? item.scope === 'macro' : item.scope === 'pilot');
+      const showScope =
+        item.scope === 'both' || (isMacro ? item.scope === 'macro' : item.scope === 'pilot');
       if (!showScope) {
         item.el.style.display = 'none';
         continue;
       }
+      if (!isMacro && !item.isSlamet) {
+        const horizDist = Math.hypot(item.x - tgtX, item.z - tgtZ);
+        if (horizDist > CLOSE_LABEL_MAX_DIST) {
+          item.el.style.display = 'none';
+          continue;
+        }
+      }
       const y = sampler.getTerrainHeight(item.x, item.z) + item.yLift;
       v.set(item.x, y, item.z).project(camera);
-      const visible = v.z > -1 && v.z < 1 && v.x > -0.96 && v.x < 0.96 && v.y > -0.94 && v.y < 0.94;
-      if (!visible) {
+      const inView =
+        v.z > -1 && v.z < 1 && v.x > -0.95 && v.x < 0.95 && v.y > -0.92 && v.y < 0.92;
+      if (!inView) {
         item.el.style.display = 'none';
+        continue;
+      }
+      const px = (v.x * 0.5 + 0.5) * w;
+      const py = (-v.y * 0.5 + 0.5) * h;
+      const priority = item.isSlamet
+        ? 100
+        : item.primaryFor === activePreset || (activePreset === 'alun-slamet' && item.primaryFor === 'alun')
+          ? 95
+          : item.basePriority;
+      const camDistSq =
+        (item.x - camera.position.x) * (item.x - camera.position.x) +
+        (item.z - camera.position.z) * (item.z - camera.position.z);
+
+      candidates.push({ item, px, py, priority, camDistSq });
+    }
+
+    // Higher priority first, then closer to camera, then deterministic insertion order
+    candidates.sort((a, b) => {
+      if (b.priority !== a.priority) return b.priority - a.priority;
+      if (a.camDistSq !== b.camDistSq) return a.camDistSq - b.camDistSq;
+      return a.item.order - b.item.order;
+    });
+
+    // Screen-space AABB collision pass (8 px margin on both axes)
+    const placed = [];
+    for (const c of candidates) {
+      const halfW = c.item.estWidth * 0.5;
+      const halfH = c.item.estHeight * 0.5;
+      const left = c.px - halfW;
+      const right = c.px + halfW;
+      const top = c.py - halfH;
+      const bottom = c.py + halfH;
+
+      let collides = false;
+      for (let i = 0; i < placed.length; i++) {
+        const p = placed[i];
+        if (
+          left < p.right + LABEL_MARGIN_X &&
+          right > p.left - LABEL_MARGIN_X &&
+          top < p.bottom + LABEL_MARGIN_Y &&
+          bottom > p.top - LABEL_MARGIN_Y
+        ) {
+          collides = true;
+          break;
+        }
+      }
+
+      if (collides) {
+        c.item.el.style.display = 'none';
       } else {
-        item.el.style.display = 'block';
-        item.el.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
-        item.el.style.top = `${(-v.y * 0.5 + 0.5) * h}px`;
+        placed.push({ left, right, top, bottom });
+        c.item.el.style.display = 'inline-flex';
+        c.item.el.style.left = `${c.px}px`;
+        c.item.el.style.top = `${c.py}px`;
       }
     }
   }
@@ -283,10 +461,22 @@ export function createHud(rootEl, labelLayerEl, options) {
     updateLabels,
     setClockUi,
     setPresetUi,
-    setDistrictStatus: (slug, text) => { const el = statusEls.get(slug); if (el) el.textContent = text; },
-    setModeUi: (mode) => { curMode = mode; modeBtn.textContent = mode === 'ilustrasi' ? '✦ Ilustrasi' : '✦ Realism'; },
-    setWeatherUi: (w) => { weatherBtns.forEach((b) => b.classList.toggle('active', b.dataset.weather === w)); },
-    setProjectionUi: (p) => { projMode = p; projBtn.textContent = p === 'ortho' ? '⬡ Ortho' : '⬡ Persp'; projBtn.classList.toggle('active', p === 'ortho'); },
+    setDistrictStatus: (slug, text) => {
+      const el = statusEls.get(slug);
+      if (el) el.textContent = text;
+    },
+    setModeUi: (mode) => {
+      curMode = mode;
+      modeBtn.textContent = mode === 'ilustrasi' ? '✦ Ilustrasi' : '✦ Realism';
+    },
+    setWeatherUi: (w) => {
+      weatherBtns.forEach((b) => b.classList.toggle('active', b.dataset.weather === w));
+    },
+    setProjectionUi: (p) => {
+      projMode = p;
+      projBtn.textContent = p === 'ortho' ? '⬡ Ortho' : '⬡ Persp';
+      projBtn.classList.toggle('active', p === 'ortho');
+    },
     isBoundariesVisible: () => boundariesVisible,
   };
 }

@@ -5,9 +5,10 @@ import { DEFAULT_VISUAL_MODE, HARDWARE_PROFILE } from '../config.js';
 /**
  * WebGL2 diorama renderer supporting:
  *   - Telephoto Perspective (default) and true Isometric Orthographic toggle
- *   - Dynamic Time-of-Day sun angle, color & crisp PCFSoftShadowMap (2048x2048)
+ *   - AgX tone mapping with crisp morning architectural key/fill lighting
+ *   - Follow-target texel-quantized PCFSoftShadowMap (2048x2048, zero crawl)
  *   - Weather states: 'cerah', 'berawan', 'hujan'
- *   - Mode Ilustrasi (default, soft balanced diorama) and Mode Realism
+ *   - Mode Ilustrasi (default) and Mode Realism
  *   - AGENTS.md Rule 8 hooks: window.__setArchDebugMode, window.__inspectTarget
  */
 export function createEngine(canvas) {
@@ -22,19 +23,26 @@ export function createEngine(canvas) {
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#c8dced');
-  scene.fog = new THREE.Fog('#cfe1ee', 2600, 42000);
+  scene.background = new THREE.Color('#c6ddee');
+  scene.fog = new THREE.Fog('#cfe1ee', 4200, 52000);
 
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  const perspCam = new THREE.PerspectiveCamera(28, aspect, 20, 120000);
+  const perspCam = new THREE.PerspectiveCamera(28, aspect, 20, 140000);
   const orthoSize = 620;
-  const orthoCam = new THREE.OrthographicCamera(-orthoSize * aspect, orthoSize * aspect, orthoSize, -orthoSize, 20, 120000);
+  const orthoCam = new THREE.OrthographicCamera(
+    -orthoSize * aspect,
+    orthoSize * aspect,
+    orthoSize,
+    -orthoSize,
+    20,
+    140000
+  );
   let activeCam = perspCam;
   let projMode = 'persp';
 
@@ -44,61 +52,156 @@ export function createEngine(canvas) {
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.minPolarAngle = 0.14;
-    controls.minDistance = 260;
-    controls.maxDistance = 60000;
+    controls.minDistance = 120;
+    controls.maxDistance = 65000;
   };
   configureControls();
 
-  // Dynamic sky lighting rig
-  const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x7e8a70, 1.15);
+  // Crisp architectural lighting rig (high key-to-fill contrast)
+  const hemiLight = new THREE.HemisphereLight(0xb6d4f2, 0x384535, 0.52);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.2);
-  sunLight.position.set(520, 580, 420);
+  const sunLight = new THREE.DirectionalLight(0xfff2d6, 2.75);
+  sunLight.position.set(1250, 580, 520);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.near = 50;
-  sunLight.shadow.camera.far = 3600;
-  const sB = 820;
-  sunLight.shadow.camera.left = -sB;
-  sunLight.shadow.camera.right = sB;
-  sunLight.shadow.camera.top = sB;
-  sunLight.shadow.camera.bottom = -sB;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.6;
+  sunLight.shadow.camera.near = 60;
+  sunLight.shadow.camera.far = 4800;
+  let currentSB = 680;
+  sunLight.shadow.camera.left = -currentSB;
+  sunLight.shadow.camera.right = currentSB;
+  sunLight.shadow.camera.top = currentSB;
+  sunLight.shadow.camera.bottom = -currentSB;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.18;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const rimLight = new THREE.DirectionalLight(0xb2d2ed, 0.52);
-  rimLight.position.set(-1200, 900, -1400);
+  const rimLight = new THREE.DirectionalLight(0x9ec4e8, 0.22);
+  rimLight.position.set(-1400, 1000, -1600);
   scene.add(rimLight);
 
   let currentMode = DEFAULT_VISUAL_MODE;
   let currentHour = 7.75; // 07:45 PAGI
   let currentWeather = 'cerah';
-  let shadowFollowEnabled = true;
+  let requestedShadows = true;
+  let activeShadows = true;
+  let lastCamDist = -1;
+  let lastSnapX = Number.NaN;
+  let lastSnapY = Number.NaN;
+  let lastSnapZ = Number.NaN;
+  let lastIsMacro = null;
+  let sunDir = new THREE.Vector3(0.85, 0.42, 0.31).normalize();
   let tween = null;
+
+  const MACRO_DIST_THRESHOLD = 16000;
+  const SHADOW_MAP_SIZE = 2048;
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function applyFogForDistance(camDist) {
+    const isMacro = camDist > MACRO_DIST_THRESHOLD;
+    if (currentWeather === 'hujan') {
+      scene.fog.near = 1400;
+      scene.fog.far = 18000;
+    } else if (currentWeather === 'berawan') {
+      scene.fog.near = isMacro ? 28000 : 3200;
+      scene.fog.far = isMacro ? 82000 : 38000;
+    } else {
+      // Keep Gunung Slamet visible in northern horizon haze
+      scene.fog.near = isMacro ? 48000 : 4200;
+      scene.fog.far = isMacro ? 115000 : 52000;
+    }
+    lastIsMacro = isMacro;
+  }
+
+  function updateShadowRig(force = false) {
+    const camDist = activeCam.position.distanceTo(controls.target);
+    const isMacro = camDist > MACRO_DIST_THRESHOLD;
+    const shouldCast = requestedShadows && !isMacro;
+
+    if (shouldCast !== activeShadows) {
+      activeShadows = shouldCast;
+      sunLight.castShadow = shouldCast;
+      renderer.shadowMap.enabled = shouldCast;
+      renderer.shadowMap.autoUpdate = shouldCast;
+    }
+
+    if (isMacro !== lastIsMacro || force) {
+      applyFogForDistance(camDist);
+    }
+
+    const nextSB = clamp(camDist * 0.78, 380, 1400);
+    const sbChanged = Math.abs(nextSB - currentSB) > 2;
+    if (sbChanged || force) {
+      currentSB = nextSB;
+      sunLight.shadow.camera.left = -currentSB;
+      sunLight.shadow.camera.right = currentSB;
+      sunLight.shadow.camera.top = currentSB;
+      sunLight.shadow.camera.bottom = -currentSB;
+      sunLight.shadow.camera.near = 60;
+      const sunDist = Math.max(1600, currentSB * 1.45);
+      sunLight.shadow.camera.far = sunDist + currentSB * 2.4;
+      sunLight.shadow.camera.updateProjectionMatrix();
+    }
+
+    // Quantize sun target to exact shadow-map texel grid to prevent shadow crawl
+    const texelSize = (2 * currentSB) / SHADOW_MAP_SIZE;
+    const sx = Math.round(controls.target.x / texelSize) * texelSize;
+    const sy = Math.round(controls.target.y / texelSize) * texelSize;
+    const sz = Math.round(controls.target.z / texelSize) * texelSize;
+
+    const targetMoved =
+      sx !== lastSnapX || sy !== lastSnapY || sz !== lastSnapZ || sbChanged || force;
+
+    if (targetMoved) {
+      const sunDist = Math.max(1600, currentSB * 1.45);
+      sunLight.target.position.set(sx, sy, sz);
+      sunLight.position.set(
+        sx + sunDir.x * sunDist,
+        sy + sunDir.y * sunDist,
+        sz + sunDir.z * sunDist
+      );
+      sunLight.target.updateMatrixWorld();
+      lastSnapX = sx;
+      lastSnapY = sy;
+      lastSnapZ = sz;
+    }
+
+    lastCamDist = camDist;
+  }
 
   function updateLighting() {
     // Sun arc from East (+X, 06:00) through South-High (12:00) to West (-X, 18:00)
-    const dayT = Math.max(-0.2, Math.min(1.2, (currentHour - 6) / 12));
+    const dayT = clamp((currentHour - 6) / 12, -0.2, 1.2);
     const az = dayT * Math.PI;
-    const elev = Math.sin(Math.max(0.05, Math.min(0.95, dayT)) * Math.PI);
-    const nightAmt = currentHour < 6.0 || currentHour > 18.2 ? 1 : currentHour < 6.8 ? (6.8 - currentHour) / 0.8 : currentHour > 17.4 ? (currentHour - 17.4) / 0.8 : 0;
+    const elev = Math.sin(clamp(dayT, 0.05, 0.95) * Math.PI);
+    const nightAmt =
+      currentHour < 6.0 || currentHour > 18.2
+        ? 1
+        : currentHour < 6.8
+          ? (6.8 - currentHour) / 0.8
+          : currentHour > 17.4
+            ? (currentHour - 17.4) / 0.8
+            : 0;
 
-    const sunDist = 1150;
-    const offX = Math.cos(az) * sunDist;
-    const offY = Math.max(240, elev * sunDist * 0.92);
-    const offZ = 480;
-    const tgt = controls.target;
-    sunLight.position.set(tgt.x + offX, tgt.y + offY, tgt.z + offZ);
-    sunLight.target.position.copy(tgt);
+    sunDir.set(Math.cos(az), Math.max(0.24, elev * 0.92), 0.38).normalize();
 
-    const weatherDim = currentWeather === 'hujan' ? 0.42 : currentWeather === 'berawan' ? 0.68 : 1.0;
+    const weatherDim =
+      currentWeather === 'hujan' ? 0.44 : currentWeather === 'berawan' ? 0.72 : 1.0;
     const isIlus = currentMode === 'ilustrasi';
 
     // Sky & fog color
-    const daySky = currentWeather === 'hujan' ? 0x6f8496 : currentWeather === 'berawan' ? 0xa5b9c9 : isIlus ? 0xc6ddee : 0xb4cfe6;
+    const daySky =
+      currentWeather === 'hujan'
+        ? 0x6f8496
+        : currentWeather === 'berawan'
+          ? 0xa5b9c9
+          : isIlus
+            ? 0xc6ddee
+            : 0xb4cfe6;
     const duskSky = 0xd99b7a;
     const nightSky = 0x162230;
     const skyCol = new THREE.Color(daySky);
@@ -106,30 +209,29 @@ export function createEngine(canvas) {
     if (nightAmt > 0.01) {
       skyCol.lerp(new THREE.Color(nightSky), nightAmt * 0.92);
     } else if (isGolden && currentWeather === 'cerah') {
-      skyCol.lerp(new THREE.Color(duskSky), 0.14);
+      skyCol.lerp(new THREE.Color(duskSky), 0.12);
     }
 
     scene.background = skyCol;
     scene.fog.color.copy(skyCol);
-    // Keep Gunung Slamet visibly silhouetted in the north (~20 km away)
-    if (currentWeather === 'hujan') {
-      scene.fog.near = 1200;
-      scene.fog.far = 16000;
-    } else if (currentWeather === 'berawan') {
-      scene.fog.near = 3000;
-      scene.fog.far = 36000;
-    } else {
-      scene.fog.near = shadowFollowEnabled ? 3800 : 46000;
-      scene.fog.far = shadowFollowEnabled ? 46000 : 108000;
-    }
 
-    const sunCol = nightAmt > 0.5 ? new THREE.Color(0x9fb8e8) : isGolden ? new THREE.Color(0xffdfa8) : new THREE.Color(0xfff5e4);
+    const sunCol =
+      nightAmt > 0.5
+        ? new THREE.Color(0x9fb8e8)
+        : isGolden
+          ? new THREE.Color(0xfff2d6)
+          : new THREE.Color(0xfff8eb);
     sunLight.color.copy(sunCol);
-    sunLight.intensity = (isIlus ? 2.15 : 2.55) * weatherDim * (1 - nightAmt * 0.72);
-    hemiLight.intensity = (isIlus ? 1.2 : 0.92) * (0.65 + weatherDim * 0.35) * (1 - nightAmt * 0.65);
-    rimLight.intensity = (isIlus ? 0.58 : 0.42) * (1 - nightAmt * 0.55);
-    renderer.toneMappingExposure = nightAmt > 0.5 ? 0.85 : currentWeather === 'hujan' ? 0.94 : isIlus ? 1.06 : 1.0;
+    sunLight.intensity = (isIlus ? 2.75 : 2.95) * weatherDim * (1 - nightAmt * 0.75);
+    hemiLight.color.setHex(0xb6d4f2);
+    hemiLight.groundColor.setHex(0x384535);
+    hemiLight.intensity = (isIlus ? 0.52 : 0.46) * (0.72 + weatherDim * 0.28) * (1 - nightAmt * 0.62);
+    rimLight.color.setHex(0x9ec4e8);
+    rimLight.intensity = (isIlus ? 0.22 : 0.18) * (1 - nightAmt * 0.5);
+    renderer.toneMappingExposure =
+      nightAmt > 0.5 ? 0.86 : currentWeather === 'hujan' ? 0.92 : isIlus ? 1.0 : 0.96;
 
+    updateShadowRig(true);
     return nightAmt;
   }
 
@@ -139,7 +241,7 @@ export function createEngine(canvas) {
   }
 
   function setTimeHour(h) {
-    currentHour = Math.max(5.0, Math.min(21.5, h));
+    currentHour = clamp(h, 5.0, 21.5);
     return updateLighting();
   }
 
@@ -149,10 +251,8 @@ export function createEngine(canvas) {
   }
 
   function setShadowsEnabled(enabled) {
-    shadowFollowEnabled = enabled;
-    renderer.shadowMap.enabled = enabled;
-    sunLight.castShadow = enabled;
-    updateLighting();
+    requestedShadows = Boolean(enabled);
+    updateShadowRig(true);
   }
 
   function setProjection(mode) {
@@ -164,7 +264,7 @@ export function createEngine(canvas) {
     activeCam = next === 'ortho' ? orthoCam : perspCam;
     if (next === 'ortho') {
       const dist = oldPos.distanceTo(oldTgt);
-      const halfH = Math.max(180, dist * Math.tan((28 * Math.PI) / 360));
+      const halfH = Math.max(140, dist * Math.tan((28 * Math.PI) / 360));
       const asp = window.innerWidth / Math.max(1, window.innerHeight);
       orthoCam.left = -halfH * asp;
       orthoCam.right = halfH * asp;
@@ -178,6 +278,7 @@ export function createEngine(canvas) {
     configureControls();
     controls.target.copy(oldTgt);
     controls.update();
+    updateShadowRig(true);
     return projMode;
   }
 
@@ -188,7 +289,7 @@ export function createEngine(canvas) {
       controls.target.set(target[0], target[1], target[2]);
       if (projMode === 'ortho') {
         const dist = activeCam.position.distanceTo(controls.target);
-        const halfH = Math.max(180, dist * Math.tan((28 * Math.PI) / 360));
+        const halfH = Math.max(140, dist * Math.tan((28 * Math.PI) / 360));
         const asp = window.innerWidth / Math.max(1, window.innerHeight);
         orthoCam.left = -halfH * asp;
         orthoCam.right = halfH * asp;
@@ -197,7 +298,7 @@ export function createEngine(canvas) {
         orthoCam.updateProjectionMatrix();
       }
       controls.update();
-      updateLighting();
+      updateShadowRig(true);
       return;
     }
     tween = {
@@ -219,6 +320,15 @@ export function createEngine(canvas) {
       if (t >= 1) tween = null;
     }
     controls.update();
+    const camDist = activeCam.position.distanceTo(controls.target);
+    if (
+      Math.abs(camDist - lastCamDist) > 1.5 ||
+      Math.abs(controls.target.x - lastSnapX) > 0.5 ||
+      Math.abs(controls.target.y - lastSnapY) > 0.5 ||
+      Math.abs(controls.target.z - lastSnapZ) > 0.5
+    ) {
+      updateShadowRig(false);
+    }
   }
 
   function render() {
@@ -251,7 +361,7 @@ export function createEngine(canvas) {
     window.__inspectTarget = (x, z, radius = 320, view = 'obliqueSE') => {
       const sampler = getSampler();
       const y = sampler ? sampler.getTerrainHeight(x, z) : 0;
-      const dist = Math.max(280, radius * 2.4);
+      const dist = Math.max(240, radius * 2.2);
       const elev = view === 'plan' ? dist * 2.1 : dist * 0.68;
       const offsets = {
         plan: [0, elev, 40],

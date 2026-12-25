@@ -22,13 +22,15 @@ const wiPath = path.join(ROOT, 'public', 'data', 'world-index.json');
 const worldIndexPath = wiPath;
 
 const BESPOKE_OWNERS = [
-  { match: /alun/, name: 'Alun-alun Purwokerto', id: 'w774902102', research: 'docs/research/alun-alun-purwokerto.md' },
-  { match: /pendopo|si panji|bupati/, name: 'Pendopo Si Panji & Kantor Bupati', id: 'w190870205', research: 'docs/research/alun-alun-purwokerto.md' },
-  { match: /baitussalam|masjid agung/, name: 'Masjid Agung Baitussalam', id: 'w193845415', research: 'docs/research/alun-alun-purwokerto.md' },
-  { match: /rita|supermall|swiss/, name: 'Rita SuperMall & Swiss-Belhotel', id: 'w196614979', research: 'docs/research/rita-supermall.md' },
-  { match: /teratai/, name: 'Menara Pandang Teratai', id: 'coord:-7.43145,109.23261', research: 'docs/research/menara-teratai.md' },
-  { match: /stasiun|skybridge|hall timur|pintu barat/, name: 'Stasiun Purwokerto', id: 'w190400100', research: 'docs/research/stasiun-purwokerto.md' },
-  { match: /satria|gor|stadion/, name: 'GOR Satria Purwokerto', id: 'w194870438', research: 'docs/research/gor-satria.md' },
+  { match: /alun/, name: 'Alun-alun Purwokerto', id: 'w774902102', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/alun-alun-purwokerto.md' },
+  { match: /pendopo|si panji|bupati/, name: 'Pendopo Si Panji & Kantor Bupati', id: 'w190870205', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/alun-alun-purwokerto.md' },
+  { match: /baitussalam|masjid agung/, name: 'Masjid Agung Baitussalam', id: 'w193845415', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/alun-alun-purwokerto.md' },
+  { match: /rita|supermall|swiss/, name: 'Rita SuperMall', id: 'w196614979', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/rita-supermall.md' },
+  { match: /teratai/, name: 'Menara Pandang Teratai', id: 'coord:-7.43145,109.23261', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/menara-teratai.md' },
+  { match: /stasiun|skybridge|hall timur|pintu barat/, name: 'Stasiun Purwokerto', id: 'w190400100', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/stasiun-purwokerto.md' },
+  { match: /satria|gor|stadion/, name: 'GOR Satria Purwokerto', id: 'w194870438', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/gor-satria.md' },
+  { match: /\bump\b|dukuhwaluh|ahmad dahlan|fachruddin|ukhuwah/, name: 'Kampus I UMP Dukuhwaluh & Masjid K.H. Ahmad Dahlan', id: 'w1320772638,w211424676', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/ump-dukuhwaluh.md' },
+  { match: /lokawisata|kebun raya|pancuran|baturraden|gumawang|teratai baturraden/, name: 'Lokawisata & Kebun Raya Baturraden', id: 'w988461595,w916796106', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/lokawisata-baturraden.md' },
 ];
 for (const b of BESPOKE_OWNERS) {
   if (b.match.test(q)) {
@@ -36,7 +38,7 @@ for (const b of BESPOKE_OWNERS) {
       type: 'tier-a-landmark',
       id: b.id,
       name: b.name,
-      owner: 'src/world/landmarks/alun-alun-landmarks.js',
+      owner: b.owner,
       research: b.research,
     });
   }

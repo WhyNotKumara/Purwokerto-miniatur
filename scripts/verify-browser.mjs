@@ -5,9 +5,9 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 
 /**
- * Headless Chrome WebGL2 verification script for PurwokertoSim v0.1
- * Pilot Diorama Kawasan Alun-alun Purwokerto.
- * Saves 4 full-window 1440x900 screenshots to the artifact directory
+ * Headless Chrome WebGL2 verification script for PurwokertoSim v0.2
+ * Full 6-region diorama (~85k+ buildings) + Tier A landmarks.
+ * Saves 5 full-window 1440x900 oblique screenshots to the artifact directory
  * (zero temporary screenshots inside D:\PurwokertoMiniatur per AGENTS.md Rule 8).
  */
 
@@ -79,33 +79,43 @@ async function main() {
     });
 
     await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForFunction(() => window.__PURWOKERTOSIM_READY === true, null, { timeout: 90000 });
-    await page.waitForTimeout(1000);
+    await page.waitForFunction(() => window.__PURWOKERTOSIM_READY === true, null, { timeout: 120000 });
+    await page.waitForTimeout(1200);
 
     const status = await page.evaluate(() => {
       const c = document.getElementById('scene-canvas');
+      const api = window.__PURWOKERTOSIM_API;
+      const stats = api?.getStats?.() || null;
       return {
-        mode: window.__PURWOKERTOSIM_API?.getMode(),
-        pilot: window.__PURWOKERTOSIM_API?.getPilotStats(),
-        loadedDistricts: window.__PURWOKERTOSIM_API?.getLoadedDistricts(),
+        mode: api?.getMode?.(),
+        stats,
+        loadedDistricts: stats?.loadedDistricts ?? api?.getLoadedDistricts?.() ?? [],
         hasWebGL2: !!c?.getContext('webgl2'),
       };
     });
     console.log('[verify] Runtime status:', JSON.stringify(status, null, 2));
     if (!status.hasWebGL2) throw new Error('WebGL2 unavailable');
     if (status.mode !== 'ilustrasi') throw new Error(`Expected mode ilustrasi, got ${status.mode}`);
-    if (status.loadedDistricts.length !== 6) throw new Error(`Expected 6 districts, got ${status.loadedDistricts.length}`);
+    const loadedCount = Array.isArray(status.loadedDistricts)
+      ? status.loadedDistricts.length
+      : Number(status.loadedDistricts || 0);
+    if (loadedCount !== 6) throw new Error(`Expected 6 districts loaded, got ${loadedCount}`);
+    const totalBuildings = Number(status.stats?.totalBuildings || 0);
+    if (totalBuildings < 80000) {
+      throw new Error(`Expected >= 80000 rendered buildings (no 10k cap), got ${totalBuildings}`);
+    }
 
     const captures = [
-      { preset: 'alun', file: 'purwokertosim-v01-alun-alun-diorama.png' },
-      { preset: 'alun-slamet', file: 'purwokertosim-v01-alun-alun-slamet.png' },
-      { preset: 'teratai', file: 'purwokertosim-v01-teratai-corridor.png' },
-      { preset: 'stasiun', file: 'purwokertosim-v01-stasiun-skybridge.png' },
+      { preset: 'overview', file: 'purwokertosim-v02-overview-6wilayah.png' },
+      { preset: 'alun', file: 'purwokertosim-v02-alun-masjid.png' },
+      { preset: 'rita', file: 'purwokertosim-v02-rita-supermall.png' },
+      { preset: 'dukuhwaluh', file: 'purwokertosim-v02-dukuhwaluh-ump.png' },
+      { preset: 'baturraden', file: 'purwokertosim-v02-baturraden-slamet.png' },
     ];
 
     for (const cap of captures) {
       await page.evaluate((id) => window.__PURWOKERTOSIM_API.setPreset(id), cap.preset);
-      await page.waitForTimeout(800);
+      await page.waitForTimeout(1400);
       const out = path.join(OUT_DIR, cap.file);
       await page.screenshot({ path: out, fullPage: false });
       console.log(`[verify] Saved ${out}`);
@@ -117,7 +127,7 @@ async function main() {
       throw new Error(`Browser errors: ${pageErrors.length} page, ${consoleErrors.length} console`);
     }
 
-    console.log('[verify] SUCCESS — 0 page errors, 0 console errors, 4 pilot screenshots captured.');
+    console.log(`[verify] SUCCESS — 0 page errors, 0 console errors, 6/6 districts, ${totalBuildings} buildings rendered, 5 screenshots captured.`);
   } finally {
     if (browser) await browser.close();
     viteProc.kill('SIGTERM');

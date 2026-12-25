@@ -1,54 +1,161 @@
 import * as THREE from 'three';
-import { DISTRICT_STYLE, HARDWARE_PROFILE, PALETTE } from '../config.js';
-import { hashString, mulberry32, pointInFlatRing } from '../core/math.js';
+import { DISTRICT_STYLE, PALETTE } from '../config.js';
+import { clamp, hashString, mulberry32, pointInFlatRing } from '../core/math.js';
+import { buildDistrictChunks } from './building-kit.js';
 
 /**
- * Progressive district diorama builder:
- *   - Frame-1 base layer: district boundary outlines, subtle translucent tint planes,
- *     arterial spine roads, railway line, rivers, and Gunung Slamet marker.
- *   - Per-district layer (loaded progressively): classified roads, local waterways,
- *     landuse polygons (no empty void), 3-layer deterministic vegetation (pine forest
- *     in Baturraden & greenery in Dukuhwaluh), and merged extruded OSM buildings.
+ * 6-Region District Layer & Macro Spine Builder for PurwokertoSim.
  *
- * Uses merged BufferGeometries & InstancedMesh to run smoothly on ASUS Vivobook Go 14
- * (8 GB RAM, integrated graphics). Zero Math.random.
+ * - Base Spine: toggleable district boundaries, natural slate-teal spine rivers
+ *   with dark stone embankments (MeshStandardMaterial + flow UVs), flush spine
+ *   arterials & railway.
+ * - Per-District Layer:
+ *     1. ALL real OSM buildings via 1,000 m spatial chunks (buildDistrictChunks)
+ *     2. Flush layered local roads (raised sidewalks, dark asphalt, dashed
+ *        centerlines, polygonOffset to sit flush with zero Z-fighting)
+ *     3. Flush local waterways with stone embankments & natural riverWater
+ *     4. Flush railway ballast & track bed
+ *     5. Realistic-scale dense vegetation avoiding buildings/roads/landmarks:
+ *        - 3-tier conifer pines (14-26 m) across Baturraden & Gunung Slamet slopes
+ *        - 3-lobe broadleaf canopies + trunks (7-13 m) across urban districts,
+ *          Dukuhwaluh, and Baturraden valleys.
+ *
+ * ZERO floating ShapeGeometry landPolys, ZERO Math.random, ZERO shader-patch hooks.
  */
 
-function pushQuadRibbon(positions, ptsFlat, width, yOffsetFn, sampler, clipBounds = null) {
+// Handcrafted Tier A landmark exclusion boxes [x0, z0, x1, z1] so generic trees
+// never clip through plazas, stadiums, mosques, or malls.
+const LANDMARK_TREE_EXCLUSIONS = Object.freeze([
+  [-548, -26, -408, 114],    // Alun-alun Purwokerto
+  [-648, -28, -542, 112],    // Masjid Agung Baitussalam
+  [-565, -205, -400, -24],   // Pendopo Si Panji & Kompleks Bupati
+  [-545, 116, -368, 234],    // Rita SuperMall
+  [-248, 766, -156, 858],    // Menara Pandang Teratai plaza
+  [-1565, -645, -1175, -445],// Stasiun Purwokerto complex
+  [1655, -1035, 1935, -760], // GOR Satria oval
+  [4175, -1295, 4290, -1195],// Masjid UMP & UMP central plaza
+]);
+
+// --- Geometry Ribbon Helpers (Terrain-Hugging with Subdivision + Metric UVs) ---
+
+function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 20, clipBounds = null, maxSegLen = 36) {
   const n = Math.floor(ptsFlat.length / 2);
   if (n < 2) return;
   const hw = width * 0.5;
-  const pad = 120;
+  const pad = 90;
+  let dist = 0;
+
+  for (let i = 0; i < n - 1; i++) {
+    const sx0 = ptsFlat[i * 2];
+    const sz0 = ptsFlat[i * 2 + 1];
+    const sx1 = ptsFlat[(i + 1) * 2];
+    const sz1 = ptsFlat[(i + 1) * 2 + 1];
+    if (clipBounds) {
+      const [bx0, bz0, bx1, bz1] = clipBounds;
+      const in0 = sx0 >= bx0 + pad && sx0 <= bx1 - pad && sz0 >= bz0 + pad && sz0 <= bz1 - pad;
+      const in1 = sx1 >= bx0 + pad && sx1 <= bx1 - pad && sz1 >= bz0 + pad && sz1 <= bz1 - pad;
+      if (!in0 || !in1) continue;
+    }
+
+    const dx = sx1 - sx0;
+    const dz = sz1 - sz0;
+    const totalLen = Math.hypot(dx, dz);
+    if (totalLen < 0.2) continue;
+
+    const nx = (-dz / totalLen) * hw;
+    const nz = (dx / totalLen) * hw;
+    const steps = Math.max(1, Math.ceil(totalLen / maxSegLen));
+    const stepLen = totalLen / steps;
+
+    for (let s = 0; s < steps; s++) {
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      const x0 = sx0 + dx * t0;
+      const z0 = sz0 + dz * t0;
+      const x1 = sx0 + dx * t1;
+      const z1 = sz0 + dz * t1;
+
+      const ax = x0 + nx, az = z0 + nz;
+      const bx = x0 - nx, bz = z0 - nz;
+      const cx = x1 - nx, cz = z1 - nz;
+      const dxp = x1 + nx, dzp = z1 + nz;
+
+      const ya = sampler.getTerrainHeight(ax, az) + yLift;
+      const yb = sampler.getTerrainHeight(bx, bz) + yLift;
+      const yc = sampler.getTerrainHeight(cx, cz) + yLift;
+      const yd = sampler.getTerrainHeight(dxp, dzp) + yLift;
+
+      pos.push(ax, ya, az, bx, yb, bz, cx, yc, cz, ax, ya, az, cx, yc, cz, dxp, yd, dzp);
+      const v0 = dist / uvScale;
+      const v1 = (dist + stepLen) / uvScale;
+      uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1);
+      dist += stepLen;
+    }
+  }
+}
+
+function pushDashedCenterline(pos, ptsFlat, dashLen, gapLen, lineW, yLift, sampler) {
+  const n = Math.floor(ptsFlat.length / 2);
+  if (n < 2) return;
+  const hw = lineW * 0.5;
+  const period = dashLen + gapLen;
+  let acc = 0;
+
   for (let i = 0; i < n - 1; i++) {
     const x0 = ptsFlat[i * 2];
     const z0 = ptsFlat[i * 2 + 1];
     const x1 = ptsFlat[(i + 1) * 2];
     const z1 = ptsFlat[(i + 1) * 2 + 1];
-    if (clipBounds) {
-      const [bx0, bz0, bx1, bz1] = clipBounds;
-      const in0 = x0 >= bx0 + pad && x0 <= bx1 - pad && z0 >= bz0 + pad && z0 <= bz1 - pad;
-      const in1 = x1 >= bx0 + pad && x1 <= bx1 - pad && z1 >= bz0 + pad && z1 <= bz1 - pad;
-      if (!in0 || !in1) continue;
-    }
     const dx = x1 - x0;
     const dz = z1 - z0;
     const len = Math.hypot(dx, dz);
-    if (len < 0.2) continue;
-    const nx = (-dz / len) * hw;
-    const nz = (dx / len) * hw;
+    if (len < 1.0) continue;
+    const ux = dx / len;
+    const uz = dz / len;
+    const nx = -uz * hw;
+    const nz = ux * hw;
 
-    const ax = x0 + nx, az = z0 + nz;
-    const bx = x0 - nx, bz = z0 - nz;
-    const cx = x1 - nx, cz = z1 - nz;
-    const dxp = x1 + nx, dzp = z1 + nz;
-
-    const ya = sampler.getTerrainHeight(ax, az) + yOffsetFn;
-    const yb = sampler.getTerrainHeight(bx, bz) + yOffsetFn;
-    const yc = sampler.getTerrainHeight(cx, cz) + yOffsetFn;
-    const yd = sampler.getTerrainHeight(dxp, dzp) + yOffsetFn;
-
-    positions.push(ax, ya, az, bx, yb, bz, cx, yc, cz, ax, ya, az, cx, yc, cz, dxp, yd, dzp);
+    let d = 0;
+    while (d < len) {
+      const mod = (acc + d) % period;
+      if (mod < dashLen) {
+        const sLen = Math.min(dashLen - mod, len - d);
+        if (sLen >= 0.6) {
+          const sx = x0 + ux * d;
+          const sz = z0 + uz * d;
+          const ex = sx + ux * sLen;
+          const ez = sz + uz * sLen;
+          const y0 = sampler.getTerrainHeight(sx, sz) + yLift;
+          const y1 = sampler.getTerrainHeight(ex, ez) + yLift;
+          pos.push(
+            sx + nx, y0, sz + nz, sx - nx, y0, sz - nz, ex - nx, y1, ez - nz,
+            sx + nx, y0, sz + nz, ex - nx, y1, ez - nz, ex + nx, y1, ez + nz
+          );
+        }
+        d += sLen;
+      } else {
+        d += Math.min(period - mod, len - d);
+      }
+    }
+    acc += len;
   }
+}
+
+function makeRibbonMesh(pos, uv, mat, name, receiveShadow = true) {
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  if (uv && uv.length) {
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  }
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.name = name;
+  mesh.receiveShadow = receiveShadow;
+  mesh.castShadow = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
+  return mesh;
 }
 
 function makeLineGroup(ringsFlat, colorHex, yOffset, sampler) {
@@ -70,171 +177,296 @@ function makeLineGroup(ringsFlat, colorHex, yOffset, sampler) {
   return grp;
 }
 
-function buildOverlayMesh(ringsFlat, colorHex, opacity, yOffset, sampler) {
-  const grp = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({
-    color: colorHex,
-    transparent: true,
-    opacity,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
+// --- Shared Merged Procedural Tree Geometries (With Baked Underside AO) ---
 
-  for (const flat of ringsFlat) {
-    const n = Math.floor(flat.length / 2);
-    if (n < 3) continue;
-    const shape = new THREE.Shape();
-    for (let i = 0; i < n; i++) {
-      const x = flat[i * 2];
-      const z = flat[i * 2 + 1];
-      if (i === 0) shape.moveTo(x, -z);
-      else shape.lineTo(x, -z);
+function mergeIndexedPartsWithAO(parts, minY, maxY, minAO = 0.50, maxAO = 1.05) {
+  const pos = [];
+  const norm = [];
+  const col = [];
+  const spanY = Math.max(0.01, maxY - minY);
+
+  for (const geo of parts) {
+    const nonIdx = geo.index ? geo.toNonIndexed() : geo;
+    nonIdx.computeVertexNormals();
+    const p = nonIdx.attributes.position;
+    const nm = nonIdx.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i);
+      const vy = p.getY(i);
+      const vz = p.getZ(i);
+      pos.push(vx, vy, vz);
+      norm.push(nm.getX(i), nm.getY(i), nm.getZ(i));
+      const t = clamp((vy - minY) / spanY, 0, 1);
+      // Combine vertical gradient AO + subtle upward-normal boost
+      const upBoost = clamp(nm.getY(i) * 0.14, -0.08, 0.14);
+      const ao = clamp(minAO + t * (maxAO - minAO) + upBoost, 0.44, 1.08);
+      col.push(ao, ao, ao);
     }
-    const geo = new THREE.ShapeGeometry(shape);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const wx = pos.getX(i);
-      const wz = pos.getZ(i);
-      pos.setY(i, sampler.getTerrainHeight(wx, wz) + yOffset);
-    }
-    geo.computeVertexNormals();
-    grp.add(new THREE.Mesh(geo, mat));
+    if (nonIdx !== geo) nonIdx.dispose();
+    geo.dispose();
   }
-  return grp;
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  merged.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+let _cachedPineGeo = null;
+let _cachedBroadleafCanopyGeo = null;
+let _cachedBroadleafTrunkGeo = null;
+
+/**
+ * 3-tier conifer pine geometry at true scale (base height ~18.5 m, base radius ~4.8 m).
+ * Scaled 0.78..1.42 per instance -> 14-26 m tall, 3.8-6.8 m radius.
+ */
+function getPineGeometry() {
+  if (_cachedPineGeo) return _cachedPineGeo;
+  const stem = new THREE.CylinderGeometry(0.65, 1.1, 5.2, 5);
+  stem.translate(0, 1.8, 0);
+  const tier1 = new THREE.ConeGeometry(4.8, 8.2, 7, 1, false);
+  tier1.translate(0, 5.8, 0);
+  const tier2 = new THREE.ConeGeometry(3.75, 7.6, 7, 1, false);
+  tier2.rotateY(0.45);
+  tier2.translate(0, 10.4, 0);
+  const tier3 = new THREE.ConeGeometry(2.45, 6.4, 7, 1, false);
+  tier3.rotateY(0.9);
+  tier3.translate(0, 14.8, 0);
+  _cachedPineGeo = mergeIndexedPartsWithAO([stem, tier1, tier2, tier3], 0.0, 18.0, 0.48, 1.05);
+  return _cachedPineGeo;
 }
 
 /**
- * Push a single extruded building prism + pitched/flat roof cap into merged arrays.
+ * 3-lobe broadleaf canopy geometry at true scale (base height ~10 m, radius ~4.4 m).
+ * Scaled 0.72..1.30 per instance -> 7-13 m tall, 3.2-5.8 m radius.
  */
-function pushBuildingPrism(verts, roofVerts, flatRing, h, baseY) {
-  const n = Math.floor(flatRing.length / 2);
-  if (n < 3) return;
-  const topY = baseY + h;
-  const sinkY = baseY - 2.5; // anchor slightly into sloped terrain so zero floating walls
+function getBroadleafCanopyGeometry() {
+  if (_cachedBroadleafCanopyGeo) return _cachedBroadleafCanopyGeo;
+  const lobe1 = new THREE.IcosahedronGeometry(3.4, 1);
+  lobe1.scale(1.12, 0.86, 1.06);
+  lobe1.translate(0, 7.2, 0);
 
-  let cx = 0, cz = 0;
-  for (let i = 0; i < n; i++) {
-    cx += flatRing[i * 2];
-    cz += flatRing[i * 2 + 1];
-  }
-  cx /= n;
-  cz /= n;
+  const lobe2 = new THREE.IcosahedronGeometry(2.65, 1);
+  lobe2.scale(1.06, 0.82, 1.02);
+  lobe2.translate(1.85, 6.3, 1.25);
 
-  // Walls
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const x0 = flatRing[i * 2], z0 = flatRing[i * 2 + 1];
-    const x1 = flatRing[j * 2], z1 = flatRing[j * 2 + 1];
-    verts.push(
-      x0, sinkY, z0, x1, sinkY, z1, x1, topY, z1,
-      x0, sinkY, z0, x1, topY, z1, x0, topY, z0
-    );
-  }
+  const lobe3 = new THREE.IcosahedronGeometry(2.55, 1);
+  lobe3.scale(1.04, 0.84, 1.08);
+  lobe3.translate(-1.75, 6.5, -1.15);
 
-  // Roof fan (slightly peaked hip roof on smaller footprints for miniature diorama charm)
-  const peakBoost = h <= 8.5 && n <= 8 ? 1.8 : 0.25;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const x0 = flatRing[i * 2], z0 = flatRing[i * 2 + 1];
-    const x1 = flatRing[j * 2], z1 = flatRing[j * 2 + 1];
-    roofVerts.push(cx, topY + peakBoost, cz, x0, topY, z0, x1, topY, z1);
-  }
+  _cachedBroadleafCanopyGeo = mergeIndexedPartsWithAO([lobe1, lobe2, lobe3], 3.8, 10.2, 0.50, 1.06);
+  return _cachedBroadleafCanopyGeo;
 }
 
-export function buildBaseSpineGroup(worldIndex, sampler, mode = 'ilustrasi') {
-  const pal = PALETTE[mode];
+function getBroadleafTrunkGeometry() {
+  if (_cachedBroadleafTrunkGeo) return _cachedBroadleafTrunkGeo;
+  const trunk = new THREE.CylinderGeometry(0.32, 0.52, 5.2, 6);
+  trunk.translate(0, 2.4, 0);
+  _cachedBroadleafTrunkGeo = trunk;
+  return _cachedBroadleafTrunkGeo;
+}
+
+// --- Fast Integer-Key Spatial Hash Grid for Tree Clearance ---
+
+function buildSpatialExclusionGrid(districtData, cellSize = 10) {
+  const occupied = new Set();
+  const markCell = (gx, gz) => {
+    occupied.add((gx + 32768) * 65536 + (gz + 32768));
+  };
+  const markBox = (x0, z0, x1, z1) => {
+    const gx0 = Math.floor(x0 / cellSize);
+    const gx1 = Math.floor(x1 / cellSize);
+    const gz0 = Math.floor(z0 / cellSize);
+    const gz1 = Math.floor(z1 / cellSize);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) markCell(gx, gz);
+    }
+  };
+  const markPolyline = (ptsFlat, radius, stepM = 6) => {
+    const n = Math.floor(ptsFlat.length / 2);
+    for (let i = 0; i < n - 1; i++) {
+      const x0 = ptsFlat[i * 2];
+      const z0 = ptsFlat[i * 2 + 1];
+      const x1 = ptsFlat[(i + 1) * 2];
+      const z1 = ptsFlat[(i + 1) * 2 + 1];
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const steps = Math.max(1, Math.ceil(len / stepM));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const px = x0 + (x1 - x0) * t;
+        const pz = z0 + (z1 - z0) * t;
+        markBox(px - radius, pz - radius, px + radius, pz + radius);
+      }
+    }
+  };
+
+  // Exclude all buildings (footprint bbox + 2.5 m setback)
+  for (const b of districtData.buildings || []) {
+    if (!b.r || b.r.length < 6) continue;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let k = 0; k < b.r.length; k += 2) {
+      const rx = b.r[k], rz = b.r[k + 1];
+      if (rx < minX) minX = rx;
+      if (rx > maxX) maxX = rx;
+      if (rz < minZ) minZ = rz;
+      if (rz > maxZ) maxZ = rz;
+    }
+    markBox(minX - 2.5, minZ - 2.5, maxX + 2.5, maxZ + 2.5);
+  }
+
+  // Exclude all roads
+  for (const r of districtData.roads || []) {
+    if (!r.p || r.p.length < 4) continue;
+    const hw = (r.w || 5) * 0.5 + 2.2;
+    markPolyline(r.p, hw, 6);
+  }
+
+  // Exclude waterways & rails
+  for (const wt of districtData.waterways || []) {
+    if (!wt.p || wt.p.length < 4) continue;
+    markPolyline(wt.p, (wt.w || 5) * 0.5 + 2.6, 7);
+  }
+  for (const rl of districtData.rails || []) {
+    if (!rl.p || rl.p.length < 4) continue;
+    markPolyline(rl.p, 5.2, 7);
+  }
+
+  // Exclude Tier A landmark compounds
+  for (const [ex0, ez0, ex1, ez1] of LANDMARK_TREE_EXCLUSIONS) {
+    markBox(ex0, ez0, ex1, ez1);
+  }
+
+  return (x, z) => {
+    const gx = Math.floor(x / cellSize);
+    const gz = Math.floor(z / cellSize);
+    return occupied.has((gx + 32768) * 65536 + (gz + 32768));
+  };
+}
+
+// --- Public API 1: Base Spine Network (Boundaries + Natural Rivers + Spine Arterials) ---
+
+export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilustrasi') {
+  // Defensive compatibility if textures omitted and mode passed as 3rd arg
+  if (typeof textures === 'string') {
+    mode = textures;
+    textures = null;
+  }
+  const pal = PALETTE[mode] || PALETTE.ilustrasi;
   const group = new THREE.Group();
   group.name = 'base-spine-network';
 
   const boundaryGroup = new THREE.Group();
   boundaryGroup.name = 'district-boundaries';
-
-  const districtTintMeshes = {};
   const districtBorderGroups = {};
+  const districtTintMeshes = {};
 
   const clip = sampler.bounds;
-  for (const d of worldIndex.districts) {
-    const style = DISTRICT_STYLE[d.slug] || { border: '#444444', tint: '#cccccc' };
-    const borderGrp = makeLineGroup(d.boundary, style.border, 16, sampler);
+  for (const d of worldIndex.districts || []) {
+    const style = DISTRICT_STYLE[d.slug] || { border: '#444444' };
+    const borderGrp = makeLineGroup(d.boundary, style.border, 6.0, sampler);
     borderGrp.name = `border-${d.slug}`;
-    const haloGrp = makeLineGroup(d.boundary, '#ffffff', 12, sampler);
+    const haloGrp = makeLineGroup(d.boundary, '#ffffff', 4.8, sampler);
     const wrap = new THREE.Group();
     wrap.add(haloGrp);
     wrap.add(borderGrp);
     boundaryGroup.add(wrap);
     districtBorderGroups[d.slug] = wrap;
-
-    const tintGrp = buildOverlayMesh(d.boundary, style.tint, d.slug === 'baturraden' ? 0.14 : 0.2, 5, sampler);
-    tintGrp.name = `tint-${d.slug}`;
-    boundaryGroup.add(tintGrp);
-    districtTintMeshes[d.slug] = tintGrp;
   }
   group.add(boundaryGroup);
 
-  // Spine roads (trunk, primary, secondary) — clipped cleanly to diorama plinth bounds
-  const trunkPos = [];
-  const primaryPos = [];
-  const secPos = [];
-  for (const r of worldIndex.spine.roads || []) {
-    if (r.c === 'trunk') pushQuadRibbon(trunkPos, r.p, Math.max(r.w * 2.2, 26), 14, sampler, clip);
-    else if (r.c === 'primary') pushQuadRibbon(primaryPos, r.p, Math.max(r.w * 1.9, 20), 12, sampler, clip);
-    else pushQuadRibbon(secPos, r.p, Math.max(r.w * 1.6, 13), 10, sampler, clip);
-  }
-
-  const mkRibbon = (arr, color, name) => {
-    if (!arr.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
-    g.computeVertexNormals();
-    const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(g, m);
-    mesh.name = name;
-    return mesh;
-  };
-
-  const trunkMesh = mkRibbon(trunkPos, pal.roadTrunk, 'spine-trunk-roads');
-  const primaryMesh = mkRibbon(primaryPos, pal.roadPrimary, 'spine-primary-roads');
-  const secMesh = mkRibbon(secPos, pal.roadSecondary, 'spine-secondary-roads');
-  if (trunkMesh) group.add(trunkMesh);
-  if (primaryMesh) group.add(primaryMesh);
-  if (secMesh) group.add(secMesh);
-
-  // Railway line (Stasiun Purwokerto corridor) — clipped to plinth bounds
-  const railPos = [];
-  for (const rl of worldIndex.spine.rails || []) {
-    pushQuadRibbon(railPos, rl.p, 11, 15, sampler, clip);
-  }
-  const railMesh = mkRibbon(railPos, pal.rail, 'spine-railway');
-  if (railMesh) group.add(railMesh);
-
-  // Rivers — clipped cleanly to diorama plinth bounds
+  // Natural slate-teal spine rivers with dark stone embankments (NEVER MeshBasicMaterial!)
+  const bankPos = [];
+  const bankUv = [];
   const waterPos = [];
-  for (const wt of worldIndex.spine.waterways || []) {
-    pushQuadRibbon(waterPos, wt.p, Math.max(wt.w * 1.8, 18), 8, sampler, clip);
+  const waterUv = [];
+  for (const wt of worldIndex.spine?.waterways || []) {
+    const rw = Math.max(wt.w || 6, 7.0);
+    pushTexturedRibbon(bankPos, bankUv, wt.p, rw + 3.2, 0.25, sampler, 16, clip, 34);
+    pushTexturedRibbon(waterPos, waterUv, wt.p, rw, 0.38, sampler, 26, clip, 34);
   }
-  const waterMesh = mkRibbon(waterPos, pal.water, 'spine-rivers');
+
+  const bankMat = new THREE.MeshStandardMaterial({
+    color: pal.embankment,
+    roughness: 0.92,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -2,
+    side: THREE.DoubleSide,
+  });
+  const waterMat = new THREE.MeshStandardMaterial({
+    map: textures?.riverWater || null,
+    color: textures?.riverWater ? '#ffffff' : pal.water,
+    roughness: 0.16,
+    metalness: 0.22,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -5,
+    side: THREE.DoubleSide,
+  });
+
+  const bankMesh = makeRibbonMesh(bankPos, bankUv, bankMat, 'spine-river-embankments', true);
+  const waterMesh = makeRibbonMesh(waterPos, waterUv, waterMat, 'spine-rivers', true);
+  if (bankMesh) group.add(bankMesh);
   if (waterMesh) group.add(waterMesh);
+
+  // Flush spine arterial roads (trunk, primary, secondary)
+  const arterialPos = [];
+  const arterialUv = [];
+  for (const r of worldIndex.spine?.roads || []) {
+    const rw = r.c === 'trunk' ? Math.max(r.w || 12, 13.5) : r.c === 'primary' ? Math.max(r.w || 10, 11.0) : Math.max(r.w || 8, 8.4);
+    pushTexturedRibbon(arterialPos, arterialUv, r.p, rw, 0.42, sampler, 18, clip, 34);
+  }
+  const arterialMat = new THREE.MeshStandardMaterial({
+    map: textures?.asphalt || null,
+    color: textures?.asphalt ? '#c6cbd0' : pal.roadPrimary,
+    roughness: 0.88,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -6,
+    side: THREE.DoubleSide,
+  });
+  const arterialMesh = makeRibbonMesh(arterialPos, arterialUv, arterialMat, 'spine-arterial-roads', true);
+  if (arterialMesh) group.add(arterialMesh);
+
+  // Flush spine railway
+  const railPos = [];
+  const railUv = [];
+  for (const rl of worldIndex.spine?.rails || []) {
+    pushTexturedRibbon(railPos, railUv, rl.p, 5.2, 0.48, sampler, 16, clip, 34);
+  }
+  const railMat = new THREE.MeshStandardMaterial({
+    color: pal.rail,
+    roughness: 0.92,
+    metalness: 0.06,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -7,
+    side: THREE.DoubleSide,
+  });
+  const railMesh = makeRibbonMesh(railPos, railUv, railMat, 'spine-railway', true);
+  if (railMesh) group.add(railMesh);
 
   function setBoundariesVisible(visible) {
     boundaryGroup.visible = visible;
   }
 
   function setNetworkVisible(visible) {
-    if (trunkMesh) trunkMesh.visible = visible;
-    if (primaryMesh) primaryMesh.visible = visible;
-    if (secMesh) secMesh.visible = visible;
-    if (railMesh) railMesh.visible = visible;
+    if (bankMesh) bankMesh.visible = visible;
     if (waterMesh) waterMesh.visible = visible;
+    if (arterialMesh) arterialMesh.visible = visible;
+    if (railMesh) railMesh.visible = visible;
   }
 
   function applyMode(nextMode) {
-    const p = PALETTE[nextMode];
-    if (trunkMesh) trunkMesh.material.color.set(p.roadTrunk);
-    if (primaryMesh) primaryMesh.material.color.set(p.roadPrimary);
-    if (secMesh) secMesh.material.color.set(p.roadSecondary);
-    if (railMesh) railMesh.material.color.set(p.rail);
-    if (waterMesh) waterMesh.material.color.set(p.water);
+    const p = PALETTE[nextMode] || PALETTE.ilustrasi;
+    bankMat.color.set(p.embankment);
+    if (!textures?.riverWater) waterMat.color.set(p.water);
+    arterialMat.color.set(textures?.asphalt ? (nextMode === 'ilustrasi' ? '#c6cbd0' : '#aeb4ba') : p.roadPrimary);
+    railMat.color.set(p.rail);
   }
 
   return {
@@ -248,250 +480,491 @@ export function buildBaseSpineGroup(worldIndex, sampler, mode = 'ilustrasi') {
   };
 }
 
-export function buildDistrictGroup(data, sampler, mode = 'ilustrasi') {
-  const pal = PALETTE[mode];
-  const style = DISTRICT_STYLE[data.slug] || { roofTint: '#b07b5c', buildingBase: '#f2ece2' };
-  const rng = mulberry32(hashString(`district:${data.slug}`));
+// --- Public API 2: Full-Detail Per-District Layer ---
+
+const PINE_PALETTE = ['#163624', '#1f452d', '#275235', '#2f5e3b'];
+const BROADLEAF_PALETTE = ['#1e461d', '#2a5824', '#376b2d', '#467c34', '#2f5d30'];
+
+export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilustrasi') {
+  const pal = PALETTE[mode] || PALETTE.ilustrasi;
+  const slug = districtData.slug || 'district';
+  const rng = mulberry32(hashString(`district-layer-v2:${slug}`));
   const group = new THREE.Group();
-  group.name = `district-${data.slug}`;
+  group.name = `district-${slug}`;
 
-  const materialRefs = [];
+  // 1. ALL real OSM buildings partitioned into 1,000 m spatial chunks (NO cap!)
+  const bldgRig = buildDistrictChunks(districtData, sampler, textures, mode);
+  group.add(bldgRig.group);
 
-  // 1. Landuse polygons (real surface roles: forest, green, park, agricultural, campus, commercial)
-  const landBuckets = new Map();
-  for (const lp of data.landPolys || []) {
-    if (!landBuckets.has(lp.t)) landBuckets.set(lp.t, []);
-    landBuckets.get(lp.t).push(lp);
-  }
-
-  const landColors = {
-    forest: pal.forest,
-    green: pal.green,
-    park: pal.park,
-    agricultural: pal.agricultural,
-    campus: pal.campus,
-    commercial: pal.commercial,
-    industrial: pal.industrial,
-    residential: pal.residential,
-    water: pal.water,
-  };
-
-  for (const [kind, polys] of landBuckets.entries()) {
-    const grp = new THREE.Group();
-    grp.name = `land-${data.slug}-${kind}`;
-    const mat = new THREE.MeshLambertMaterial({
-      color: landColors[kind] || pal.green,
-      side: THREE.DoubleSide,
-      transparent: kind !== 'water',
-      opacity: kind === 'water' ? 0.95 : kind === 'forest' ? 0.62 : 0.42,
-      depthWrite: kind === 'water',
-    });
-    materialRefs.push({ mat, palKey: kind });
-
-    // Limit very tiny polygons for fast frame rate on integrated GPUs
-    const maxPolys = kind === 'forest' ? 180 : 220;
-    const sorted = polys.sort((a, b) => b.a - a.a).slice(0, maxPolys);
-    for (const poly of sorted) {
-      const n = Math.floor(poly.r.length / 2);
-      if (n < 3) continue;
-      const shape = new THREE.Shape();
-      for (let i = 0; i < n; i++) {
-        const x = poly.r[i * 2];
-        const z = poly.r[i * 2 + 1];
-        if (i === 0) shape.moveTo(x, -z);
-        else shape.lineTo(x, -z);
-      }
-      const geo = new THREE.ShapeGeometry(shape);
-      geo.rotateX(-Math.PI / 2);
-      const pos = geo.attributes.position;
-      const yLift = kind === 'water' ? 7 : 3.5;
-      for (let i = 0; i < pos.count; i++) {
-        pos.setY(i, sampler.getTerrainHeight(pos.getX(i), pos.getZ(i)) + yLift);
-      }
-      geo.computeVertexNormals();
-      grp.add(new THREE.Mesh(geo, mat));
-    }
-    group.add(grp);
-  }
-
-  // 2. Local roads (tertiary + residential)
+  // 2. Flush layered local roads: sidewalks -> asphalt -> dashed centerlines
+  const sidewalkPos = [];
+  const sidewalkUv = [];
+  const majorRoadPos = [];
+  const majorRoadUv = [];
   const localRoadPos = [];
-  for (const r of data.roads || []) {
-    if (r.c === 'tertiary') pushQuadRibbon(localRoadPos, r.p, Math.max(r.w * 1.4, 9), 7.5, sampler);
-    else if (r.c === 'residential') pushQuadRibbon(localRoadPos, r.p, Math.max(r.w * 1.15, 5.5), 6.2, sampler);
-  }
-  if (localRoadPos.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(localRoadPos, 3));
-    g.computeVertexNormals();
-    const m = new THREE.MeshBasicMaterial({ color: pal.roadTertiary, side: THREE.DoubleSide });
-    materialRefs.push({ mat: m, palKey: 'roadTertiary' });
-    const mesh = new THREE.Mesh(g, m);
-    mesh.name = `roads-local-${data.slug}`;
-    group.add(mesh);
-  }
+  const localRoadUv = [];
+  const dashPos = [];
 
-  // 3. Local streams/canals
-  const streamPos = [];
-  for (const wt of data.waterways || []) {
-    if (wt.k !== 'river') pushQuadRibbon(streamPos, wt.p, Math.max(wt.w * 1.4, 6.5), 6.8, sampler);
-  }
-  if (streamPos.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(streamPos, 3));
-    g.computeVertexNormals();
-    const m = new THREE.MeshBasicMaterial({ color: pal.water, side: THREE.DoubleSide });
-    materialRefs.push({ mat: m, palKey: 'water' });
-    group.add(new THREE.Mesh(g, m));
-  }
-
-  // 4. Extruded procedural OSM buildings (merged BufferGeometry per roof/wall bucket)
-  const wallVerts = [];
-  const roofVerts = [];
-  const bldgs = data.buildings || [];
-  const maxBldgs = HARDWARE_PROFILE.maxBuildingsPerDistrictIlustrasi;
-  const step = bldgs.length > maxBldgs ? bldgs.length / maxBldgs : 1;
-  const count = Math.min(bldgs.length, maxBldgs);
-
-  for (let i = 0; i < count; i++) {
-    const b = bldgs[Math.floor(i * step)];
-    const baseY = sampler.getTerrainHeight(b.cx, b.cz) + 3.0;
-    // Slight diorama readability boost for massing at city-wide scale (still proportional!)
-    const displayH = b.h * 2.1;
-    pushBuildingPrism(wallVerts, roofVerts, b.r, displayH, baseY);
-  }
-
-  if (wallVerts.length) {
-    const wg = new THREE.BufferGeometry();
-    wg.setAttribute('position', new THREE.Float32BufferAttribute(wallVerts, 3));
-    wg.computeVertexNormals();
-    const wm = new THREE.MeshLambertMaterial({ color: style.buildingBase });
-    const wMesh = new THREE.Mesh(wg, wm);
-    wMesh.name = `buildings-walls-${data.slug}`;
-    wMesh.castShadow = true;
-    wMesh.receiveShadow = true;
-    group.add(wMesh);
-
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute('position', new THREE.Float32BufferAttribute(roofVerts, 3));
-    rg.computeVertexNormals();
-    const rm = new THREE.MeshLambertMaterial({ color: style.roofTint, side: THREE.DoubleSide });
-    const rMesh = new THREE.Mesh(rg, rm);
-    rMesh.name = `buildings-roofs-${data.slug}`;
-    rMesh.castShadow = true;
-    group.add(rMesh);
-  }
-
-  // 5. Deterministic 2-species vegetation:
-  //    - Conifer pines on Baturraden hills & Gunung Slamet slopes (ele >= 220m)
-  //    - Rounded tropical canopy trees in Purwokerto urban core & Dukuhwaluh
-  const pineCoords = [];
-  const canopyCoords = [];
-  const targetTrees =
-    data.slug === 'baturraden' ? 680 : data.slug === 'dukuhwaluh' ? 95 : 140;
-  const boundaryRings = data.boundary || [];
-
-  const pushTree = (tx, tz) => {
-    const ele = sampler.sampleElevationM(tx, tz);
-    if (ele > 2200) return; // keep volcanic alpine summit cone bare & crisp
-    if (data.slug === 'baturraden' && ele >= 220) {
-      pineCoords.push({ x: tx, z: tz });
-    } else if (ele >= 320) {
-      pineCoords.push({ x: tx, z: tz });
-    } else {
-      canopyCoords.push({ x: tx, z: tz });
+  for (const r of districtData.roads || []) {
+    if (!r.p || r.p.length < 4) continue;
+    const c = r.c;
+    if (c === 'trunk' || c === 'primary' || c === 'secondary' || c === 'tertiary') {
+      const rw =
+        c === 'trunk' ? Math.max(r.w || 12, 13.5) :
+        c === 'primary' ? Math.max(r.w || 10, 11.0) :
+        c === 'secondary' ? Math.max(r.w || 8, 8.4) :
+        Math.max(r.w || 6, 6.6);
+      // Raised sidewalks (trotoar)
+      pushTexturedRibbon(sidewalkPos, sidewalkUv, r.p, rw + 3.2, 0.22, sampler, 14, null, 34);
+      // Dark asphalt carriageway
+      pushTexturedRibbon(majorRoadPos, majorRoadUv, r.p, rw, 0.34, sampler, 18, null, 34);
+      // Dashed white centerlines
+      pushDashedCenterline(dashPos, r.p, 5.5, 6.5, c === 'tertiary' ? 0.22 : 0.28, 0.44, sampler);
+    } else if (c === 'residential') {
+      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, Math.max(r.w || 4.5, 4.6), 0.30, sampler, 16, null, 34);
+    } else if (c === 'service') {
+      // Narrow muted service lanes (3.5 m) seated cleanly on baked asphalt pads
+      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, 3.5, 0.28, sampler, 14, null, 34);
     }
+  }
+
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    map: textures?.paving || null,
+    color: pal.sidewalk,
+    roughness: 0.92,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -3,
+    side: THREE.DoubleSide,
+  });
+  const majorAsphaltMat = new THREE.MeshStandardMaterial({
+    map: textures?.asphalt || null,
+    color: textures?.asphalt ? '#c6cbd0' : pal.roadPrimary,
+    roughness: 0.88,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -5,
+    side: THREE.DoubleSide,
+  });
+  const localAsphaltMat = new THREE.MeshStandardMaterial({
+    map: textures?.asphalt || null,
+    color: textures?.asphalt ? '#dfe3e7' : pal.roadResidential,
+    roughness: 0.92,
+    metalness: 0.03,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -4,
+    side: THREE.DoubleSide,
+  });
+  const dashMat = new THREE.MeshStandardMaterial({
+    color: '#ece9e0',
+    roughness: 0.78,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -8,
+    side: THREE.DoubleSide,
+  });
+
+  const swMesh = makeRibbonMesh(sidewalkPos, sidewalkUv, sidewalkMat, `sidewalks-${slug}`, true);
+  const mrMesh = makeRibbonMesh(majorRoadPos, majorRoadUv, majorAsphaltMat, `roads-major-${slug}`, true);
+  const lrMesh = makeRibbonMesh(localRoadPos, localRoadUv, localAsphaltMat, `roads-local-${slug}`, true);
+  const dsMesh = makeRibbonMesh(dashPos, null, dashMat, `roads-dashes-${slug}`, false);
+  if (swMesh) group.add(swMesh);
+  if (mrMesh) group.add(mrMesh);
+  if (lrMesh) group.add(lrMesh);
+  if (dsMesh) group.add(dsMesh);
+
+  // 3. Flush local waterways: dark stone embankments + natural slate-teal riverWater
+  const embPos = [];
+  const embUv = [];
+  const rivPos = [];
+  const rivUv = [];
+  for (const wt of districtData.waterways || []) {
+    if (!wt.p || wt.p.length < 4) continue;
+    const rw = wt.k === 'river' ? Math.max(wt.w || 7, 7.5) : Math.max(wt.w || 4, 4.2);
+    pushTexturedRibbon(embPos, embUv, wt.p, rw + 3.2, 0.25, sampler, 16, null, 34);
+    pushTexturedRibbon(rivPos, rivUv, wt.p, rw, 0.36, sampler, 24, null, 34);
+  }
+
+  const embMat = new THREE.MeshStandardMaterial({
+    color: pal.embankment,
+    roughness: 0.92,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -3,
+    side: THREE.DoubleSide,
+  });
+  const rivMat = new THREE.MeshStandardMaterial({
+    map: textures?.riverWater || null,
+    color: textures?.riverWater ? '#ffffff' : pal.water,
+    roughness: 0.16,
+    metalness: 0.22,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -6,
+    side: THREE.DoubleSide,
+  });
+
+  const embMesh = makeRibbonMesh(embPos, embUv, embMat, `water-embankments-${slug}`, true);
+  const rivMesh = makeRibbonMesh(rivPos, rivUv, rivMat, `waterways-${slug}`, true);
+  if (embMesh) group.add(embMesh);
+  if (rivMesh) group.add(rivMesh);
+
+  // 4. Flush railway ballast & track strip
+  const ballastPos = [];
+  const ballastUv = [];
+  const railTrackPos = [];
+  const railTrackUv = [];
+  for (const rl of districtData.rails || []) {
+    if (!rl.p || rl.p.length < 4) continue;
+    pushTexturedRibbon(ballastPos, ballastUv, rl.p, 5.4, 0.28, sampler, 14, null, 34);
+    pushTexturedRibbon(railTrackPos, railTrackUv, rl.p, 2.3, 0.36, sampler, 14, null, 34);
+  }
+  const ballastMat = new THREE.MeshStandardMaterial({
+    color: pal.railBallast,
+    roughness: 0.94,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -4,
+    side: THREE.DoubleSide,
+  });
+  const railTrackMat = new THREE.MeshStandardMaterial({
+    color: pal.rail,
+    roughness: 0.85,
+    metalness: 0.18,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -7,
+    side: THREE.DoubleSide,
+  });
+  const balMesh = makeRibbonMesh(ballastPos, ballastUv, ballastMat, `rail-ballast-${slug}`, true);
+  const trkMesh = makeRibbonMesh(railTrackPos, railTrackUv, railTrackMat, `rail-track-${slug}`, true);
+  if (balMesh) group.add(balMesh);
+  if (trkMesh) group.add(trkMesh);
+
+  // 5. Realistic-scale dense vegetation avoiding buildings, roads, rivers & landmarks
+  const isOccupied = buildSpatialExclusionGrid(districtData, 10);
+  const pineList = [];
+  const broadleafList = [];
+  const treeCellSet = new Set();
+
+  const isBaturraden = slug === 'baturraden';
+  const targetPines = isBaturraden ? 6500 : 0;
+  const targetBroadleaf = isBaturraden ? 650 : slug === 'dukuhwaluh' ? 920 : 1650;
+
+  const tryAddTree = (tx, tz, minSpacingM = 8) => {
+    if (isOccupied(tx, tz)) return false;
+    const spKey = (Math.floor(tx / minSpacingM) + 32768) * 65536 + (Math.floor(tz / minSpacingM) + 32768);
+    if (treeCellSet.has(spKey)) return false;
+
+    const ele = sampler.sampleElevationM(tx, tz);
+    if (ele > 2050) return false; // leave Gunung Slamet upper volcanic cone bare
+
+    if (ele >= 220 && isBaturraden) {
+      if (pineList.length >= targetPines) return false;
+      treeCellSet.add(spKey);
+      pineList.push({ x: tx, z: tz });
+      return true;
+    }
+    if (ele < 260) {
+      if (broadleafList.length >= targetBroadleaf) return false;
+      treeCellSet.add(spKey);
+      broadleafList.push({ x: tx, z: tz });
+      return true;
+    }
+    return false;
   };
 
-  // Scatter deterministically inside forest/green/park polygons first
-  for (const lp of data.landPolys || []) {
-    if (pineCoords.length + canopyCoords.length >= targetTrees) break;
-    if (!/^(forest|green|park)$/.test(lp.t)) continue;
+  // Compute main boundary bbox
+  const boundaryRings = districtData.boundary || [];
+  let bMinX = Infinity, bMaxX = -Infinity, bMinZ = Infinity, bMaxZ = -Infinity;
+  for (const ring of boundaryRings) {
+    for (let i = 0; i < ring.length; i += 2) {
+      if (ring[i] < bMinX) bMinX = ring[i];
+      if (ring[i] > bMaxX) bMaxX = ring[i];
+      if (ring[i + 1] < bMinZ) bMinZ = ring[i + 1];
+      if (ring[i + 1] > bMaxZ) bMaxZ = ring[i + 1];
+    }
+  }
+  const inDistrictBoundary = (x, z) => {
+    for (let r = 0; r < boundaryRings.length; r++) {
+      if (pointInFlatRing(x, z, boundaryRings[r])) return true;
+    }
+    return false;
+  };
+
+  // 5a. Priority 1: Lush clustered groves inside OSM forest, park & green polygons
+  for (const lp of districtData.landPolys || []) {
+    if (pineList.length >= targetPines && broadleafList.length >= targetBroadleaf) break;
+    if (!/^(forest|park|green)$/.test(lp.t) || !lp.r || lp.r.length < 6) continue;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (let i = 0; i < lp.r.length; i += 2) {
-      minX = Math.min(minX, lp.r[i]);
-      maxX = Math.max(maxX, lp.r[i]);
-      minZ = Math.min(minZ, lp.r[i + 1]);
-      maxZ = Math.max(maxZ, lp.r[i + 1]);
+      if (lp.r[i] < minX) minX = lp.r[i];
+      if (lp.r[i] > maxX) maxX = lp.r[i];
+      if (lp.r[i + 1] < minZ) minZ = lp.r[i + 1];
+      if (lp.r[i + 1] > maxZ) maxZ = lp.r[i + 1];
     }
-    const tries = Math.min(24, Math.max(3, Math.floor(lp.a / 5500)));
-    for (let t = 0; t < tries && pineCoords.length + canopyCoords.length < targetTrees; t++) {
-      const tx = minX + rng() * (maxX - minX);
-      const tz = minZ + rng() * (maxZ - minZ);
-      if (pointInFlatRing(tx, tz, lp.r)) pushTree(tx, tz);
-    }
-  }
-
-  // Guarantee lushness in green areas if OSM landuse polygons are sparse
-  if (pineCoords.length + canopyCoords.length < targetTrees && boundaryRings.length > 0) {
-    const mainRing = boundaryRings[0];
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (let i = 0; i < mainRing.length; i += 2) {
-      minX = Math.min(minX, mainRing[i]);
-      maxX = Math.max(maxX, mainRing[i]);
-      minZ = Math.min(minZ, mainRing[i + 1]);
-      maxZ = Math.max(maxZ, mainRing[i + 1]);
-    }
-    let guard = 0;
-    while (pineCoords.length + canopyCoords.length < targetTrees && guard < targetTrees * 8) {
-      guard++;
-      const tx = minX + rng() * (maxX - minX);
-      const tz = minZ + rng() * (maxZ - minZ);
-      if (pointInFlatRing(tx, tz, mainRing)) pushTree(tx, tz);
+    const maxTries = Math.min(isBaturraden ? 260 : 90, Math.max(8, Math.floor((lp.a || 2000) / 1100)));
+    for (let t = 0; t < maxTries; t++) {
+      const gx = minX + rng() * (maxX - minX);
+      const gz = minZ + rng() * (maxZ - minZ);
+      if (!pointInFlatRing(gx, gz, lp.r)) continue;
+      tryAddTree(gx, gz, 9);
+      // Organic 2-3 tree grove clump
+      const clump = 1 + Math.floor(rng() * 2);
+      for (let c = 0; c < clump; c++) {
+        const ang = rng() * Math.PI * 2;
+        const rad = 7 + rng() * 9;
+        const cx = gx + Math.cos(ang) * rad;
+        const cz = gz + Math.sin(ang) * rad;
+        if (pointInFlatRing(cx, cz, lp.r)) tryAddTree(cx, cz, 8);
+      }
     }
   }
 
+  // 5b. Priority 2: Urban & Dukuhwaluh avenue trees along roadsides
+  if (broadleafList.length < targetBroadleaf) {
+    const roadCap = Math.floor(targetBroadleaf * 0.42);
+    for (const r of districtData.roads || []) {
+      if (broadleafList.length >= roadCap) break;
+      if (!r.p || r.p.length < 4 || r.c === 'service') continue;
+      const isMajor = r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary' || r.c === 'tertiary';
+      const spacing = isMajor ? 22 : 34;
+      const offset = (r.w || 6) * 0.5 + 5.2;
+      const n = Math.floor(r.p.length / 2);
+      for (let i = 0; i < n - 1 && broadleafList.length < roadCap; i++) {
+        const x0 = r.p[i * 2], z0 = r.p[i * 2 + 1];
+        const x1 = r.p[(i + 1) * 2], z1 = r.p[(i + 1) * 2 + 1];
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        if (len < 12) continue;
+        const nx = -(z1 - z0) / len;
+        const nz = (x1 - x0) / len;
+        const count = Math.floor(len / spacing);
+        for (let k = 0; k < count && broadleafList.length < roadCap; k++) {
+          const t = (k + 0.3 + rng() * 0.4) / Math.max(1, count);
+          const side = rng() > 0.5 ? 1 : -1;
+          const distOff = offset + rng() * 2.8;
+          const tx = x0 + (x1 - x0) * t + nx * side * distOff;
+          const tz = z0 + (z1 - z0) * t + nz * side * distOff;
+          tryAddTree(tx, tz, 10);
+        }
+      }
+    }
+  }
+
+  // 5c. Priority 3: Riparian riverbanks
+  if (broadleafList.length < targetBroadleaf) {
+    for (const wt of districtData.waterways || []) {
+      if (broadleafList.length >= Math.floor(targetBroadleaf * 0.62)) break;
+      if (!wt.p || wt.p.length < 4) continue;
+      const offset = (wt.w || 6) * 0.5 + 6.5;
+      const n = Math.floor(wt.p.length / 2);
+      for (let i = 0; i < n - 1; i++) {
+        const x0 = wt.p[i * 2], z0 = wt.p[i * 2 + 1];
+        const x1 = wt.p[(i + 1) * 2], z1 = wt.p[(i + 1) * 2 + 1];
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        if (len < 10) continue;
+        const nx = -(z1 - z0) / len;
+        const nz = (x1 - x0) / len;
+        const steps = Math.max(1, Math.floor(len / 20));
+        for (let s = 0; s < steps; s++) {
+          const t = (s + rng()) / steps;
+          const side = rng() > 0.5 ? 1 : -1;
+          const d = offset + rng() * 6.5;
+          tryAddTree(x0 + (x1 - x0) * t + nx * side * d, z0 + (z1 - z0) * t + nz * side * d, 9);
+        }
+      }
+    }
+  }
+
+  // 5d. Priority 4: Dense clustered Baturraden pine slopes & urban yard groves
+  if (boundaryRings.length > 0 && Number.isFinite(bMinX)) {
+    const bw = bMaxX - bMinX;
+
+    // Pass A: Baturraden conifer pines across 220..2,050 m slopes (fast elevation pre-filter!)
+    if (isBaturraden && pineList.length < targetPines) {
+      const pMinZ = Math.max(bMinZ, -18800);
+      const pMaxZ = Math.min(bMaxZ, -3200);
+      const pSpanZ = Math.max(100, pMaxZ - pMinZ);
+      let guard = 0;
+      while (pineList.length < targetPines && guard < 12000) {
+        guard++;
+        const gx = bMinX + rng() * bw;
+        const gz = pMinZ + rng() * pSpanZ;
+        const ele = sampler.sampleElevationM(gx, gz);
+        if (ele < 220 || ele > 2050) continue;
+        if (!inDistrictBoundary(gx, gz)) continue;
+        if (tryAddTree(gx, gz, 11)) {
+          const nClump = 3 + Math.floor(rng() * 4);
+          for (let c = 0; c < nClump && pineList.length < targetPines; c++) {
+            const ang = rng() * Math.PI * 2;
+            const rad = 10 + rng() * 16;
+            tryAddTree(gx + Math.cos(ang) * rad, gz + Math.sin(ang) * rad, 10);
+          }
+        }
+      }
+    }
+
+    // Pass B: Urban / Dukuhwaluh / Baturraden lowland (< 260 m) broadleaf tree groves
+    if (broadleafList.length < targetBroadleaf) {
+      const lMinZ = isBaturraden ? Math.max(bMinZ, -6600) : bMinZ;
+      const lSpanZ = Math.max(100, bMaxZ - lMinZ);
+      let guard = 0;
+      while (broadleafList.length < targetBroadleaf && guard < 9000) {
+        guard++;
+        const gx = bMinX + rng() * bw;
+        const gz = lMinZ + rng() * lSpanZ;
+        const ele = sampler.sampleElevationM(gx, gz);
+        if (ele >= 260) continue;
+        if (!inDistrictBoundary(gx, gz)) continue;
+        if (tryAddTree(gx, gz, 10)) {
+          const nClump = 1 + Math.floor(rng() * 2);
+          for (let c = 0; c < nClump && broadleafList.length < targetBroadleaf; c++) {
+            const ang = rng() * Math.PI * 2;
+            const rad = 8 + rng() * 9;
+            tryAddTree(gx + Math.cos(ang) * rad, gz + Math.sin(ang) * rad, 9);
+          }
+        }
+      }
+    }
+  }
+
+  // Build InstancedMeshes for pines & broadleaf trees
   const dummy = new THREE.Object3D();
-  if (pineCoords.length > 0) {
-    const pineGeo = new THREE.ConeGeometry(28, 108, 6);
-    pineGeo.translate(0, 54, 0);
-    const pineMat = new THREE.MeshLambertMaterial({ color: pal.treePine });
-    materialRefs.push({ mat: pineMat, palKey: 'treePine' });
-    const inst = new THREE.InstancedMesh(pineGeo, pineMat, pineCoords.length);
-    inst.name = `trees-pine-${data.slug}`;
-    for (let i = 0; i < pineCoords.length; i++) {
-      const tc = pineCoords[i];
+  const tmpColor = new THREE.Color();
+  const treeMeshes = [];
+
+  if (pineList.length > 0) {
+    const pineGeo = getPineGeometry();
+    const pineMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+    const pineInst = new THREE.InstancedMesh(pineGeo, pineMat, pineList.length);
+    pineInst.name = `trees-pine-${slug}`;
+    pineInst.castShadow = true;
+    pineInst.receiveShadow = true;
+    for (let i = 0; i < pineList.length; i++) {
+      const tc = pineList[i];
       const ty = sampler.getTerrainHeight(tc.x, tc.z);
-      const s = 0.8 + rng() * 0.7;
-      dummy.position.set(tc.x, ty, tc.z);
-      dummy.rotation.y = rng() * Math.PI * 2;
-      dummy.scale.set(s, s * 1.12, s);
+      // True scale: height 14-26 m, base radius 3.8-6.8 m
+      const sy = 0.76 + rng() * 0.65;
+      const sxz = 0.79 + rng() * 0.62;
+      dummy.position.set(tc.x, ty - 0.8, tc.z);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      dummy.scale.set(sxz, sy, sxz);
       dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
+      pineInst.setMatrixAt(i, dummy.matrix);
+
+      tmpColor.set(PINE_PALETTE[Math.floor(rng() * PINE_PALETTE.length)]);
+      tmpColor.multiplyScalar(0.92 + rng() * 0.16);
+      pineInst.setColorAt(i, tmpColor);
     }
-    inst.instanceMatrix.needsUpdate = true;
-    group.add(inst);
+    pineInst.instanceMatrix.needsUpdate = true;
+    if (pineInst.instanceColor) pineInst.instanceColor.needsUpdate = true;
+    group.add(pineInst);
+    treeMeshes.push(pineInst);
   }
 
-  if (canopyCoords.length > 0) {
-    const canGeo = new THREE.IcosahedronGeometry(26, 0);
-    canGeo.translate(0, 26, 0);
-    const canMat = new THREE.MeshLambertMaterial({ color: pal.treeCanopyLight });
-    materialRefs.push({ mat: canMat, palKey: 'treeCanopyLight' });
-    const inst = new THREE.InstancedMesh(canGeo, canMat, canopyCoords.length);
-    inst.name = `trees-canopy-${data.slug}`;
-    for (let i = 0; i < canopyCoords.length; i++) {
-      const tc = canopyCoords[i];
+  let trunkMat = null;
+  if (broadleafList.length > 0) {
+    const canGeo = getBroadleafCanopyGeometry();
+    const trkGeo = getBroadleafTrunkGeometry();
+    const canMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    trunkMat = new THREE.MeshStandardMaterial({
+      color: pal.treeTrunk,
+      roughness: 0.96,
+      metalness: 0.01,
+    });
+
+    const canInst = new THREE.InstancedMesh(canGeo, canMat, broadleafList.length);
+    canInst.name = `trees-canopy-${slug}`;
+    canInst.castShadow = true;
+    canInst.receiveShadow = true;
+
+    const trkInst = new THREE.InstancedMesh(trkGeo, trunkMat, broadleafList.length);
+    trkInst.name = `trees-trunks-${slug}`;
+    trkInst.castShadow = false;
+    trkInst.receiveShadow = true;
+
+    for (let i = 0; i < broadleafList.length; i++) {
+      const tc = broadleafList[i];
       const ty = sampler.getTerrainHeight(tc.x, tc.z);
-      const s = 0.65 + rng() * 0.55;
-      dummy.position.set(tc.x, ty, tc.z);
-      dummy.rotation.y = rng() * Math.PI * 2;
-      dummy.scale.set(s, s * 0.82, s);
+      // True scale: height 7-13 m, radius 3.2-5.8 m
+      const sy = 0.72 + rng() * 0.58;
+      const sxz = 0.74 + rng() * 0.56;
+      dummy.position.set(tc.x, ty - 0.35, tc.z);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      dummy.scale.set(sxz, sy, sxz);
       dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
+      canInst.setMatrixAt(i, dummy.matrix);
+      trkInst.setMatrixAt(i, dummy.matrix);
+
+      tmpColor.set(BROADLEAF_PALETTE[Math.floor(rng() * BROADLEAF_PALETTE.length)]);
+      tmpColor.multiplyScalar(0.92 + rng() * 0.16);
+      canInst.setColorAt(i, tmpColor);
     }
-    inst.instanceMatrix.needsUpdate = true;
-    group.add(inst);
+    canInst.instanceMatrix.needsUpdate = true;
+    trkInst.instanceMatrix.needsUpdate = true;
+    if (canInst.instanceColor) canInst.instanceColor.needsUpdate = true;
+    group.add(trkInst);
+    group.add(canInst);
+    treeMeshes.push(canInst);
   }
 
-  const totalTrees = pineCoords.length + canopyCoords.length;
+  const renderedTrees = pineList.length + broadleafList.length;
+  const distCx = districtData.centroid ? districtData.centroid[0] : 0;
+  const distCz = districtData.centroid ? districtData.centroid[1] : 0;
+
+  function updateLod(targetPos) {
+    bldgRig.updateLod(targetPos);
+    if (!targetPos || !treeMeshes.length) return;
+    const dist = Math.hypot(distCx - targetPos.x, distCz - targetPos.z);
+    const castTreeShadow = dist <= (isBaturraden ? 6500 : 3800);
+    for (let i = 0; i < treeMeshes.length; i++) {
+      treeMeshes[i].castShadow = castTreeShadow;
+    }
+  }
+
+  function setNightGlow(intensity) {
+    bldgRig.setNightGlow(intensity);
+  }
 
   function applyMode(nextMode) {
-    const p = PALETTE[nextMode];
-    for (const ref of materialRefs) {
-      if (p[ref.palKey]) ref.mat.color.set(p[ref.palKey]);
-    }
+    const p = PALETTE[nextMode] || PALETTE.ilustrasi;
+    const ilus = nextMode === 'ilustrasi';
+    bldgRig.applyMode(nextMode);
+    sidewalkMat.color.set(p.sidewalk);
+    majorAsphaltMat.color.set(textures?.asphalt ? (ilus ? '#c6cbd0' : '#aeb4ba') : p.roadPrimary);
+    localAsphaltMat.color.set(textures?.asphalt ? (ilus ? '#dfe3e7' : '#c4c9ce') : p.roadResidential);
+    embMat.color.set(p.embankment);
+    if (!textures?.riverWater) rivMat.color.set(p.water);
+    ballastMat.color.set(p.railBallast);
+    railTrackMat.color.set(p.rail);
+    if (trunkMat) trunkMat.color.set(p.treeTrunk);
   }
 
-  return { group, applyMode, renderedBuildings: count, renderedTrees: totalTrees };
+  return {
+    group,
+    renderedBuildings: bldgRig.renderedBuildings,
+    renderedTrees,
+    updateLod,
+    setNightGlow,
+    applyMode,
+  };
 }
+
+// Backwards-compatible export alias
+export const buildDistrictGroup = buildDistrictLayer;
