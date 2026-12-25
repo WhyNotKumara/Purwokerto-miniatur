@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { DEFAULT_VISUAL_MODE, ELEVATION_SCALE, HARDWARE_PROFILE } from './config.js';
+import {
+  ACTIVE_DISTRICT_SLUGS,
+  DEFAULT_VISUAL_MODE,
+  ELEVATION_SCALE,
+  HARDWARE_PROFILE,
+  isDistrictActive,
+} from './config.js';
 import { createTerrainSampler } from './core/terrain-sampler.js';
 import { createEngine } from './engine/renderer.js';
 import { createTiltShiftController } from './post/tilt-shift.js';
@@ -16,15 +22,96 @@ import { buildRiverBridges, buildRiverChannels } from './world/river-channels.js
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const INITIAL_HOUR = 7.75; // 07:45 PAGI crisp morning architectural shadows
 
-// Stream Purwokerto Timur & Barat first so Alun-alun & Rita SuperMall render immediately
-const STREAM_ORDER = [
-  'purwokerto-timur',
-  'purwokerto-barat',
-  'purwokerto-utara',
-  'purwokerto-selatan',
-  'dukuhwaluh',
-  'baturraden',
-];
+// Stream active v0.1 districts in detailing order (Purwokerto Timur first, Dukuhwaluh last)
+const STREAM_ORDER = ACTIVE_DISTRICT_SLUGS;
+
+function computeActiveBounds(districts, marginM = 250) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const d of districts) {
+    for (const ring of d.boundary || []) {
+      for (let i = 0; i < ring.length; i += 2) {
+        const x = ring[i];
+        const z = ring[i + 1];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      }
+    }
+  }
+  return [minX - marginM, minZ - marginM, maxX + marginM, maxZ + marginM];
+}
+
+function clipPolylineToBounds(ptsFlat, bounds) {
+  const [minX, minZ, maxX, maxZ] = bounds;
+  const inBox = (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+  const chunks = [];
+  let cur = [];
+  const n = Math.floor(ptsFlat.length / 2);
+  for (let i = 0; i < n; i++) {
+    const x = ptsFlat[i * 2];
+    const z = ptsFlat[i * 2 + 1];
+    if (inBox(x, z)) {
+      cur.push(x, z);
+    } else if (cur.length >= 4) {
+      chunks.push(cur);
+      cur = [];
+    } else {
+      cur = [];
+    }
+  }
+  if (cur.length >= 4) chunks.push(cur);
+  return chunks;
+}
+
+function filterActiveWorldIndex(worldIndex) {
+  const activeDistricts = (worldIndex.districts || []).filter((d) => isDistrictActive(d.slug));
+  const hasDisabled = activeDistricts.length < (worldIndex.districts || []).length;
+  if (!hasDisabled) return worldIndex;
+
+  const activeBounds = computeActiveBounds(activeDistricts, 250);
+  const [minX, minZ, maxX, maxZ] = activeBounds;
+  const spine = worldIndex.spine || {};
+
+  const roads = (spine.roads || []).filter((r) => !r.district || isDistrictActive(r.district));
+  const bridges = (spine.bridges || []).filter((b) => !b.district || isDistrictActive(b.district));
+  const rails = (spine.rails || []).filter((rl) => !rl.district || isDistrictActive(rl.district));
+  const riverAreas = (spine.riverAreas || []).filter((area) => {
+    if (!area.r || area.r.length < 6) return false;
+    for (let i = 0; i < area.r.length; i += 2) {
+      const x = area.r[i];
+      const z = area.r[i + 1];
+      if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return true;
+    }
+    return false;
+  });
+
+  const waterways = [];
+  for (const wt of spine.waterways || []) {
+    if (!wt.p || wt.p.length < 4) continue;
+    const clipped = clipPolylineToBounds(wt.p, activeBounds);
+    for (const seg of clipped) {
+      waterways.push({ ...wt, p: seg });
+    }
+  }
+
+  return {
+    ...worldIndex,
+    _activeBounds: activeBounds,
+    districts: activeDistricts,
+    spine: {
+      ...spine,
+      roads,
+      bridges,
+      rails,
+      waterways,
+      riverAreas,
+    },
+  };
+}
 
 const URBAN_CORE_SLUGS = new Set([
   'purwokerto-timur',
@@ -41,8 +128,6 @@ function computePresetCamera(presetId, sampler) {
   const gorY = sampler.getTerrainHeight(1792.3, -898.2);
   const umpY = sampler.getTerrainHeight(4232, -1115);
   const unsoedY = sampler.getTerrainHeight(1244, -2118);
-  const btrTargetY = sampler.getTerrainHeight(-620, -12650);
-  const btrPosY = sampler.getTerrainHeight(-120, -11350);
 
   switch (presetId) {
     case 'alun':
@@ -69,13 +154,6 @@ function computePresetCamera(presetId, sampler) {
       return {
         pos: [1070, unsoedY + 70, -2028],
         target: [1244, unsoedY + 6, -2118],
-        shadows: true,
-      };
-    case 'baturraden':
-      // Oblique looking north over Lokawisata, Kebun Raya, dense 3-tier pines & Gunung Slamet slopes
-      return {
-        pos: [-140, Math.max(btrTargetY + 340, btrPosY + 190), -10960],
-        target: [-640, btrTargetY + 260, -13300],
         shadows: true,
       };
     case 'alun-slamet':
@@ -105,10 +183,10 @@ function computePresetCamera(presetId, sampler) {
       };
     case 'overview':
     default:
-      // Wide oblique 6-region panorama showing ALL buildings + Gunung Slamet backdrop
+      // Wide oblique 5-region panorama showing all active urban/campus districts + Gunung Slamet north backdrop
       return {
-        pos: [2200, 11200, 27500],
-        target: [-1200, 680, -4800],
+        pos: [1850, 7200, 19600],
+        target: [-250, 920, -3600],
         shadows: false,
       };
   }
@@ -169,7 +247,8 @@ async function boot() {
   if (!worldRes.ok || !terrainRes.ok || !bespokeRes.ok) {
     throw new Error('Gagal memuat aset dunia di public/data/');
   }
-  const worldIndex = await worldRes.json();
+  const rawWorldIndex = await worldRes.json();
+  const worldIndex = filterActiveWorldIndex(rawWorldIndex);
   const terrainData = await terrainRes.json();
   const bespokeShapes = await bespokeRes.json();
 
@@ -186,11 +265,13 @@ async function boot() {
   spineRig = buildBaseSpineGroup(worldIndex, sampler, textures, DEFAULT_VISUAL_MODE);
   engine.scene.add(spineRig.group);
 
-  setProgress(34, 'Membangun landmark Tier A (Alun-alun, Rita, UMP, Baturraden)...');
+  setProgress(34, 'Membangun landmark Tier A (Alun-alun, Rita, Unsoed, UMP)...');
   landmarkRig = buildAlunAlunLandmarks(bespokeShapes, sampler, textures);
   engine.scene.add(landmarkRig.group);
 
-  outerLandmarkRig = buildOuterLandmarks(bespokeShapes, sampler, textures);
+  outerLandmarkRig = buildOuterLandmarks(bespokeShapes, sampler, textures, {
+    includeBaturraden: isDistrictActive('baturraden'),
+  });
   engine.scene.add(outerLandmarkRig.group);
 
   cloudRig = buildMiniatureClouds(sampler);
@@ -401,7 +482,17 @@ async function boot() {
 
     const res = await fetch(d.file);
     if (!res.ok) continue;
-    const payload = await res.json();
+    const rawPayload = await res.json();
+    const payload = worldIndex._activeBounds
+      ? {
+          ...rawPayload,
+          waterways: (rawPayload.waterways || []).flatMap((wt) =>
+            wt.p && wt.p.length >= 4
+              ? clipPolylineToBounds(wt.p, worldIndex._activeBounds).map((seg) => ({ ...wt, p: seg }))
+              : []
+          ),
+        }
+      : rawPayload;
 
     terrainRig.stampDistrictData(payload);
     const rig = buildDistrictLayer(payload, sampler, textures, engine.getVisualMode());

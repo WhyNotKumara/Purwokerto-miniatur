@@ -6,7 +6,12 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { hashString, mulberry32, pointInFlatRing } from '../src/core/math.js';
 import { createTerrainSampler } from '../src/core/terrain-sampler.js';
-import { DEFAULT_VISUAL_MODE } from '../src/config.js';
+import {
+  ACTIVE_DISTRICT_SLUGS,
+  DEFAULT_VISUAL_MODE,
+  DISABLED_DISTRICT_SLUGS,
+  isDistrictActive,
+} from '../src/config.js';
 import { buildRiverChannels, cutTerrainChannels } from '../src/world/river-channels.js';
 import { inactiveOsmKinds } from '../scripts/lib/osm-lifecycle.mjs';
 
@@ -14,6 +19,26 @@ const ROOT = process.cwd();
 
 test('default visual mode is ilustrasi', () => {
   assert.equal(DEFAULT_VISUAL_MODE, 'ilustrasi');
+});
+
+test('v0.1 active region config enables 5 districts and disables Baturraden without deleting its data', () => {
+  assert.deepEqual([...ACTIVE_DISTRICT_SLUGS], [
+    'purwokerto-timur',
+    'purwokerto-barat',
+    'purwokerto-utara',
+    'purwokerto-selatan',
+    'dukuhwaluh',
+  ]);
+  assert.deepEqual([...DISABLED_DISTRICT_SLUGS], ['baturraden']);
+  assert.equal(isDistrictActive('baturraden'), false);
+  for (const slug of ACTIVE_DISTRICT_SLUGS) {
+    assert.equal(isDistrictActive(slug), true);
+  }
+  assert.equal(
+    fs.existsSync(path.join(ROOT, 'public', 'data', 'districts', 'baturraden.json')),
+    true,
+    'baturraden.json compiled data must remain preserved on disk'
+  );
 });
 
 test('seeded PRNG is deterministic', () => {

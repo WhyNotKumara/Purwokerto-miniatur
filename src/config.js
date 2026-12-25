@@ -7,6 +7,25 @@
 export const APP_VERSION = '0.1.0';
 export const DEFAULT_VISUAL_MODE = 'ilustrasi';
 
+// Active v0.1 regions (5 districts). Baturraden is temporarily disabled from
+// runtime loading, rendering, and HUD while preserving its raw & compiled data
+// for a future version update. Gunung Slamet remains the northern DEM backdrop.
+export const ACTIVE_DISTRICT_SLUGS = Object.freeze([
+  'purwokerto-timur',
+  'purwokerto-barat',
+  'purwokerto-utara',
+  'purwokerto-selatan',
+  'dukuhwaluh',
+]);
+
+export const DISABLED_DISTRICT_SLUGS = Object.freeze([
+  'baturraden',
+]);
+
+export function isDistrictActive(slug) {
+  return ACTIVE_DISTRICT_SLUGS.includes(slug);
+}
+
 // True 1:1 metric elevation scale from Copernicus DEM so Baturraden rises
 // continuously north up to Gunung Slamet while Purwokerto stays walkable.
 export const ELEVATION_SCALE = 1.0;

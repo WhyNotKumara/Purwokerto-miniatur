@@ -1,4 +1,4 @@
-import { APP_VERSION, DISTRICT_STYLE } from '../config.js';
+import { APP_VERSION, DISTRICT_STYLE, isDistrictActive } from '../config.js';
 
 /**
  * Sleek dark-glass HUD for PurwokertoSim v0.1:
@@ -65,18 +65,13 @@ const PRESET_META = Object.freeze({
     coord: '-7.40477°, 109.24554°',
     scale: '100 m',
   },
-  baturraden: {
-    label: 'Baturraden › Lokawisata & Kebun Raya (Lereng Slamet)',
-    coord: '-7.31230°, 109.22778°',
-    scale: '200 m',
-  },
   'alun-slamet': {
     label: 'Alun-alun Purwokerto › Latar Utara Gunung Slamet',
     coord: '-7.42449° → -7.24147°',
     scale: '200 m',
   },
   overview: {
-    label: 'Ikhtisar 6 Wilayah + Gunung Slamet (Utara)',
+    label: 'Ikhtisar 5 Wilayah + Gunung Slamet (Utara)',
     coord: '-7.42°, 109.23°',
     scale: '2 km',
   },
@@ -133,6 +128,9 @@ export function createHud(rootEl, labelLayerEl, options) {
   `;
   rootEl.appendChild(topRight);
 
+  const activeCount = worldIndex.districts.length;
+  const baturradenActive = isDistrictActive('baturraden');
+
   // Bottom-left compact dock
   const clk0 = formatClock(initialHour);
   const dock = document.createElement('div');
@@ -163,18 +161,18 @@ export function createHud(rootEl, labelLayerEl, options) {
       <button class="pill-btn" data-preset="gor">GOR</button>
       <button class="pill-btn" data-preset="dukuhwaluh">UMP</button>
       <button class="pill-btn" data-preset="unsoed">Unsoed</button>
-      <button class="pill-btn" data-preset="baturraden">Baturraden</button>
+      ${baturradenActive ? '<button class="pill-btn" data-preset="baturraden">Baturraden</button>' : ''}
       <button class="pill-btn" data-preset="alun-slamet">+ Slamet</button>
-      <button class="pill-btn" data-preset="overview">6 Wilayah</button>
-      <button class="pill-btn" id="btn-drawer" title="Daftar lapisan 6 wilayah">☰ Layer</button>
+      <button class="pill-btn" data-preset="overview">${activeCount} Wilayah</button>
+      <button class="pill-btn" id="btn-drawer" title="Daftar lapisan ${activeCount} wilayah">☰ Layer</button>
     </div>
   `;
   rootEl.appendChild(dock);
 
-  // Collapsible 6-region drawer
+  // Collapsible active-region drawer
   const drawer = document.createElement('div');
   drawer.className = 'hud-glass drawer-panel';
-  drawer.innerHTML = `<div class="drawer-title">Lapisan 6 Wilayah</div><div id="district-list"></div>`;
+  drawer.innerHTML = `<div class="drawer-title">Lapisan ${activeCount} Wilayah</div><div id="district-list"></div>`;
   const listEl = drawer.querySelector('#district-list');
   for (const d of worldIndex.districts) {
     const st = DISTRICT_STYLE[d.slug] || { border: '#444' };
@@ -354,13 +352,15 @@ export function createHud(rootEl, labelLayerEl, options) {
   });
   addLabel('Rektorat Unsoed', '', 1244.2, -2117.6, 22, 'pilot', { basePriority: 82, primaryFor: 'unsoed' });
   addLabel('Masjid K.H. Ahmad Dahlan', '', 4228.5, -1253.0, 28, 'pilot', { basePriority: 78 });
-  addLabel('Lokawisata Baturraden', '664 mdpl', -735.4, -12361.7, 58, 'pilot', {
-    basePriority: 82,
-    primaryFor: 'baturraden',
-  });
-  addLabel('Kebun Raya Baturraden', '796 mdpl', -362.4, -13108.5, 52, 'pilot', { basePriority: 80 });
+  if (baturradenActive) {
+    addLabel('Lokawisata Baturraden', '664 mdpl', -735.4, -12361.7, 58, 'pilot', {
+      basePriority: 82,
+      primaryFor: 'baturraden',
+    });
+    addLabel('Kebun Raya Baturraden', '796 mdpl', -362.4, -13108.5, 52, 'pilot', { basePriority: 80 });
+  }
 
-  // 6 region labels in macro overview
+  // Active region labels in macro overview
   for (const d of worldIndex.districts) {
     addLabel(d.name, `${Math.round(d.elevation.meanM)}m`, d.centroid[0], d.centroid[1], 340, 'macro', {
       basePriority: 70,

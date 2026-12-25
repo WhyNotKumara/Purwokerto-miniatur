@@ -1,7 +1,7 @@
 {
   "name": "purwokertosim-diorama",
   "version": "0.1.0",
-  "description": "Simulasi kota diorama miniatur 3D enam wilayah: Purwokerto Utara, Barat, Selatan, Timur, Dukuhwaluh, Baturraden + latar utara Gunung Slamet.",
+  "description": "Simulasi kota diorama miniatur 3D lima wilayah v0.1: Purwokerto Timur, Barat, Utara, Selatan, Dukuhwaluh (UMP) + latar utara Gunung Slamet (data Baturraden tersimpan nonaktif).",
   "license": "MIT",
   "private": true,
   "type": "module",

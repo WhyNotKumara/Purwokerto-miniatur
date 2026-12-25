@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isDistrictActive } from '../../config.js';
 import { hashString, mulberry32 } from '../../core/math.js';
 import {
   extrudePolygonMesh,
@@ -144,7 +145,8 @@ function buildJogloPavilion(cx, baseY, cz, span, tileMat, tileDarkMat, woodMat, 
 // Main Outer Tier A Landmarks Builder
 // ---------------------------------------------------------------------------
 
-export function buildOuterLandmarks(bespokeShapes, sampler, textures) {
+export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = {}) {
+  const { includeBaturraden = isDistrictActive('baturraden') } = options;
   const root = new THREE.Group();
   root.name = 'tier-a-outer-landmarks';
 
@@ -420,8 +422,9 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures) {
   // 2. LOKAWISATA BATURRADEN (w988461595, ~664 m) &
   //    KEBUN RAYA BATURRADEN (w916796106, ~796 m)
   //    Grounded STRICTLY to Copernicus DEM mountain slope (NEVER flattened!)
+  //    Disabled in v0.1 while Baturraden is inactive; code preserved for future update.
   // =========================================================================
-  {
+  if (includeBaturraden) {
     const batGrp = new THREE.Group();
     batGrp.name = 'landmark-baturraden-complex';
 

@@ -3,10 +3,11 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { ACTIVE_DISTRICT_SLUGS, isDistrictActive } from '../src/config.js';
 
 /**
- * Headless Chrome WebGL2 verification of the six-region diorama and Tier A sites.
- * Optional positional arguments after the output directory and prefix select presets.
+ * Headless Chrome WebGL2 verification of the active v0.1 diorama (5 regions + Gunung Slamet)
+ * and Tier A sites. Optional positional arguments after the output directory and prefix select presets.
  */
 
 const OUT_DIR =
@@ -82,7 +83,8 @@ async function main() {
     await page.waitForFunction(() => window.__PURWOKERTOSIM_READY === true, null, { timeout: 120000 });
     await page.waitForTimeout(1200);
 
-    const status = await page.evaluate(() => {
+    const expectedCount = ACTIVE_DISTRICT_SLUGS.length;
+    const status = await page.evaluate((count) => {
       const c = document.getElementById('scene-canvas');
       const api = window.__PURWOKERTOSIM_API;
       const stats = api?.getStats?.() || null;
@@ -92,36 +94,46 @@ async function main() {
         mode: api?.getMode?.(),
         stats,
         loadedDistricts: stats?.loadedDistricts ?? api?.getLoadedDistricts?.() ?? [],
+        fetchedDistrictUrls: districts.map((entry) => entry.name),
         hasWebGL2: !!c?.getContext('webgl2'),
-        progressiveDistrictLoads: districts.length === 6
+        progressiveDistrictLoads: districts.length === count
           && districts.every((entry, i) => i === 0 || entry.startTime >= districts[i - 1].responseEnd),
         jsHeapMiB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
       };
-    });
+    }, expectedCount);
     console.log('[verify] Runtime status:', JSON.stringify(status, null, 2));
     if (!status.hasWebGL2) throw new Error('WebGL2 unavailable');
     if (status.mode !== 'ilustrasi') throw new Error(`Expected mode ilustrasi, got ${status.mode}`);
     const loadedCount = Array.isArray(status.loadedDistricts)
       ? status.loadedDistricts.length
       : Number(status.loadedDistricts || 0);
-    if (loadedCount !== 6) throw new Error(`Expected 6 districts loaded, got ${loadedCount}`);
+    if (loadedCount !== expectedCount) {
+      throw new Error(`Expected ${expectedCount} active districts loaded, got ${loadedCount}`);
+    }
+    if (!isDistrictActive('baturraden')) {
+      const loadedBtr = status.loadedDistricts.includes('baturraden')
+        || status.fetchedDistrictUrls.some((u) => /baturraden\.json/.test(u));
+      if (loadedBtr) throw new Error('Disabled district baturraden must not be loaded or fetched');
+    }
     const totalBuildings = Number(status.stats?.totalBuildings || 0);
     const world = JSON.parse(fs.readFileSync('public/data/world-index.json', 'utf8'));
-    const expected = world.districts.reduce((sum, district) => sum + district.counts.buildings, 0);
+    const expected = world.districts
+      .filter((district) => isDistrictActive(district.slug))
+      .reduce((sum, district) => sum + district.counts.buildings, 0);
     if (totalBuildings !== expected || !status.progressiveDistrictLoads) {
-      throw new Error(`Expected six sequential district loads and ${expected} rendered buildings, got ${totalBuildings}`);
+      throw new Error(`Expected ${expectedCount} sequential district loads and ${expected} rendered buildings, got ${totalBuildings}`);
     }
 
     const captures = [
+      { preset: 'overview', file: `${PREFIX}-overview-5wilayah-slamet.png` },
+      { preset: 'alun-slamet', file: `${PREFIX}-alun-slamet.png` },
       { preset: 'bridge', file: `${PREFIX}-jembatan-kranji.png`, bridge: 'w189172332' },
       { preset: 'station', file: `${PREFIX}-stasiun-purwokerto.png`, target: [-1373, -537, 180, 'obliqueSE'] },
       { preset: 'corridor', file: `${PREFIX}-koridor-jenderal-sudirman.png`, target: [-810, 85, 105, 'obliqueSE'] },
-      { preset: 'overview', file: `${PREFIX}-overview-6wilayah.png` },
       { preset: 'alun', file: `${PREFIX}-alun-masjid.png` },
       { preset: 'rita', file: `${PREFIX}-rita-supermall.png` },
       { preset: 'unsoed', file: `${PREFIX}-rektorat-unsoed.png` },
       { preset: 'dukuhwaluh', file: `${PREFIX}-dukuhwaluh-ump.png` },
-      { preset: 'baturraden', file: `${PREFIX}-baturraden-slamet.png` },
     ];
 
     let captured = 0;
@@ -158,7 +170,7 @@ async function main() {
     }
 
     if (!captured) throw new Error('No matching screenshot presets');
-    console.log(`[verify] SUCCESS — 0 page errors, 0 console errors, 6/6 districts, ${totalBuildings} buildings rendered, ${captured} screenshots captured.`);
+    console.log(`[verify] SUCCESS — 0 page errors, 0 console errors, ${expectedCount}/${expectedCount} active districts, ${totalBuildings} buildings rendered, ${captured} screenshots captured.`);
   } finally {
     if (browser) await browser.close();
     viteProc.kill('SIGTERM');
