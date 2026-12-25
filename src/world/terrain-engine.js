@@ -99,10 +99,14 @@ function sampleBiomeRGB(elevM, wx, wz, slopeNorm) {
   let g = lerp(c0[1], c1[1], t);
   let b = lerp(c0[2], c1[2], t);
 
-  // Deterministic multi-octave organic noise mottling
+  // Deterministic multi-octave organic noise mottling (+ richer pine canopy grain on Slamet slopes)
   const nMacro = fbm2D(wx * 0.0022 + 13.7, wz * 0.0022 - 9.1);
   const nMicro = valueNoise2D(wx * 0.018 - 4.3, wz * 0.018 + 7.2);
-  const varMul = 0.90 + nMacro * 0.14 + (nMicro - 0.5) * 0.07;
+  let varMul = 0.90 + nMacro * 0.14 + (nMicro - 0.5) * 0.07;
+  if (elevM > 260 && elevM < 1950) {
+    const canopyGrain = valueNoise2D(wx * 0.055 + 9.4, wz * 0.055 - 12.8);
+    varMul *= 0.88 + canopyGrain * 0.24;
+  }
 
   // Subtle topographic contour lines on foothills & Gunung Slamet slopes
   let contourMul = 1.0;
@@ -194,6 +198,23 @@ function bakeElevationBase(targetCtx, targetSize, bounds, sampler, addParcelGrai
           r = clamp(Math.round(r * mShade), 0, 255);
           g = clamp(Math.round(g * mShade), 0, 255);
           b = clamp(Math.round(b * mShade), 0, 255);
+
+          // Continuous subtle Banyumas sawah-petak modulation east of Dukuhwaluh border (no invented buildings)
+          if (wx > 4240 && wz > -1880 && wz < 480) {
+            const sx = Math.floor(wx / 46);
+            const sz = Math.floor(wz / 32);
+            const sHash = hash2D(sx + 101, sz - 47);
+            const sFx = (wx - sx * 46) / 46;
+            const sFz = (wz - sz * 32) / 32;
+            const isBund = sFx < 0.05 || sFz < 0.06;
+            const sr = sHash > 0.65 ? 142 : sHash > 0.35 ? 114 : 96;
+            const sg = sHash > 0.65 ? 178 : sHash > 0.35 ? 162 : 142;
+            const sb = sHash > 0.65 ? 74 : sHash > 0.35 ? 62 : 76;
+            const blend = 0.52 * edgeFade;
+            r = clamp(Math.round(lerp(r, isBund ? 78 : sr, blend)), 0, 255);
+            g = clamp(Math.round(lerp(g, isBund ? 94 : sg, blend)), 0, 255);
+            b = clamp(Math.round(lerp(b, isBund ? 54 : sb, blend)), 0, 255);
+          }
         }
       }
 
@@ -341,10 +362,10 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
     } else {
       const fill = LAND_FILL_STYLE[lp.t] || '#529936';
       ctx.fillStyle = fill;
-      ctx.globalAlpha = lp.t === 'residential' ? 0.66 : lp.t === 'forest' ? 0.82 : 0.80;
+      ctx.globalAlpha = lp.t === 'residential' ? 0.66 : lp.t === 'forest' ? 0.42 : 0.80;
       if (isOrganic) {
         ctx.shadowColor = fill;
-        ctx.shadowBlur = isUrbanDetail ? 6 : 14;
+        ctx.shadowBlur = lp.t === 'forest' ? (isUrbanDetail ? 8 : 22) : (isUrbanDetail ? 6 : 14);
       }
     }
     if (traceFlatRing(ctx, lp.r, bx0, bz0, sx, sz)) {

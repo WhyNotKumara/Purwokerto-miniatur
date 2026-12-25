@@ -35,26 +35,26 @@ function finalizeTexture(canvas, repeatX = 1, repeatY = 1, isSRGB = true) {
 export function createProceduralTextures() {
   // --- 1. Neutral greyscale/white textures for vertex-colored building chunks ---
 
-  // Neutral residential stucco with 3 floors of recessed windows & plaster ledges
+  // Neutral residential stucco with 3 floors of high-contrast recessed windows & sills
   const makeWallResNeutral = () => {
-    const rng = mulberry32(hashString('wall-res-neutral-v2'));
+    const rng = mulberry32(hashString('wall-res-neutral-v3'));
     const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#f2f2f0';
+    ctx.fillStyle = '#f8f7f3';
     ctx.fillRect(0, 0, 256, 256);
     // Subtle plaster grain
     for (let i = 0; i < 650; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(40,40,40,0.05)';
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(40,40,40,0.04)';
       ctx.fillRect(rng() * 256, rng() * 256, 3 + rng() * 5, 3 + rng() * 5);
     }
     const floors = 3;
     const fh = 256 / floors;
     for (let f = 0; f < floors; f++) {
       const y0 = f * fh;
-      // Floor band ledge & soft under-ledge shadow
-      ctx.fillStyle = '#dcdcd8';
-      ctx.fillRect(0, y0, 256, 5);
-      ctx.fillStyle = 'rgba(28,30,32,0.12)';
-      ctx.fillRect(0, y0 + 5, 256, 7);
+      // Floor band ledge & crisp under-ledge drop shadow
+      ctx.fillStyle = '#e5e3dc';
+      ctx.fillRect(0, y0, 256, 6);
+      ctx.fillStyle = 'rgba(22,26,32,0.18)';
+      ctx.fillRect(0, y0 + 6, 256, 7);
 
       const bays = 4;
       const bw = 256 / bays;
@@ -63,86 +63,105 @@ export function createProceduralTextures() {
         const wy = y0 + 21;
         const ww = bw - 28;
         const wh = fh - 38;
-        // Deep recessed reveal shadow (>= 0.45 m visual depth)
-        ctx.fillStyle = '#363b40';
-        ctx.fillRect(wx - 2.5, wy - 2.5, ww + 5, wh + 5);
-        // Inner dark glass pane
-        const lit = rng() > 0.72;
-        ctx.fillStyle = lit ? '#798b99' : '#4a5864';
+        // Deep lintel drop-shadow reveal above window
+        ctx.fillStyle = '#1b2833';
+        ctx.fillRect(wx - 3, wy - 4, ww + 6, wh + 6);
+        // Deep cerulean-navy reflective glazing
+        ctx.fillStyle = rng() > 0.65 ? '#315d7a' : '#24465e';
         ctx.fillRect(wx, wy, ww, wh);
-        // Subtle sky glint
-        ctx.fillStyle = 'rgba(220,235,245,0.16)';
-        ctx.fillRect(wx + 2, wy + 2, ww * 0.34, wh - 4);
-        // Mullion cross
-        ctx.fillStyle = '#d4d4d0';
+        // Diagonal sky specular glint
+        ctx.fillStyle = 'rgba(225,244,255,0.34)';
+        ctx.beginPath();
+        ctx.moveTo(wx + 2, wy + wh - 2);
+        ctx.lineTo(wx + ww * 0.42, wy + 2);
+        ctx.lineTo(wx + ww * 0.68, wy + 2);
+        ctx.lineTo(wx + ww * 0.24, wy + wh - 2);
+        ctx.closePath();
+        ctx.fill();
+        // Crisp bright mullions & thick window sill
+        ctx.fillStyle = '#f5f3ee';
         ctx.fillRect(wx + ww * 0.5 - 1.5, wy, 3, wh);
-        ctx.fillRect(wx, wy + wh * 0.46, ww, 2);
-        // Window sill
-        ctx.fillStyle = '#d8d8d4';
-        ctx.fillRect(wx - 3, wy + wh, ww + 6, 4);
+        ctx.fillRect(wx, wy + wh * 0.46, ww, 2.2);
+        ctx.fillRect(wx - 4, wy + wh, ww + 8, 5);
       }
     }
     return finalizeTexture(canvas, 1, 1);
   };
 
-  // Neutral commercial / ruko / office facade with continuous recessed curtain glazing
+  // Neutral commercial / ruko / office facade with continuous cerulean curtain glazing
   const makeWallCommNeutral = () => {
-    const rng = mulberry32(hashString('wall-comm-neutral-v2'));
+    const rng = mulberry32(hashString('wall-comm-neutral-v3'));
     const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#eceef0';
+    ctx.fillStyle = '#f2f4f7';
     ctx.fillRect(0, 0, 256, 256);
     const floors = 4;
     const fh = 256 / floors;
     for (let f = 0; f < floors; f++) {
       const y0 = f * fh;
-      ctx.fillStyle = 'rgba(24,30,36,0.18)';
-      ctx.fillRect(0, y0, 256, 5);
+      ctx.fillStyle = 'rgba(20,28,38,0.22)';
+      ctx.fillRect(0, y0, 256, 6);
       const cols = 6;
       const cw = 256 / cols;
       for (let c = 0; c < cols; c++) {
-        const x = c * cw + 4.5;
-        const w = cw - 9;
+        const x = c * cw + 4;
+        const w = cw - 8;
         const h = f === floors - 1 ? fh - 15 : fh - 20;
         const y = y0 + (f === floors - 1 ? 9 : 11);
-        // Deep reveal
-        ctx.fillStyle = '#25323d';
-        ctx.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
-        // Recessed commercial glass tint (tints naturally with vertex color)
-        ctx.fillStyle = rng() > 0.48 ? '#4c6d86' : '#3d5e72';
+        // Deep shadow reveal
+        ctx.fillStyle = '#182b3a';
+        ctx.fillRect(x - 1.5, y - 2.5, w + 3, h + 4);
+        // Cerulean-navy reflective curtain glass
+        ctx.fillStyle = rng() > 0.45 ? '#315d7a' : '#24465e';
         ctx.fillRect(x, y, w, h);
-        // Sky reflection band
-        ctx.fillStyle = 'rgba(210,232,248,0.18)';
-        ctx.fillRect(x + 2, y + 2, w * 0.36, h - 4);
+        // Crisp diagonal sky reflection band
+        ctx.fillStyle = 'rgba(225,244,255,0.34)';
+        ctx.beginPath();
+        ctx.moveTo(x + 1, y + h - 1);
+        ctx.lineTo(x + w * 0.48, y + 1);
+        ctx.lineTo(x + w * 0.78, y + 1);
+        ctx.lineTo(x + w * 0.30, y + h - 1);
+        ctx.closePath();
+        ctx.fill();
       }
-      ctx.fillStyle = '#e5e7e9';
+      ctx.fillStyle = '#f5f3ee';
       ctx.fillRect(0, y0 + fh - 6, 256, 6);
     }
     return finalizeTexture(canvas, 1, 1);
   };
 
-  // Neutral civic / institutional facade with pilasters & tall recessed bays
+  // Neutral civic / institutional facade with crisp pilasters & reflective bays
   const makeWallCivicNeutral = () => {
     const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#f3f3f0';
+    ctx.fillStyle = '#f8f6f0';
     ctx.fillRect(0, 0, 256, 256);
     for (let f = 0; f < 3; f++) {
       const y0 = f * (256 / 3);
-      ctx.fillStyle = '#dadad4';
+      ctx.fillStyle = '#e5e2d8';
       ctx.fillRect(0, y0, 256, 7);
-      ctx.fillStyle = 'rgba(30,34,38,0.12)';
-      ctx.fillRect(0, y0 + 7, 256, 5);
+      ctx.fillStyle = 'rgba(24,28,34,0.16)';
+      ctx.fillRect(0, y0 + 7, 256, 6);
       for (let c = 0; c < 4; c++) {
         const x = c * 64 + 16;
         // Pilaster
-        ctx.fillStyle = '#e4e4de';
+        ctx.fillStyle = '#f0ede4';
         ctx.fillRect(x - 9, y0 + 7, 6, 77);
-        // Recessed window bay
-        ctx.fillStyle = '#33404b';
-        ctx.fillRect(x - 1, y0 + 16, 34, 56);
-        ctx.fillStyle = '#566d7e';
+        // Deep lintel & recessed window bay
+        ctx.fillStyle = '#1b2a36';
+        ctx.fillRect(x - 2, y0 + 14, 36, 58);
+        ctx.fillStyle = '#2d5773';
         ctx.fillRect(x + 1, y0 + 18, 30, 52);
-        ctx.fillStyle = '#deded8';
-        ctx.fillRect(x + 15, y0 + 18, 2, 52);
+        // Diagonal glint
+        ctx.fillStyle = 'rgba(225,244,255,0.32)';
+        ctx.beginPath();
+        ctx.moveTo(x + 3, y0 + 68);
+        ctx.lineTo(x + 14, y0 + 20);
+        ctx.lineTo(x + 22, y0 + 20);
+        ctx.lineTo(x + 11, y0 + 68);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f5f3ee';
+        ctx.fillRect(x + 15, y0 + 18, 2.5, 52);
+        ctx.fillRect(x - 3, y0 + 70, 38, 4.5);
       }
     }
     return finalizeTexture(canvas, 1, 1);
@@ -221,17 +240,17 @@ export function createProceduralTextures() {
 
   // --- 2. Ground, paving, asphalt, and natural slate-teal river water ---
 
-  // Lush tropical lawn texture (deep olive/emerald, never neon)
+  // Sunlit emerald tropical lawn texture (matches bright Mode Cerah parity)
   const makeGrass = () => {
-    const rng = mulberry32(hashString('alun-grass-v2'));
+    const rng = mulberry32(hashString('alun-grass-v3'));
     const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#3f6e30';
+    ctx.fillStyle = '#529b34';
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 1800; i++) {
       const x = rng() * 256;
       const y = rng() * 256;
       const r = rng();
-      ctx.fillStyle = r > 0.62 ? '#4d8039' : r < 0.32 ? '#2f5924' : '#39662b';
+      ctx.fillStyle = r > 0.62 ? '#62ad3f' : r < 0.32 ? '#42842a' : '#529b34';
       ctx.globalAlpha = 0.36;
       ctx.fillRect(x, y, 3 + rng() * 6, 3 + rng() * 6);
     }
@@ -406,57 +425,55 @@ function toLinearRGB(hex) {
   return [_tmpCol.r, _tmpCol.g, _tmpCol.b];
 }
 
-// 7 muted tropical wall tones + commercial tints
+// 7 sunlit Indonesian stucco/plaster wall tones + commercial tints
 const WALL_PALETTE = [
-  toLinearRGB('#dcd4c4'),
-  toLinearRGB('#d0bc98'),
-  toLinearRGB('#b5bec4'),
-  toLinearRGB('#a4b3a6'),
-  toLinearRGB('#98abbd'),
-  toLinearRGB('#c49884'),
-  toLinearRGB('#beb9ae'),
+  toLinearRGB('#f2ece0'),
+  toLinearRGB('#ebdcbe'),
+  toLinearRGB('#dce4eb'),
+  toLinearRGB('#cfe0d0'),
+  toLinearRGB('#c9dce9'),
+  toLinearRGB('#e2bba4'),
+  toLinearRGB('#e6e2d8'),
 ];
 
 const COMM_WALL_PALETTE = [
-  toLinearRGB('#b7c8d6'),
-  toLinearRGB('#a3bacb'),
-  toLinearRGB('#c8cdd2'),
-  toLinearRGB('#95afc2'),
+  toLinearRGB('#e4edf5'),
+  toLinearRGB('#d0e0ec'),
+  toLinearRGB('#eef1f4'),
+  toLinearRGB('#bfd4e3'),
 ];
 
 const CIVIC_WALL_PALETTE = [
-  toLinearRGB('#e2dcd0'),
-  toLinearRGB('#d6ceb8'),
-  toLinearRGB('#ccd3d6'),
+  toLinearRGB('#f5f1e6'),
+  toLinearRGB('#ece4d0'),
+  toLinearRGB('#e2e8ec'),
 ];
 
-// 7 Indonesian roof mixes:
-//   48% terracotta, 14% dark espresso, 14% charcoal/slate,
-//   12% zinc/spandek, 6% sage/teal metal, 6% concrete flat
+// 7 crisp Indonesian roof mixes tuned for bright AgX sunlight:
 const ROOF_TERRACOTTA = [
-  toLinearRGB('#b55436'),
-  toLinearRGB('#98452c'),
-  toLinearRGB('#7c3c29'),
+  toLinearRGB('#cf5a34'),
+  toLinearRGB('#b84928'),
+  toLinearRGB('#9c3f24'),
 ];
 const ROOF_ESPRESSO = [
-  toLinearRGB('#4f392c'),
-  toLinearRGB('#5c4334'),
+  toLinearRGB('#694734'),
+  toLinearRGB('#7a543d'),
 ];
 const ROOF_CHARCOAL = [
-  toLinearRGB('#3e434a'),
-  toLinearRGB('#555b63'),
+  toLinearRGB('#4f5660'),
+  toLinearRGB('#67707a'),
 ];
 const ROOF_ZINC = [
-  toLinearRGB('#79828a'),
-  toLinearRGB('#666e74'),
+  toLinearRGB('#94a0aa'),
+  toLinearRGB('#7e8992'),
 ];
 const ROOF_SAGE_METAL = [
-  toLinearRGB('#3d5c50'),
-  toLinearRGB('#3b5968'),
+  toLinearRGB('#3d7360'),
+  toLinearRGB('#396d7d'),
 ];
 const ROOF_CONCRETE = [
-  toLinearRGB('#7a7d80'),
-  toLinearRGB('#66696d'),
+  toLinearRGB('#9ea3a6'),
+  toLinearRGB('#898e92'),
 ];
 
 function packU8(v) {
@@ -500,7 +517,77 @@ function ensureOutwardRing(ring) {
   return out;
 }
 
-function pushExtrudedWalls(bucket, ring, sinkY, topY, tileW, tileH, rgb, botAO = 0.62, topAO = 1.0) {
+/**
+ * Mitered polygon ring offset for signedAreaXZ < 0 (outward normal = (-dz, dx)/len).
+ * Positive dist expands outward (eaves/cornices), negative dist insets inward (upper shaft).
+ */
+function offsetRing(ring, dist) {
+  const n = Math.floor(ring.length / 2);
+  if (n < 3 || Math.abs(dist) < 1e-4) return ring;
+
+  // Compute centroid fallback in case of degenerate geometry
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < n; i++) {
+    cx += ring[i * 2];
+    cz += ring[i * 2 + 1];
+  }
+  cx /= n;
+  cz /= n;
+
+  const out = new Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const prev = (i + n - 1) % n;
+    const next = (i + 1) % n;
+    const px = ring[i * 2];
+    const pz = ring[i * 2 + 1];
+
+    const e0x = px - ring[prev * 2];
+    const e0z = pz - ring[prev * 2 + 1];
+    const l0 = Math.hypot(e0x, e0z);
+    const e1x = ring[next * 2] - px;
+    const e1z = ring[next * 2 + 1] - pz;
+    const l1 = Math.hypot(e1x, e1z);
+
+    if (l0 < 0.05 || l1 < 0.05) {
+      out[i * 2] = px;
+      out[i * 2 + 1] = pz;
+      continue;
+    }
+    const n0x = -e0z / l0;
+    const n0z = e0x / l0;
+    const n1x = -e1z / l1;
+    const n1z = e1x / l1;
+
+    let bx = n0x + n1x;
+    let bz = n0z + n1z;
+    const bLen = Math.hypot(bx, bz);
+    if (bLen < 0.1) {
+      out[i * 2] = px + n0x * dist;
+      out[i * 2 + 1] = pz + n0z * dist;
+      continue;
+    }
+    bx /= bLen;
+    bz /= bLen;
+    const dot = clamp(bx * n0x + bz * n0z, 0.625, 1.0); // clamp miter <= 1.6x
+    const mDist = dist / dot;
+    out[i * 2] = px + bx * mDist;
+    out[i * 2 + 1] = pz + bz * mDist;
+  }
+
+  // Guard against inverted inset ring on tiny buildings
+  if (dist < 0 && signedAreaXZ(out) >= -0.25) {
+    for (let i = 0; i < n; i++) {
+      const rx = ring[i * 2] - cx;
+      const rz = ring[i * 2 + 1] - cz;
+      out[i * 2] = cx + rx * 0.88;
+      out[i * 2 + 1] = cz + rz * 0.88;
+    }
+  }
+  return out;
+}
+
+function pushExtrudedWalls(bucket, ring, sinkY, topY, tileW, tileH, rgb, botAO = 0.80, topAO = 1.06) {
   const n = Math.floor(ring.length / 2);
   const h = topY - sinkY;
   if (h <= 0.1) return;
@@ -556,68 +643,172 @@ function pushExtrudedWalls(bucket, ring, sinkY, topY, tileW, tileH, rgb, botAO =
   }
 }
 
-function pushPitchedRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb) {
+function pushCorniceBand(bucket, ring, yMid, bandH, outDist, rgb) {
   const n = Math.floor(ring.length / 2);
   if (n < 3) return;
-  let cx = 0;
-  let cz = 0;
+  const offR = offsetRing(ring, outDist);
+  const y0 = yMid - bandH * 0.5;
+  const y1 = yMid + bandH * 0.5;
+  const pos = bucket.pos;
+  const norm = bucket.norm;
+  const col = bucket.col;
+  const uv = bucket.uv;
+
+  const tr = packU8(rgb[0] * 1.12), tg = packU8(rgb[1] * 1.12), tb = packU8(rgb[2] * 1.12);
+  const lr = packU8(rgb[0] * 0.98), lg = packU8(rgb[1] * 0.98), lb = packU8(rgb[2] * 0.98);
+  const br = packU8(rgb[0] * 0.66), bg = packU8(rgb[1] * 0.66), bb = packU8(rgb[2] * 0.66);
+
   for (let i = 0; i < n; i++) {
-    cx += ring[i * 2];
-    cz += ring[i * 2 + 1];
+    const j = (i + 1) % n;
+    const ax = ring[i * 2], az = ring[i * 2 + 1];
+    const bx = ring[j * 2], bz = ring[j * 2 + 1];
+    const cx = offR[j * 2], cz = offR[j * 2 + 1];
+    const dx = offR[i * 2], dz = offR[i * 2 + 1];
+    const el = Math.hypot(cx - dx, cz - dz);
+    if (el < 0.12) continue;
+    const nx = packI8(-(cz - dz) / el);
+    const nz = packI8((cx - dx) / el);
+
+    // Outer lip
+    pos.push(dx, y0, dz, cx, y0, cz, cx, y1, cz, dx, y0, dz, cx, y1, cz, dx, y1, dz);
+    norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    col.push(lr, lg, lb, lr, lg, lb, tr, tg, tb, lr, lg, lb, tr, tg, tb, tr, tg, tb);
+    uv.push(0, 0, 0.25, 0, 0.25, 0.08, 0, 0, 0.25, 0.08, 0, 0.08);
+    // Top face (underside omitted — occluded from aerial/oblique diorama angles)
+    pos.push(ax, y1, az, dx, y1, dz, cx, y1, cz, ax, y1, az, cx, y1, cz, bx, y1, bz);
+    norm.push(0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0);
+    col.push(tr, tg, tb, tr, tg, tb, tr, tg, tb, tr, tg, tb, tr, tg, tb, tr, tg, tb);
+    uv.push(0, 0, 0.05, 0, 0.05, 0.05, 0, 0, 0.05, 0.05, 0, 0.05);
   }
-  cx /= n;
-  cz /= n;
+}
+
+function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb) {
+  const n = Math.floor(ring.length / 2);
+  if (n < 3) return;
+  const offR = offsetRing(ring, 0.48);
+  const fasciaBot = eaveY - 0.22;
   const peakY = eaveY + peakBoost;
 
-  const pr = packU8(rgb[0] * 1.06);
-  const pg = packU8(rgb[1] * 1.06);
-  const pb = packU8(rgb[2] * 1.06);
-  const er = packU8(rgb[0] * 0.88);
-  const eg = packU8(rgb[1] * 0.88);
-  const eb = packU8(rgb[2] * 0.88);
+  const pr = packU8(rgb[0] * 1.10);
+  const pg = packU8(rgb[1] * 1.10);
+  const pb = packU8(rgb[2] * 1.10);
+  const er = packU8(rgb[0] * 0.90);
+  const eg = packU8(rgb[1] * 0.90);
+  const eb = packU8(rgb[2] * 0.90);
+  const sr = packU8(rgb[0] * 0.56);
+  const sg = packU8(rgb[1] * 0.56);
+  const sb = packU8(rgb[2] * 0.56);
+  const fr = packU8(rgb[0] * 0.78);
+  const fg = packU8(rgb[1] * 0.78);
+  const fb = packU8(rgb[2] * 0.78);
 
   const pos = bucket.pos;
   const norm = bucket.norm;
   const col = bucket.col;
   const uv = bucket.uv;
 
+  // 1. Vertical fascia rim around overhanging eave (skip occluded -Y soffit quads for iGPU perf)
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    const x0 = ring[i * 2];
-    const z0 = ring[i * 2 + 1];
-    const x1 = ring[j * 2];
-    const z1 = ring[j * 2 + 1];
-    const edgeLen = Math.hypot(x1 - x0, z1 - z0);
-    if (edgeLen < 0.12) continue;
+    const ox0 = offR[i * 2], oz0 = offR[i * 2 + 1];
+    const ox1 = offR[j * 2], oz1 = offR[j * 2 + 1];
+    const el = Math.hypot(ox1 - ox0, oz1 - oz0);
+    if (el < 0.12) continue;
+    const nx = packI8(-(oz1 - oz0) / el);
+    const nz = packI8((ox1 - ox0) / el);
 
-    // Triangle (peak -> p0 -> p1)
-    const e1x = x0 - cx;
-    const e1y = eaveY - peakY;
-    const e1z = z0 - cz;
-    const e2x = x1 - cx;
-    const e2y = eaveY - peakY;
-    const e2z = z1 - cz;
+    // Fascia lip
+    pos.push(ox0, fasciaBot, oz0, ox1, fasciaBot, oz1, ox1, eaveY, oz1, ox0, fasciaBot, oz0, ox1, eaveY, oz1, ox0, eaveY, oz0);
+    norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    col.push(fr, fg, fb, fr, fg, fb, er, eg, eb, fr, fg, fb, er, eg, eb, er, eg, eb);
+    uv.push(0, 0, el / tileScale, 0, el / tileScale, 0.08, 0, 0, el / tileScale, 0.08, 0, 0.08);
+  }
+
+  const pushTriSlope = (ax, ay, az, bx, by, bz, cxp, cyp, czp, uA, vA, uB, vB, uC, vC, cAR, cAG, cAB, cBR, cBG, cBB, cCR, cCG, cCB) => {
+    const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+    const e2x = cxp - ax, e2y = cyp - ay, e2z = czp - az;
     let nx = e1y * e2z - e1z * e2y;
     let ny = e1z * e2x - e1x * e2z;
     let nz = e1x * e2y - e1y * e2x;
     const nLen = Math.hypot(nx, ny, nz) || 1;
-    if (ny < 0) {
-      nx = -nx;
-      ny = -ny;
-      nz = -nz;
-    }
-    const inx = packI8(nx / nLen);
-    const iny = packI8(ny / nLen);
-    const inz = packI8(nz / nLen);
-
-    const slopeLen = Math.hypot((x0 + x1) * 0.5 - cx, (z0 + z1) * 0.5 - cz, peakBoost);
-    pos.push(cx, peakY, cz, x0, eaveY, z0, x1, eaveY, z1);
+    if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    const inx = packI8(nx / nLen), iny = packI8(ny / nLen), inz = packI8(nz / nLen);
+    pos.push(ax, ay, az, bx, by, bz, cxp, cyp, czp);
     norm.push(inx, iny, inz, inx, iny, inz, inx, iny, inz);
-    col.push(pr, pg, pb, er, eg, eb, er, eg, eb);
-    uv.push(
-      (edgeLen * 0.5) / tileScale, slopeLen / tileScale,
-      0, 0,
-      edgeLen / tileScale, 0
+    col.push(cAR, cAG, cAB, cBR, cBG, cBB, cCR, cCG, cCB);
+    uv.push(uA, vA, uB, vB, uC, vC);
+  };
+
+  // 2. Authentic horizontal-ridge hip/limasan roof for rectangular 4-corner footprints
+  if (n === 4) {
+    const p = [
+      [offR[0], offR[1]], [offR[2], offR[3]], [offR[4], offR[5]], [offR[6], offR[7]],
+    ];
+    const d01 = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]);
+    const d12 = Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1]);
+    const d23 = Math.hypot(p[3][0] - p[2][0], p[3][1] - p[2][1]);
+    const d30 = Math.hypot(p[0][0] - p[3][0], p[0][1] - p[3][1]);
+    const lenA = (d01 + d23) * 0.5;
+    const lenB = (d12 + d30) * 0.5;
+    const ratio = Math.max(lenA, lenB) / Math.max(0.5, Math.min(lenA, lenB));
+
+    if (ratio > 1.18) {
+      // Shift vertex index so edges 0-1 and 2-3 are the LONG eaves
+      const shift = lenB > lenA ? 1 : 0;
+      const v0 = p[shift];
+      const v1 = p[(shift + 1) % 4];
+      const v2 = p[(shift + 2) % 4];
+      const v3 = p[(shift + 3) % 4];
+      // Midpoints of the 2 SHORT hip ends
+      const m0x = (v3[0] + v0[0]) * 0.5, m0z = (v3[1] + v0[1]) * 0.5;
+      const m1x = (v1[0] + v2[0]) * 0.5, m1z = (v1[1] + v2[1]) * 0.5;
+      const rdx = m1x - m0x, rdz = m1z - m0z;
+      const rSpan = Math.hypot(rdx, rdz);
+      const shortLen = Math.min(lenA, lenB);
+      const inset = Math.min(shortLen * 0.44, rSpan * 0.34);
+      const ux = rSpan > 1e-4 ? rdx / rSpan : 1;
+      const uz = rSpan > 1e-4 ? rdz / rSpan : 0;
+      const r0x = m0x + ux * inset, r0z = m0z + uz * inset;
+      const r1x = m1x - ux * inset, r1z = m1z - uz * inset;
+
+      const sL = Math.hypot(shortLen * 0.5, peakBoost) / tileScale;
+      const eL = Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) / tileScale;
+      const eS = shortLen / tileScale;
+      // Long trapezoid 1 (v0 -> v1 -> r1 -> r0)
+      pushTriSlope(v0[0], eaveY, v0[1], v1[0], eaveY, v1[1], r1x, peakY, r1z, 0, 0, eL, 0, eL * 0.72, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+      pushTriSlope(v0[0], eaveY, v0[1], r1x, peakY, r1z, r0x, peakY, r0z, 0, 0, eL * 0.72, sL, eL * 0.28, sL, er, eg, eb, pr, pg, pb, pr, pg, pb);
+      // Long trapezoid 2 (v2 -> v3 -> r0 -> r1)
+      pushTriSlope(v2[0], eaveY, v2[1], v3[0], eaveY, v3[1], r0x, peakY, r0z, 0, 0, eL, 0, eL * 0.72, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+      pushTriSlope(v2[0], eaveY, v2[1], r0x, peakY, r0z, r1x, peakY, r1z, 0, 0, eL * 0.72, sL, eL * 0.28, sL, er, eg, eb, pr, pg, pb, pr, pg, pb);
+      // Short hip triangle 1 (v1 -> v2 -> r1)
+      pushTriSlope(v1[0], eaveY, v1[1], v2[0], eaveY, v2[1], r1x, peakY, r1z, 0, 0, eS, 0, eS * 0.5, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+      // Short hip triangle 2 (v3 -> v0 -> r0)
+      pushTriSlope(v3[0], eaveY, v3[1], v0[0], eaveY, v0[1], r0x, peakY, r0z, 0, 0, eS, 0, eS * 0.5, sL, er, eg, eb, er, eg, eb, pr, pg, pb);
+      return;
+    }
+  }
+
+  // Fallback: overhanging pyramid/hip over offR for square or irregular footprints
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < n; i++) {
+    cx += offR[i * 2];
+    cz += offR[i * 2 + 1];
+  }
+  cx /= n;
+  cz /= n;
+
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const x0 = offR[i * 2], z0 = offR[i * 2 + 1];
+    const x1 = offR[j * 2], z1 = offR[j * 2 + 1];
+    const edgeLen = Math.hypot(x1 - x0, z1 - z0);
+    if (edgeLen < 0.12) continue;
+    const slopeLen = Math.hypot((x0 + x1) * 0.5 - cx, (z0 + z1) * 0.5 - cz, peakBoost);
+    pushTriSlope(
+      cx, peakY, cz, x0, eaveY, z0, x1, eaveY, z1,
+      (edgeLen * 0.5) / tileScale, slopeLen / tileScale, 0, 0, edgeLen / tileScale, 0,
+      pr, pg, pb, er, eg, eb, er, eg, eb
     );
   }
 }
@@ -785,6 +976,16 @@ function pickBuildingStyle(b) {
     wallRgb = WALL_PALETTE[2]; // cool slate grey
   }
 
+  // Optional verified Overture facade_color tint (soft blend to keep sunlit cohesion)
+  if (typeof b.fc === 'string' && /^#[0-9a-f]{6}$/i.test(b.fc)) {
+    const ovF = toLinearRGB(b.fc);
+    wallRgb = [
+      wallRgb[0] * 0.4 + ovF[0] * 0.6,
+      wallRgb[1] * 0.4 + ovF[1] * 0.6,
+      wallRgb[2] * 0.4 + ovF[2] * 0.6,
+    ];
+  }
+
   const wallColor = [
     clamp(wallRgb[0] * jitter, 0, 1),
     clamp(wallRgb[1] * jitter, 0, 1),
@@ -834,6 +1035,16 @@ function pickBuildingStyle(b) {
     }
   }
 
+  // Optional verified Overture roof_color tint
+  if (typeof b.rc === 'string' && /^#[0-9a-f]{6}$/i.test(b.rc)) {
+    const ovR = toLinearRGB(b.rc);
+    roofRgb = [
+      roofRgb[0] * 0.35 + ovR[0] * 0.65,
+      roofRgb[1] * 0.35 + ovR[1] * 0.65,
+      roofRgb[2] * 0.35 + ovR[2] * 0.65,
+    ];
+  }
+
   const rJitter = 0.95 + ((hSeed >>> 6) % 11) * 0.01;
   const roofColor = [
     clamp(roofRgb[0] * rJitter, 0, 1),
@@ -866,8 +1077,8 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
   const wallCommMat = new THREE.MeshStandardMaterial({
     map: textures.wallCommNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.62 : 0.44,
-    metalness: 0.16,
+    roughness: isIlus ? 0.48 : 0.30,
+    metalness: 0.22,
   });
   const wallCivicMat = new THREE.MeshStandardMaterial({
     map: textures.wallCivicNeutral,
@@ -900,7 +1111,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
   const wallMats = [wallResMat, wallCommMat, wallCivicMat];
   const allMats = [
     { mat: wallResMat, ilusR: 0.9, realR: 0.82 },
-    { mat: wallCommMat, ilusR: 0.62, realR: 0.44 },
+    { mat: wallCommMat, ilusR: 0.48, realR: 0.30 },
     { mat: wallCivicMat, ilusR: 0.86, realR: 0.76 },
     { mat: roofTileMat, ilusR: 0.86, realR: 0.78 },
     { mat: roofRibMat, ilusR: 0.62, realR: 0.48 },
@@ -974,35 +1185,52 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       const style = pickBuildingStyle(b);
       renderedBuildings++;
 
-      // Extrude all 4+ walls including rear faces with metric UVs & baked ground-contact AO
-      if (style.wallKind === 'comm') {
-        pushExtrudedWalls(wComm, ring, sinkY, topY, 16, 14, style.wallColor, 0.62, 1.0);
-      } else if (style.wallKind === 'civic') {
-        pushExtrudedWalls(wCivic, ring, sinkY, topY, 14, 10.5, style.wallColor, 0.62, 1.0);
-      } else {
-        pushExtrudedWalls(wRes, ring, sinkY, topY, 12, 9, style.wallColor, 0.62, 1.0);
-      }
-
-      // Roof (5th facade): flat + parapet + optional AC core, OR pitched hip/gable
       const spanX = maxX - minX;
       const spanZ = maxZ - minZ;
-      const useFlat = style.roofType === 'flat' || n > 10;
+      const isTwoTierComm = b.k === 'commercial' && h >= 11.0 && Math.min(spanX, spanZ) >= 12.0 && n <= 8;
+      let roofRing = ring;
+
+      // Extrude all 4+ walls including rear faces + 3D cornice bands / 2-tier commercial podiums
+      if (isTwoTierComm) {
+        const podiumTop = groundY + 4.2;
+        const shaftRing = offsetRing(ring, -0.65);
+        pushExtrudedWalls(wComm, ring, sinkY, podiumTop, 16, 14, style.wallColor, 0.80, 1.04);
+        pushCorniceBand(wComm, ring, podiumTop, 0.34, 0.55, style.wallColor);
+        pushExtrudedWalls(wComm, shaftRing, podiumTop, topY, 16, 14, style.wallColor, 0.88, 1.06);
+        pushCorniceBand(wComm, shaftRing, topY - 0.14, 0.28, 0.24, style.wallColor);
+        roofRing = shaftRing;
+      } else {
+        const wBucket = style.wallKind === 'comm' ? wComm : style.wallKind === 'civic' ? wCivic : wRes;
+        const tileW = style.wallKind === 'comm' ? 16 : style.wallKind === 'civic' ? 14 : 12;
+        const tileH = style.wallKind === 'comm' ? 14 : style.wallKind === 'civic' ? 10.5 : 9;
+        pushExtrudedWalls(wBucket, ring, sinkY, topY, tileW, tileH, style.wallColor, 0.80, 1.06);
+        if (h >= 7.2) {
+          pushCorniceBand(wBucket, ring, topY - 0.14, 0.26, 0.20, style.wallColor);
+        }
+        if (h >= 9.0) {
+          pushCorniceBand(wBucket, ring, groundY + 3.4, 0.24, 0.28, style.wallColor);
+        }
+      }
+
+      // Roof (5th facade): flat + parapet + optional AC core, OR overhanging limasan/hip roof
+      const useFlat = style.roofType === 'flat' || n > 10 || isTwoTierComm;
 
       if (useFlat) {
-        pushFlatRoofWithParapet(rDeck, ring, topY, 10, style.roofColor, h >= 10 ? 0.8 : 0.6);
-        // Small rooftop AC/stairwell core on larger flat-roof buildings
-        if (h >= 9.5 && spanX >= 8 && spanZ >= 8 && style.sub > 85) {
+        const paraH = isTwoTierComm ? 0.90 : h >= 10 ? 0.80 : 0.60;
+        pushFlatRoofWithParapet(rDeck, roofRing, topY, 10, style.roofColor, paraH);
+        // Rooftop AC/stairwell core on larger flat-roof buildings
+        if (h >= 9.5 && spanX >= 8 && spanZ >= 8 && (isTwoTierComm || style.sub > 85)) {
           const bw = clamp(spanX * 0.28, 2.4, 5.2);
           const bd = clamp(spanZ * 0.28, 2.2, 4.8);
           const bh = 1.4 + (style.sub % 5) * 0.28;
           pushRooftopBox(rDeck, b.cx, b.cz, bw, bd, topY + 0.04, topY + 0.04 + bh, style.roofColor, 6);
         }
       } else {
-        const pitch = clamp(Math.min(spanX, spanZ) * 0.22, 1.5, 3.2);
+        const pitch = clamp(Math.min(spanX, spanZ) * 0.24, 1.6, 3.3);
         if (style.roofKind === 'rib') {
-          pushPitchedRoof(rRib, ring, topY, pitch * 0.85, 7.5, style.roofColor);
+          pushOverhangingHipRoof(rRib, roofRing, topY, pitch * 0.82, 7.5, style.roofColor);
         } else {
-          pushPitchedRoof(rTile, ring, topY, pitch, 6.5, style.roofColor);
+          pushOverhangingHipRoof(rTile, roofRing, topY, pitch, 6.5, style.roofColor);
         }
       }
     }

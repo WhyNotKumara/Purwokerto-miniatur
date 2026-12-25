@@ -5,11 +5,22 @@
  */
 export function createTiltShiftController(topEl, bottomEl, rainEl) {
   let active = true;
+  let presetAllows = true;
+
+  function apply() {
+    const show = active && presetAllows;
+    if (topEl) topEl.classList.toggle('active', show);
+    if (bottomEl) bottomEl.classList.toggle('active', show);
+  }
 
   function setEnabled(enabled) {
     active = enabled;
-    if (topEl) topEl.classList.toggle('active', active);
-    if (bottomEl) bottomEl.classList.toggle('active', active);
+    apply();
+  }
+
+  function setPreset(presetId) {
+    presetAllows = presetId !== 'overview';
+    apply();
   }
 
   function setMode(mode) {
@@ -22,8 +33,9 @@ export function createTiltShiftController(topEl, bottomEl, rainEl) {
 
   return {
     setEnabled,
+    setPreset,
     setMode,
     setWeather,
-    isActive: () => active,
+    isActive: () => active && presetAllows,
   };
 }

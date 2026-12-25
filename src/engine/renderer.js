@@ -57,28 +57,66 @@ export function createEngine(canvas) {
   };
   configureControls();
 
-  // Crisp architectural lighting rig (high key-to-fill contrast)
-  const hemiLight = new THREE.HemisphereLight(0xb6d4f2, 0x384535, 0.52);
+  // Crisp architectural lighting rig (high key-to-fill contrast + procedural sky PMREM IBL)
+  const pmremGen = new THREE.PMREMGenerator(renderer);
+  pmremGen.compileEquirectangularShader();
+  let currentEnvRT = null;
+  let lastEnvKey = '';
+
+  function bakeSkyPMREM(zenithHex, horizonHex, groundHex) {
+    const envScene = new THREE.Scene();
+    const sGeo = new THREE.SphereGeometry(20, 16, 12);
+    const pos = sGeo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    const cZen = new THREE.Color(zenithHex);
+    const cHor = new THREE.Color(horizonHex);
+    const cGnd = new THREE.Color(groundHex);
+    const tmp = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const ny = pos.getY(i) / 20;
+      if (ny >= 0) {
+        const t = Math.min(1, ny / 0.65);
+        tmp.copy(cHor).lerp(cZen, t);
+      } else {
+        const t = Math.min(1, -ny / 0.35);
+        tmp.copy(cHor).lerp(cGnd, t);
+      }
+      cols[i * 3] = tmp.r;
+      cols[i * 3 + 1] = tmp.g;
+      cols[i * 3 + 2] = tmp.b;
+    }
+    sGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const sMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+    envScene.add(new THREE.Mesh(sGeo, sMat));
+    const nextRT = pmremGen.fromScene(envScene, 0.04);
+    if (currentEnvRT) currentEnvRT.dispose();
+    currentEnvRT = nextRT;
+    scene.environment = currentEnvRT.texture;
+    sGeo.dispose();
+    sMat.dispose();
+  }
+
+  const hemiLight = new THREE.HemisphereLight(0x96cdfa, 0x7d6d56, 0.95);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff2d6, 2.75);
+  const sunLight = new THREE.DirectionalLight(0xfff3d9, 5.6);
   sunLight.position.set(1250, 580, 520);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 60;
   sunLight.shadow.camera.far = 4800;
-  let currentSB = 680;
+  let currentSB = 520;
   sunLight.shadow.camera.left = -currentSB;
   sunLight.shadow.camera.right = currentSB;
   sunLight.shadow.camera.top = currentSB;
   sunLight.shadow.camera.bottom = -currentSB;
-  sunLight.shadow.bias = -0.00035;
-  sunLight.shadow.normalBias = 0.18;
+  sunLight.shadow.bias = -0.00025;
+  sunLight.shadow.normalBias = 0.14;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const rimLight = new THREE.DirectionalLight(0x9ec4e8, 0.22);
-  rimLight.position.set(-1400, 1000, -1600);
+  const rimLight = new THREE.DirectionalLight(0x8fbdf0, 0.48);
+  rimLight.position.set(-1400, 950, -1600);
   scene.add(rimLight);
 
   let currentMode = DEFAULT_VISUAL_MODE;
@@ -104,15 +142,15 @@ export function createEngine(canvas) {
   function applyFogForDistance(camDist) {
     const isMacro = camDist > MACRO_DIST_THRESHOLD;
     if (currentWeather === 'hujan') {
-      scene.fog.near = 1400;
-      scene.fog.far = 18000;
+      scene.fog.near = 1800;
+      scene.fog.far = 22000;
     } else if (currentWeather === 'berawan') {
-      scene.fog.near = isMacro ? 28000 : 3200;
-      scene.fog.far = isMacro ? 82000 : 38000;
+      scene.fog.near = isMacro ? 34000 : 4800;
+      scene.fog.far = isMacro ? 96000 : 46000;
     } else {
-      // Keep Gunung Slamet visible in northern horizon haze
-      scene.fog.near = isMacro ? 48000 : 4200;
-      scene.fog.far = isMacro ? 115000 : 52000;
+      // Crystal clear sunlit Mode Cerah; keep Gunung Slamet crisp in northern sky
+      scene.fog.near = isMacro ? 52000 : 6500;
+      scene.fog.far = isMacro ? 125000 : 62000;
     }
     lastIsMacro = isMacro;
   }
@@ -133,7 +171,7 @@ export function createEngine(canvas) {
       applyFogForDistance(camDist);
     }
 
-    const nextSB = clamp(camDist * 0.78, 380, 1400);
+    const nextSB = clamp(camDist * 0.62, 260, 1100);
     const sbChanged = Math.abs(nextSB - currentSB) > 2;
     if (sbChanged || force) {
       currentSB = nextSB;
@@ -187,49 +225,86 @@ export function createEngine(canvas) {
             ? (currentHour - 17.4) / 0.8
             : 0;
 
-    sunDir.set(Math.cos(az), Math.max(0.24, elev * 0.92), 0.38).normalize();
+    sunDir.set(Math.cos(az), Math.max(0.28, elev * 0.90), 0.36).normalize();
 
     const weatherDim =
-      currentWeather === 'hujan' ? 0.44 : currentWeather === 'berawan' ? 0.72 : 1.0;
+      currentWeather === 'hujan' ? 0.32 : currentWeather === 'berawan' ? 0.65 : 1.0;
     const isIlus = currentMode === 'ilustrasi';
+    const isNight = nightAmt > 0.5;
 
-    // Sky & fog color
+    // Crisp sunlit sky & fog color (JakSim Mode Cerah parity)
     const daySky =
       currentWeather === 'hujan'
-        ? 0x6f8496
+        ? 0x738a9e
         : currentWeather === 'berawan'
-          ? 0xa5b9c9
+          ? 0xaac2d6
           : isIlus
-            ? 0xc6ddee
-            : 0xb4cfe6;
-    const duskSky = 0xd99b7a;
+            ? 0xb8daf5
+            : 0xa8d0f0;
+    const duskSky = 0xe8a87c;
     const nightSky = 0x162230;
     const skyCol = new THREE.Color(daySky);
-    const isGolden = currentHour < 8.3 || currentHour > 16.5;
+    const isMorning = currentHour < 9.0;
+    const isLate = currentHour > 15.8;
+    const isGolden = isMorning || isLate;
     if (nightAmt > 0.01) {
       skyCol.lerp(new THREE.Color(nightSky), nightAmt * 0.92);
-    } else if (isGolden && currentWeather === 'cerah') {
-      skyCol.lerp(new THREE.Color(duskSky), 0.12);
+    } else if (isLate && currentWeather === 'cerah') {
+      skyCol.lerp(new THREE.Color(duskSky), 0.16);
     }
 
     scene.background = skyCol;
     scene.fog.color.copy(skyCol);
 
-    const sunCol =
-      nightAmt > 0.5
-        ? new THREE.Color(0x9fb8e8)
-        : isGolden
-          ? new THREE.Color(0xfff2d6)
-          : new THREE.Color(0xfff8eb);
+    // Bake lightweight procedural sky PMREM cubemap on state change (< 1 ms)
+    const envKey = `${currentWeather}:${isNight ? 'n' : 'd'}:${currentMode}`;
+    if (envKey !== lastEnvKey) {
+      lastEnvKey = envKey;
+      if (isNight) {
+        bakeSkyPMREM(0x16243d, 0x2c3c55, 0x242622);
+      } else if (currentWeather === 'hujan') {
+        bakeSkyPMREM(0x556c80, 0x8ea2b2, 0x5c5b52);
+      } else if (currentWeather === 'berawan') {
+        bakeSkyPMREM(0x76a2cc, 0xc3d6e8, 0x7a7462);
+      } else {
+        bakeSkyPMREM(0x4d93e6, 0xd6eafc, 0x8a7e68);
+      }
+    }
+    scene.environmentIntensity = isNight
+      ? 0.14
+      : currentWeather === 'hujan'
+        ? 0.24
+        : currentWeather === 'berawan'
+          ? 0.36
+          : isIlus
+            ? 0.46
+            : 0.52;
+
+    const sunCol = isNight
+      ? new THREE.Color(0x9fb8e8)
+      : isLate
+        ? new THREE.Color(0xffe0ad)
+        : isMorning
+          ? new THREE.Color(0xfff3d9)
+          : new THREE.Color(0xfffaf0);
     sunLight.color.copy(sunCol);
-    sunLight.intensity = (isIlus ? 2.75 : 2.95) * weatherDim * (1 - nightAmt * 0.75);
-    hemiLight.color.setHex(0xb6d4f2);
-    hemiLight.groundColor.setHex(0x384535);
-    hemiLight.intensity = (isIlus ? 0.52 : 0.46) * (0.72 + weatherDim * 0.28) * (1 - nightAmt * 0.62);
-    rimLight.color.setHex(0x9ec4e8);
-    rimLight.intensity = (isIlus ? 0.22 : 0.18) * (1 - nightAmt * 0.5);
-    renderer.toneMappingExposure =
-      nightAmt > 0.5 ? 0.86 : currentWeather === 'hujan' ? 0.92 : isIlus ? 1.0 : 0.96;
+    sunLight.intensity = (isIlus ? 5.6 : 6.4) * weatherDim * (1 - nightAmt * 0.78);
+    hemiLight.color.setHex(0x96cdfa);
+    hemiLight.groundColor.setHex(0x7d6d56);
+    hemiLight.intensity = (isIlus ? 0.95 : 0.76) * (0.72 + weatherDim * 0.28) * (1 - nightAmt * 0.62);
+    // Cool cerulean fill positioned opposite sun to lift shaded facades cleanly
+    rimLight.color.setHex(0x8fbdf0);
+    rimLight.position.set(-sunDir.x * 1600, 950, -sunDir.z * 1600);
+    rimLight.intensity = (isIlus ? 0.48 : 0.36) * (1 - nightAmt * 0.5);
+    renderer.toneMappingExposure = isNight
+      ? 0.92
+      : currentWeather === 'hujan'
+        ? 0.94
+        : currentWeather === 'berawan'
+          ? 1.02
+          : isIlus
+            ? 1.12
+            : 1.08;
 
     updateShadowRig(true);
     return nightAmt;
@@ -392,6 +467,7 @@ export function createEngine(canvas) {
     getProjectionMode: () => projMode,
     getTimeHour: () => currentHour,
     getWeather: () => currentWeather,
+    getSunDirection: () => sunDir,
     setVisualMode,
     setTimeHour,
     setWeather,

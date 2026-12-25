@@ -9,6 +9,7 @@ import { buildBaseSpineGroup, buildDistrictLayer } from './world/district-builde
 import { buildAlunAlunLandmarks } from './world/landmarks/alun-alun-landmarks.js';
 import { buildOuterLandmarks } from './world/landmarks/outer-landmarks.js';
 import { buildPilotStreetscape } from './world/pilot-streetscape.js';
+import { buildMiniatureClouds } from './world/clouds-miniature.js';
 import { buildTerrainGroup } from './world/terrain-engine.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -132,13 +133,23 @@ async function boot() {
   let landmarkRig = null;
   let outerLandmarkRig = null;
   let pilotStreetRig = null;
+  let cloudRig = null;
   const districtRigs = new Map();
   const districtVisible = new Map();
   let totalBuildings = 0;
   let totalTrees = 0;
   let livePlaying = false;
   let currentPreset = 'alun';
+  let lastNightAmt = 0;
   const lastLodTarget = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
+
+  const syncCanvasGrade = () => {
+    canvas.classList.toggle(
+      'cerah-ilus',
+      engine.getVisualMode() === 'ilustrasi' && engine.getWeather() === 'cerah'
+    );
+  };
+  syncCanvasGrade();
 
   engine.installInspectionHooks(() => sampler);
 
@@ -171,6 +182,10 @@ async function boot() {
   outerLandmarkRig = buildOuterLandmarks(bespokeShapes, sampler, textures);
   engine.scene.add(outerLandmarkRig.group);
 
+  cloudRig = buildMiniatureClouds(sampler);
+  cloudRig.update(0, engine.getSunDirection(), currentPreset === 'overview');
+  engine.scene.add(cloudRig.group);
+
   // Default hero camera: Alun-alun Purwokerto oblique miniature diorama
   const hero = computePresetCamera('alun', sampler);
   engine.setShadowsEnabled(hero.shadows);
@@ -185,6 +200,7 @@ async function boot() {
 
   const applyPresetVisibility = (presetId) => {
     const isMacro = presetId === 'overview';
+    tiltShift.setPreset(presetId);
     if (spineRig) {
       spineRig.setBoundariesVisible(isMacro && hud.isBoundariesVisible());
       spineRig.setNetworkVisible(isMacro);
@@ -199,9 +215,12 @@ async function boot() {
   };
 
   const applyTimeEffects = (nightAmt) => {
+    lastNightAmt = nightAmt;
     for (const rig of districtRigs.values()) rig.setNightGlow(nightAmt);
     if (landmarkRig) landmarkRig.setDuskGlow(nightAmt);
     if (outerLandmarkRig) outerLandmarkRig.setDuskGlow(nightAmt);
+    if (cloudRig) cloudRig.setWeather(engine.getWeather(), nightAmt);
+    syncCanvasGrade();
   };
 
   const hud = createHud(hudRoot, labelLayer, {
@@ -326,6 +345,9 @@ async function boot() {
     }
     if (pilotStreetRig && pilotStreetRig.group.visible) {
       pilotStreetRig.updateVehicles((now - startNow) * 0.001);
+    }
+    if (cloudRig) {
+      cloudRig.update((now - startNow) * 0.001, engine.getSunDirection(), currentPreset === 'overview');
     }
     engine.update(now);
     const tgt = engine.getControls().target;
