@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cutTerrainChannels } from './river-channels.js';
 import { PALETTE } from '../config.js';
 import { clamp, lerp, smoothstep } from '../core/math.js';
 
@@ -455,7 +456,7 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
   }
 }
 
-export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilustrasi') {
+export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilustrasi', cuts = []) {
   // Defensive compatibility if called with legacy 3-arg signature (terrainData, sampler, mode)
   if (worldIndex && typeof worldIndex.getTerrainHeight === 'function') {
     mode = typeof sampler === 'string' ? sampler : 'ilustrasi';
@@ -620,6 +621,9 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
       [pos.getX(i0), baseY, pos.getZ(i0)]
     );
   }
+
+  cutTerrainChannels(geom, cuts, terrainData.bounds, segX, segZ);
+  cutTerrainChannels(urbanGeom, cuts, URBAN_BOUNDS, uSegX, uSegZ);
 
   const skirtGeom = new THREE.BufferGeometry();
   skirtGeom.setAttribute('position', new THREE.Float32BufferAttribute(skirtVerts, 3));

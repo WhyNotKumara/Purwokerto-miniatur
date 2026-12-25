@@ -3,9 +3,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import * as THREE from 'three';
 import { hashString, mulberry32, pointInFlatRing } from '../src/core/math.js';
 import { createTerrainSampler } from '../src/core/terrain-sampler.js';
 import { DEFAULT_VISUAL_MODE } from '../src/config.js';
+import { buildRiverChannels, cutTerrainChannels } from '../src/world/river-channels.js';
 
 const ROOT = process.cwd();
 
@@ -42,6 +44,20 @@ test('terrain sampler interpolates bilinear elevation accurately', () => {
   assert.equal(s.sampleElevationM(100, 100), 300);
   assert.equal(s.sampleElevationM(50, 50), 250);
   assert.equal(s.getTerrainHeight(50, 50), 150);
+});
+
+test('a channel cuts through the terrain and leaves water below the bank grade', () => {
+  const rig = buildRiverChannels([{ p: [0, -12, 0, 12], w: 8 }],
+    { getTerrainHeight: () => 0 }, {}, 'ilustrasi');
+  const terrain = new THREE.PlaneGeometry(30, 30, 3, 3);
+  terrain.rotateX(-Math.PI / 2);
+  cutTerrainChannels(terrain, rig.cuts, [-15, -15, 15, 15], 3, 3);
+  const ground = new THREE.Mesh(terrain, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const ray = new THREE.Raycaster(new THREE.Vector3(0, 10, 0), new THREE.Vector3(0, -1, 0));
+  assert.equal(ray.intersectObject(ground).length, 0);
+  assert.ok(ray.intersectObject(rig.group.children[1])[0].point.y < -1);
+  ray.ray.origin.x = 9;
+  assert.ok(Math.abs(ray.intersectObject(ground)[0].point.y) < 1e-6);
 });
 
 test('all raw data files match immutable SHA-256 manifest', () => {

@@ -15,6 +15,7 @@ const OUT_DIR =
   process.argv[2] ||
   'C:\\Users\\marsa_kumara\\.gemini\\antigravity-cli\\brain\\1db35e28-4838-4080-8518-e0a8b2c3e7f9';
 const PREFIX = process.argv[3] || 'purwokertosim-t1';
+const SELECTED = new Set(process.argv.slice(4));
 const URL = 'http://127.0.0.1:8098/';
 const CHROME_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -107,6 +108,8 @@ async function main() {
     }
 
     const captures = [
+      { preset: 'bridge', file: `${PREFIX}-jembatan-kranji.png`, bridge: 'w189172332' },
+      { preset: 'station', file: `${PREFIX}-stasiun-purwokerto.png`, target: [-1373, -537, 180, 'obliqueSE'] },
       { preset: 'overview', file: `${PREFIX}-overview-6wilayah.png` },
       { preset: 'alun', file: `${PREFIX}-alun-masjid.png` },
       { preset: 'rita', file: `${PREFIX}-rita-supermall.png` },
@@ -115,7 +118,23 @@ async function main() {
     ];
 
     for (const cap of captures) {
-      await page.evaluate((id) => window.__PURWOKERTOSIM_API.setPreset(id), cap.preset);
+      if (SELECTED.size && !SELECTED.has(cap.preset)) continue;
+      await page.evaluate(async ({ preset, target, bridge }) => {
+        const api = window.__PURWOKERTOSIM_API;
+        api.setWeather('cerah');
+        api.setTimeHour(9.25);
+        if (bridge) {
+          const world = await (await fetch('/data/world-index.json')).json();
+          const { p } = world.spine.bridges.find((b) => b.id === bridge);
+          target = [(p[0] + p.at(-2)) / 2, (p[1] + p.at(-1)) / 2, 110, 'obliqueNE'];
+        }
+        if (target) {
+          api.setPreset('alun');
+          window.__inspectTarget(...target);
+        } else {
+          api.setPreset(preset);
+        }
+      }, cap);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       await page.waitForTimeout(900);
       const out = path.join(OUT_DIR, cap.file);

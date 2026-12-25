@@ -168,7 +168,7 @@ function samplePolylineDist(poly, dist) {
  * Builds crisp Alun-alun zebra crosswalks (yLift = 0.48 m) + deterministic animated
  * Purwokerto vehicles (Trans Banyumas, Angkot, Cars, 5-car KAI train) at yLift = 0.38 m.
  */
-export function buildPilotStreetscape(arterialRoads = [], railLines = [], sampler) {
+export function buildPilotStreetscape(arterialRoads = [], railLines = [], sampler, bridges = []) {
   const group = new THREE.Group();
   group.name = 'pilot-streetscape';
   const rng = mulberry32(hashString('purwokertosim-streetscape-v2'));
@@ -234,13 +234,15 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   // 2. Compile Arterial Road & Rail Polylines (constant-speed arc-length)
   // -------------------------------------------------------------------------
   const roadPolys = [];
+  const bridgeRoads = bridges.filter((b) => ['trunk', 'primary', 'secondary'].includes(b.c))
+    .map((b) => compilePolyline(b, 18)).filter(Boolean);
   for (const r of arterialRoads || []) {
     const poly = compilePolyline(r);
     if (poly && poly.totalLen >= 110) roadPolys.push(poly);
   }
   // Prefer longer urban arterial corridors deterministically
   roadPolys.sort((a, b) => b.totalLen - a.totalLen);
-  const activeRoads = roadPolys.slice(0, Math.min(48, roadPolys.length));
+  const activeRoads = [...bridgeRoads, ...roadPolys].slice(0, 48);
 
   const railPolys = [];
   for (const rl of railLines || []) {
@@ -375,10 +377,16 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     { count: 14, yLift: 0.52, pts: [[4228, -1288], [4228, -1252], [4192, -1218]] },
     { count: 14, yLift: 0.52, pts: [[4165, -1245], [4268, -1245]] },
   ];
+  for (const bridge of bridges) {
+    if (!bridge.c) continue;
+    const main = ['trunk', 'primary', 'secondary', 'tertiary'].includes(bridge.c);
+    pedRoutes.push({ path: bridge, count: main ? 3 : 1, yLift: main ? 0.25 : 0.32,
+      offset: main ? bridge.w * 0.5 + 0.78 : 0 });
+  }
 
   const pedItems = [];
   for (const rt of pedRoutes) {
-    const poly = compilePolyline(rt.pts, 15);
+    const poly = compilePolyline(rt.path || rt.pts, rt.path ? 2 : 15);
     if (!poly) continue;
     for (let i = 0; i < rt.count; i++) {
       pedItems.push({
@@ -386,7 +394,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
         dist0: rng() * poly.totalLen,
         speedMps: 1.1 + rng() * 0.45,
         dir: rng() > 0.5 ? 1 : -1,
-        lateralOff: (rng() - 0.5) * 2.4,
+        lateralOff: rt.path ? (i % 2 ? -rt.offset : rt.offset) : (rng() - 0.5) * 2.4,
         phase: rng() * Math.PI * 2,
         yLift: rt.yLift,
         scale: 0.94 + rng() * 0.18,

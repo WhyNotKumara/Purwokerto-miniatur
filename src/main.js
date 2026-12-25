@@ -11,6 +11,7 @@ import { buildOuterLandmarks } from './world/landmarks/outer-landmarks.js';
 import { buildPilotStreetscape } from './world/pilot-streetscape.js';
 import { buildMiniatureClouds } from './world/clouds-miniature.js';
 import { buildTerrainGroup } from './world/terrain-engine.js';
+import { buildRiverBridges, buildRiverChannels } from './world/river-channels.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const INITIAL_HOUR = 7.75; // 07:45 PAGI crisp morning architectural shadows
@@ -169,8 +170,11 @@ async function boot() {
   setProgress(24, 'Membangun terrain Copernicus, Gunung Slamet & tekstur prosedural...');
   const textures = createProceduralTextures();
   sampler = createTerrainSampler(terrainData, ELEVATION_SCALE);
-  terrainRig = buildTerrainGroup(terrainData, worldIndex, sampler, DEFAULT_VISUAL_MODE);
+  const riverRig = buildRiverChannels(worldIndex.spine?.waterways || [], sampler, textures, DEFAULT_VISUAL_MODE);
+  const bridges = worldIndex.spine?.bridges || [];
+  terrainRig = buildTerrainGroup(terrainData, worldIndex, sampler, DEFAULT_VISUAL_MODE, riverRig.cuts);
   engine.scene.add(terrainRig.group);
+  engine.scene.add(riverRig.group, buildRiverBridges(bridges, sampler));
 
   spineRig = buildBaseSpineGroup(worldIndex, sampler, textures, DEFAULT_VISUAL_MODE);
   engine.scene.add(spineRig.group);
@@ -231,6 +235,7 @@ async function boot() {
       const nightAmt = engine.setVisualMode(mode);
       tiltShift.setMode(mode);
       if (terrainRig) terrainRig.applyMode(mode);
+      riverRig.applyMode(mode);
       if (spineRig) spineRig.applyMode(mode);
       for (const rig of districtRigs.values()) rig.applyMode(mode);
       applyTimeEffects(nightAmt);
@@ -285,6 +290,7 @@ async function boot() {
       const nightAmt = engine.setVisualMode(m);
       tiltShift.setMode(m);
       if (terrainRig) terrainRig.applyMode(m);
+      riverRig.applyMode(m);
       if (spineRig) spineRig.applyMode(m);
       for (const rig of districtRigs.values()) rig.applyMode(m);
       applyTimeEffects(nightAmt);
@@ -414,7 +420,7 @@ async function boot() {
       }
       loadedUrbanCount += 1;
       if (loadedUrbanCount === URBAN_CORE_SLUGS.size && !pilotStreetRig) {
-        pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler);
+        pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges);
         pilotStreetRig.group.visible = currentPreset !== 'overview';
         engine.scene.add(pilotStreetRig.group);
       }
@@ -425,7 +431,7 @@ async function boot() {
 
   // Fallback if fewer than 4 urban districts existed in world-index.json
   if (!pilotStreetRig) {
-    pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler);
+    pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges);
     pilotStreetRig.group.visible = currentPreset !== 'overview';
     engine.scene.add(pilotStreetRig.group);
   }

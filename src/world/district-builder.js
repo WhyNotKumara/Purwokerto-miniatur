@@ -38,7 +38,7 @@ const LANDMARK_TREE_EXCLUSIONS = Object.freeze([
 
 // --- Geometry Ribbon Helpers (Terrain-Hugging with Subdivision + Metric UVs) ---
 
-function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 20, clipBounds = null, maxSegLen = 36) {
+function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 20, clipBounds = null, maxSegLen = 36, lateral = 0) {
   const n = Math.floor(ptsFlat.length / 2);
   if (n < 2) return;
   const hw = width * 0.5;
@@ -75,10 +75,12 @@ function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 2
       const x1 = sx0 + dx * t1;
       const z1 = sz0 + dz * t1;
 
-      const ax = x0 + nx, az = z0 + nz;
-      const bx = x0 - nx, bz = z0 - nz;
-      const cx = x1 - nx, cz = z1 - nz;
-      const dxp = x1 + nx, dzp = z1 + nz;
+      const shiftX = (-dz / totalLen) * lateral;
+      const shiftZ = (dx / totalLen) * lateral;
+      const ax = x0 + nx + shiftX, az = z0 + nz + shiftZ;
+      const bx = x0 - nx + shiftX, bz = z0 - nz + shiftZ;
+      const cx = x1 - nx + shiftX, cz = z1 - nz + shiftZ;
+      const dxp = x1 + nx + shiftX, dzp = z1 + nz + shiftZ;
 
       const ya = sampler.getTerrainHeight(ax, az) + yLift;
       const yb = sampler.getTerrainHeight(bx, bz) + yLift;
@@ -333,7 +335,7 @@ function buildSpatialExclusionGrid(districtData, cellSize = 10) {
 
   // Exclude all roads
   for (const r of districtData.roads || []) {
-    if (!r.p || r.p.length < 4) continue;
+    if (r.underground || !r.p || r.p.length < 4) continue;
     const hw = (r.w || 5) * 0.5 + 1.5;
     markPolyline(r.p, hw, 4);
   }
@@ -344,7 +346,7 @@ function buildSpatialExclusionGrid(districtData, cellSize = 10) {
     markPolyline(wt.p, (wt.w || 5) * 0.5 + 1.8, 5);
   }
   for (const rl of districtData.rails || []) {
-    if (!rl.p || rl.p.length < 4) continue;
+    if (rl.underground || !rl.p || rl.p.length < 4) continue;
     markPolyline(rl.p, 4.0, 5);
   }
 
@@ -391,46 +393,11 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
   }
   group.add(boundaryGroup);
 
-  // Natural slate-teal spine rivers with dark stone embankments (NEVER MeshBasicMaterial!)
-  const bankPos = [];
-  const bankUv = [];
-  const waterPos = [];
-  const waterUv = [];
-  for (const wt of worldIndex.spine?.waterways || []) {
-    const rw = Math.max(wt.w || 6, 7.0);
-    pushTexturedRibbon(bankPos, bankUv, wt.p, rw + 3.2, 0.25, sampler, 16, clip, 34);
-    pushTexturedRibbon(waterPos, waterUv, wt.p, rw, 0.38, sampler, 26, clip, 34);
-  }
-
-  const bankMat = new THREE.MeshStandardMaterial({
-    color: pal.embankment,
-    roughness: 0.92,
-    metalness: 0.04,
-    polygonOffset: true,
-    polygonOffsetFactor: 0,
-    polygonOffsetUnits: -2,
-    side: THREE.DoubleSide,
-  });
-  const waterMat = new THREE.MeshStandardMaterial({
-    map: textures?.riverWater || null,
-    color: textures?.riverWater ? '#ffffff' : pal.water,
-    roughness: 0.16,
-    metalness: 0.22,
-    polygonOffset: true,
-    polygonOffsetFactor: 0,
-    polygonOffsetUnits: -5,
-    side: THREE.DoubleSide,
-  });
-
-  const bankMesh = makeRibbonMesh(bankPos, bankUv, bankMat, 'spine-river-embankments', true);
-  const waterMesh = makeRibbonMesh(waterPos, waterUv, waterMat, 'spine-rivers', true);
-  if (bankMesh) group.add(bankMesh);
-  if (waterMesh) group.add(waterMesh);
-
   // Flush spine arterial roads (trunk, primary, secondary)
   const arterialPos = [];
   const arterialUv = [];
   for (const r of worldIndex.spine?.roads || []) {
+    if (r.underground) continue;
     const rw = r.c === 'trunk' ? Math.max(r.w || 12, 13.5) : r.c === 'primary' ? Math.max(r.w || 10, 11.0) : Math.max(r.w || 8, 8.4);
     pushTexturedRibbon(arterialPos, arterialUv, r.p, rw, 0.42, sampler, 18, clip, 34);
   }
@@ -451,6 +418,7 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
   const railPos = [];
   const railUv = [];
   for (const rl of worldIndex.spine?.rails || []) {
+    if (rl.underground) continue;
     pushTexturedRibbon(railPos, railUv, rl.p, 5.2, 0.48, sampler, 16, clip, 34);
   }
   const railMat = new THREE.MeshStandardMaterial({
@@ -470,16 +438,12 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
   }
 
   function setNetworkVisible(visible) {
-    if (bankMesh) bankMesh.visible = visible;
-    if (waterMesh) waterMesh.visible = visible;
     if (arterialMesh) arterialMesh.visible = visible;
     if (railMesh) railMesh.visible = visible;
   }
 
   function applyMode(nextMode) {
     const p = PALETTE[nextMode] || PALETTE.ilustrasi;
-    bankMat.color.set(p.embankment);
-    if (!textures?.riverWater) waterMat.color.set(p.water);
     arterialMat.color.set(textures?.asphalt ? (nextMode === 'ilustrasi' ? '#c6cbd0' : '#aeb4ba') : p.roadPrimary);
     railMat.color.set(p.rail);
   }
@@ -537,9 +501,9 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       pushDashedCenterline(dashPos, r.p, 5.5, 6.5, c === 'tertiary' ? 0.22 : 0.28, 0.44, sampler);
     } else if (c === 'residential') {
       pushTexturedRibbon(localRoadPos, localRoadUv, r.p, Math.max(r.w || 4.5, 4.6), 0.30, sampler, 16, null, 34);
-    } else if (c === 'service') {
+    } else if (c === 'service' || c === 'path') {
       // Narrow muted service lanes (3.5 m) seated cleanly on baked asphalt pads
-      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, 3.5, 0.28, sampler, 14, null, 34);
+      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, c === 'path' ? r.w : 3.5, 0.28, sampler, 14, null, 34);
     }
   }
 
@@ -592,43 +556,6 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   if (lrMesh) group.add(lrMesh);
   if (dsMesh) group.add(dsMesh);
 
-  // 3. Flush local waterways: dark stone embankments + natural slate-teal riverWater
-  const embPos = [];
-  const embUv = [];
-  const rivPos = [];
-  const rivUv = [];
-  for (const wt of districtData.waterways || []) {
-    if (!wt.p || wt.p.length < 4) continue;
-    const rw = wt.k === 'river' ? Math.max(wt.w || 7, 7.5) : Math.max(wt.w || 4, 4.2);
-    pushTexturedRibbon(embPos, embUv, wt.p, rw + 3.2, 0.25, sampler, 16, null, 34);
-    pushTexturedRibbon(rivPos, rivUv, wt.p, rw, 0.36, sampler, 24, null, 34);
-  }
-
-  const embMat = new THREE.MeshStandardMaterial({
-    color: pal.embankment,
-    roughness: 0.92,
-    metalness: 0.04,
-    polygonOffset: true,
-    polygonOffsetFactor: 0,
-    polygonOffsetUnits: -3,
-    side: THREE.DoubleSide,
-  });
-  const rivMat = new THREE.MeshStandardMaterial({
-    map: textures?.riverWater || null,
-    color: textures?.riverWater ? '#ffffff' : pal.water,
-    roughness: 0.16,
-    metalness: 0.22,
-    polygonOffset: true,
-    polygonOffsetFactor: 0,
-    polygonOffsetUnits: -6,
-    side: THREE.DoubleSide,
-  });
-
-  const embMesh = makeRibbonMesh(embPos, embUv, embMat, `water-embankments-${slug}`, true);
-  const rivMesh = makeRibbonMesh(rivPos, rivUv, rivMat, `waterways-${slug}`, true);
-  if (embMesh) group.add(embMesh);
-  if (rivMesh) group.add(rivMesh);
-
   // 4. Flush railway ballast & track strip
   const ballastPos = [];
   const ballastUv = [];
@@ -637,7 +564,9 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   for (const rl of districtData.rails || []) {
     if (!rl.p || rl.p.length < 4) continue;
     pushTexturedRibbon(ballastPos, ballastUv, rl.p, 5.4, 0.28, sampler, 14, null, 34);
-    pushTexturedRibbon(railTrackPos, railTrackUv, rl.p, 2.3, 0.36, sampler, 14, null, 34);
+    for (const offset of [-0.5335, 0.5335]) {
+      pushTexturedRibbon(railTrackPos, railTrackUv, rl.p, 0.15, 0.36, sampler, 14, null, 24, offset);
+    }
   }
   const ballastMat = new THREE.MeshStandardMaterial({
     color: pal.railBallast,
@@ -1051,8 +980,6 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     sidewalkMat.color.set(p.sidewalk);
     majorAsphaltMat.color.set(textures?.asphalt ? (ilus ? '#c6cbd0' : '#aeb4ba') : p.roadPrimary);
     localAsphaltMat.color.set(textures?.asphalt ? (ilus ? '#dfe3e7' : '#c4c9ce') : p.roadResidential);
-    embMat.color.set(p.embankment);
-    if (!textures?.riverWater) rivMat.color.set(p.water);
     ballastMat.color.set(p.railBallast);
     railTrackMat.color.set(p.rail);
     if (trunkMat) trunkMat.color.set(p.treeTrunk);

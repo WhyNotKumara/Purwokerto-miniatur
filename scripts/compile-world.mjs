@@ -595,6 +595,12 @@ function classifyRoad(hw) {
     case 'service':
     case 'track':
       return { cls: 'service', w: 3.0, priority: 0 };
+    case 'footway':
+    case 'cycleway':
+    case 'path':
+    case 'pedestrian':
+    case 'steps':
+      return { cls: 'path', w: 2.0, priority: 0 };
     default:
       return null;
   }
@@ -615,6 +621,59 @@ function classifyLand(tags) {
   if (lu === 'residential') return 'residential';
   if (lu === 'cemetery') return 'green';
   return null;
+}
+
+function lineTouchesDistrict(points, rings) {
+  if (points.some(([x, z]) => pointInRings(x, z, rings))) return true;
+  return points.slice(1).some(([bx, bz], i) => {
+    const [ax, az] = points[i];
+    return rings.some((ring) => ring.slice(1).some(([dx, dz], j) => {
+      const [cx, cz] = ring[j];
+      return Math.max(ax, bx) >= Math.min(cx, dx) && Math.max(cx, dx) >= Math.min(ax, bx)
+        && Math.max(az, bz) >= Math.min(cz, dz) && Math.max(cz, dz) >= Math.min(az, bz)
+        && segsIntersect(ax, az, bx, bz, cx, cz, dx, dz);
+    }));
+  });
+}
+
+function isTagged(tags, key) {
+  return Boolean(tags[key] && tags[key] !== 'no');
+}
+
+function findRiverBridges(districts, waterways) {
+  const grid = createSpatialGrid(32);
+  for (const water of waterways) {
+    for (let i = 2; i < water.p.length; i += 2) {
+      const [ax, az, bx, bz] = water.p.slice(i - 2, i + 2);
+      grid.insert([Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)],
+        { ax, az, bx, bz, water });
+    }
+  }
+
+  const bridges = new Map();
+  for (const district of districts) {
+    for (const way of [...district.roads, ...district.rails]) {
+      if (way.underground || way.ford) continue;
+      for (let i = 2; i < way.p.length; i += 2) {
+        const [ax, az, bx, bz] = way.p.slice(i - 2, i + 2);
+        const crossing = grid.query([Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)], 0)
+          .find((s) => segsIntersect(ax, az, bx, bz, s.ax, s.az, s.bx, s.bz));
+        if (!crossing) continue;
+        if (!way.bridge) {
+          district.unknownWaterCrossings.push(way.id);
+          break;
+        }
+        if (!bridges.has(way.id)) {
+          const bridge = { ...way, waterway: crossing.water.id, district: district.reg.slug };
+          // DPU Banyumas KB.33.002.343.06, at the OSM crossing over Kali Kranji.
+          if (way.id === 'w189172332') Object.assign(bridge, { deckWidth: 15.8, spans: 2 });
+          bridges.set(way.id, bridge);
+        }
+        break;
+      }
+    }
+  }
+  return [...bridges.values()];
 }
 
 function classifyBuildingAndHeight(tags, osmId, districtSlug, area = 100) {
@@ -931,6 +990,7 @@ function main() {
     const landPolys = [];
     const buildings = [];
     const namedPoints = [];
+    const unknownWaterCrossings = [];
     const heightCounts = { osmHeight: 0, osmLevels: 0, overtureHeight: 0, overtureFloors: 0, estimated: 0 };
 
     for (const el of rawData.elements || []) {
@@ -972,9 +1032,13 @@ function main() {
         const info = classifyRoad(tags.highway);
         if (!info) continue;
         if (!inside && info.priority < 3) continue;
-        const simp = simplifyLine(ptsXZ, info.priority >= 3 ? 4.0 : 2.5);
+        const bridge = isTagged(tags, 'bridge');
+        const simp = simplifyLine(ptsXZ, bridge ? 0.4 : info.priority >= 3 ? 4.0 : 2.5);
         if (simp.length >= 2) {
           const roadRec = { id: wid, c: info.cls, w: info.w, n: tags.name || '', p: simp.flat() };
+          if (bridge) roadRec.bridge = tags.bridge;
+          if (isTagged(tags, 'tunnel')) roadRec.underground = true;
+          if (isTagged(tags, 'ford')) roadRec.ford = true;
           if (inside) {
             roads.push(roadRec);
             if (info.priority >= 2) {
@@ -1003,9 +1067,12 @@ function main() {
       }
 
       if (tags.railway && /^(rail|narrow_gauge|light_rail|disused)$/.test(tags.railway)) {
-        const simp = simplifyLine(ptsXZ, 4.0);
+        const bridge = isTagged(tags, 'bridge');
+        const simp = simplifyLine(ptsXZ, bridge ? 0.4 : 4.0);
         if (simp.length >= 2) {
           const railRec = { id: wid, n: tags.name || '', p: simp.flat() };
+          if (bridge) railRec.bridge = tags.bridge;
+          if (isTagged(tags, 'tunnel')) railRec.underground = true;
           if (inside) {
             rails.push(railRec);
             for (let i = 0; i < simp.length - 1; i++) {
@@ -1029,15 +1096,16 @@ function main() {
         continue;
       }
 
-      if (tags.waterway && /^(river|stream|canal|drain)$/.test(tags.waterway)) {
-        if (!inside && tags.waterway !== 'river') continue;
-        const w = tags.waterway === 'river' ? 10.0 : tags.waterway === 'canal' ? 6.0 : 3.5;
-        const simp = simplifyLine(ptsXZ, 5.0);
+      if (/^(river|stream|canal|drain|ditch)$/.test(tags.waterway || '')) {
+        if (isTagged(tags, 'tunnel') || isTagged(tags, 'covered') || isTagged(tags, 'bridge')) continue;
+        if (!inside && !lineTouchesDistrict(ptsXZ, outerRingsXZ)) continue;
+        const taggedWidth = /^\d+(?:\.\d+)?(?:\s*m)?$/.test(tags.width || '') ? parseFloat(tags.width) : 0;
+        const w = taggedWidth || (tags.waterway === 'river' ? 10.0 : tags.waterway === 'canal' ? 6.0 : 3.5);
+        const simp = simplifyLine(ptsXZ, Math.min(0.8, w * 0.15));
         if (simp.length >= 2) {
           const wRec = { id: wid, k: tags.waterway, w, n: tags.name || '', p: simp.flat() };
-          if (inside) {
-            waterways.push(wRec);
-            if (tags.waterway === 'river' || tags.waterway === 'canal') {
+          waterways.push(wRec);
+          if (tags.waterway === 'river' || tags.waterway === 'canal') {
               const clearance = w * 0.5 + 1.0;
               for (let i = 0; i < simp.length - 1; i++) {
                 const a = simp[i];
@@ -1050,9 +1118,8 @@ function main() {
                   Math.max(a[1], b[1]) + clearance,
                 ], seg);
               }
-            }
           }
-          if (tags.waterway === 'river' && !seenWaterIds.has(wRec.id)) {
+          if (!seenWaterIds.has(wRec.id)) {
             seenWaterIds.add(wRec.id);
             spineWaterways.push(wRec);
           }
@@ -1136,6 +1203,7 @@ function main() {
       landPolys,
       buildings,
       namedPoints,
+      unknownWaterCrossings,
       heightCounts,
       osmBuildings: buildings.length,
       overtureEnriched: 0,
@@ -1143,6 +1211,8 @@ function main() {
       overtureRejected: { bespoke: 0, roadRailWater: 0, selfDup: 0, sliverOrSmall: 0 },
     });
   }
+
+  const bridges = findRiverBridges(districtDataList, spineWaterways);
 
   // Insert bespoke landmark polygons into bespokeGrid
   for (const sh of Object.values(bespokeShapes)) {
@@ -1523,6 +1593,8 @@ function main() {
       overtureAdded: d.overtureAdded,
       totalAfterDedup,
       namedPoints: d.namedPoints.length,
+      waterBridges: bridges.filter((bridge) => bridge.district === d.reg.slug).length,
+      unknownWaterCrossings: d.unknownWaterCrossings.length,
     };
     const osmGapReport = buildOsmGapReport(d.reg, d.areaKm2, counts, d.heightCounts, d.elevation, ovStats);
 
@@ -1544,6 +1616,7 @@ function main() {
       areaKm2: d.areaKm2,
       elevation: d.elevation,
       counts,
+      unknownWaterCrossings: d.unknownWaterCrossings,
       osmGapReport,
       file: `/data/districts/${d.reg.slug}.json`,
       sizeKB: +(Buffer.byteLength(distText, 'utf8') / 1024).toFixed(1),
@@ -1589,6 +1662,7 @@ function main() {
       roads: spineRoads,
       rails: spineRails,
       waterways: spineWaterways,
+      bridges,
     },
   };
 
