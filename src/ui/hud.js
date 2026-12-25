@@ -199,7 +199,7 @@ export function createHud(rootEl, labelLayerEl, options) {
   const attr = document.createElement('div');
   attr.className = 'hud-glass hud-bottomright';
   attr.textContent =
-    '© OpenStreetMap (ODbL) · Copernicus DEM GLO-30 · HDX/BPS (CC BY-IGO) · Ref. JakSim (MIT)';
+    '© OpenStreetMap & Overture Maps Foundation (ODbL) · Copernicus DEM GLO-30 · HDX/BPS (CC BY-IGO) · Ref. JakSim (MIT)';
   rootEl.appendChild(attr);
 
   // Bindings

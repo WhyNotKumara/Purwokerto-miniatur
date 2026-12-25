@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 /**
  * Compile untouched raw sources in data/raw/ (HDX/BPS/Kemendagri admin GeoJSONs,
- * Overpass OSM data, Copernicus DEM) into compact metric assets in public/data/.
+ * Overpass OSM data, Overture Maps Foundation buildings, Copernicus DEM) into
+ * compact metric assets in public/data/.
  *
  * AGENTS.md Rule 3: READ-ONLY access to data/raw/. Never mutates raw sources.
  * AGENTS.md Rule 7: Zero Math.random; deterministic ID-seeded heights only.
@@ -13,6 +15,8 @@ const ROOT = process.cwd();
 const RAW_DIR = path.join(ROOT, 'data', 'raw');
 const BOUND_DIR = path.join(RAW_DIR, 'boundaries');
 const OSM_DIR = path.join(RAW_DIR, 'osm');
+const OVERTURE_RAW_PATH = path.join(RAW_DIR, 'overture', 'buildings-banyumas.raw.geojson');
+const MANIFEST_PATH = path.join(RAW_DIR, 'manifest.json');
 const OUT_DIR = path.join(ROOT, 'public', 'data');
 const DISTRICTS_OUT = path.join(OUT_DIR, 'districts');
 
@@ -203,6 +207,370 @@ function simplifyLine(pts, minDistM = 2.0) {
   return out;
 }
 
+function signedArea(ring) {
+  let s = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    s += x0 * z1 - x1 * z0;
+  }
+  return s * 0.5;
+}
+
+function ensureCCW(ring) {
+  if (ring.length < 3) return ring;
+  return signedArea(ring) < 0 ? ring.slice().reverse() : ring;
+}
+
+function ringPerimeter(ring) {
+  let p = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    p += Math.hypot(x1 - x0, z1 - z0);
+  }
+  return p;
+}
+
+function ringAABB(ring) {
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const x = ring[i][0];
+    const z = ring[i][1];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return [minX, minZ, maxX, maxZ];
+}
+
+function aabbOverlap(a, b) {
+  return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+}
+
+function isConvexCCW(ring) {
+  const n = ring.length;
+  if (n < 3) return false;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = ring[i];
+    const [bx, bz] = ring[(i + 1) % n];
+    const [cx, cz] = ring[(i + 2) % n];
+    const cross = (bx - ax) * (cz - bz) - (bz - az) * (cx - bx);
+    if (cross < -1e-6) return false;
+  }
+  return true;
+}
+
+function clipPolyConvexCCW(subj, clip) {
+  let output = subj;
+  const cn = clip.length;
+  for (let i = 0; i < cn; i++) {
+    const input = output;
+    if (input.length === 0) return [];
+    output = [];
+    const [ax, az] = clip[i];
+    const [bx, bz] = clip[(i + 1) % cn];
+    const ex = bx - ax;
+    const ez = bz - az;
+    const len = input.length;
+    for (let j = 0; j < len; j++) {
+      const p1 = input[j];
+      const p2 = input[(j + 1) % len];
+      const d1 = ex * (p1[1] - az) - ez * (p1[0] - ax);
+      const d2 = ex * (p2[1] - az) - ez * (p2[0] - ax);
+      if (d2 >= 0) {
+        if (d1 < 0) {
+          const t = d1 / (d1 - d2);
+          output.push([p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])]);
+        }
+        output.push(p2);
+      } else if (d1 >= 0) {
+        const t = d1 / (d1 - d2);
+        output.push([p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])]);
+      }
+    }
+  }
+  return output;
+}
+
+function pointInTriangleCCW(px, pz, a, b, c) {
+  const c1 = (b[0] - a[0]) * (pz - a[1]) - (b[1] - a[1]) * (px - a[0]);
+  const c2 = (c[0] - b[0]) * (pz - b[1]) - (c[1] - b[1]) * (px - b[0]);
+  const c3 = (a[0] - c[0]) * (pz - c[1]) - (a[1] - c[1]) * (px - c[0]);
+  return c1 >= -1e-7 && c2 >= -1e-7 && c3 >= -1e-7;
+}
+
+function earClipTriangulateCCW(ring) {
+  const n = ring.length;
+  if (n < 3) return [];
+  if (n === 3) return [ring];
+  const verts = ring.slice();
+  const tris = [];
+  let guard = n * n + 8;
+  while (verts.length > 3 && guard-- > 0) {
+    let clipped = false;
+    const m = verts.length;
+    for (let i = 0; i < m; i++) {
+      const a = verts[(i + m - 1) % m];
+      const b = verts[i];
+      const c = verts[(i + 1) % m];
+      const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      if (cross <= 1e-6) continue;
+      let anyInside = false;
+      for (let j = 0; j < m; j++) {
+        if (j === i || j === (i + m - 1) % m || j === (i + 1) % m) continue;
+        const p = verts[j];
+        if (pointInTriangleCCW(p[0], p[1], a, b, c)) {
+          anyInside = true;
+          break;
+        }
+      }
+      if (!anyInside) {
+        tris.push([a, b, c]);
+        verts.splice(i, 1);
+        clipped = true;
+        break;
+      }
+    }
+    if (!clipped) break;
+  }
+  if (verts.length === 3) tris.push(verts);
+  return tris;
+}
+
+function polyIntersectionArea(a, b) {
+  if (!aabbOverlap(a.aabb, b.aabb)) return 0;
+  if (b.convex) {
+    const clipped = clipPolyConvexCCW(a.ring, b.ring);
+    return clipped.length >= 3 ? Math.abs(signedArea(clipped)) : 0;
+  }
+  if (a.convex) {
+    const clipped = clipPolyConvexCCW(b.ring, a.ring);
+    return clipped.length >= 3 ? Math.abs(signedArea(clipped)) : 0;
+  }
+  const trisA = a.tris || (a.tris = earClipTriangulateCCW(a.ring));
+  const trisB = b.tris || (b.tris = earClipTriangulateCCW(b.ring));
+  let total = 0;
+  for (let i = 0; i < trisA.length; i++) {
+    const ta = trisA[i];
+    for (let j = 0; j < trisB.length; j++) {
+      const clipped = clipPolyConvexCCW(ta, trisB[j]);
+      if (clipped.length >= 3) total += Math.abs(signedArea(clipped));
+    }
+  }
+  return total;
+}
+
+function distPointToSegSq(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  if (l2 < 1e-9) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+  const qx = ax + t * dx;
+  const qz = az + t * dz;
+  return (px - qx) * (px - qx) + (pz - qz) * (pz - qz);
+}
+
+function segsIntersect(ax, az, bx, bz, cx, cz, dx, dz) {
+  const ccw = (p1x, p1z, p2x, p2z, p3x, p3z) =>
+    (p3z - p1z) * (p2x - p1x) > (p2z - p1z) * (p3x - p1x);
+  return (
+    ccw(ax, az, cx, cz, dx, dz) !== ccw(bx, bz, cx, cz, dx, dz) &&
+    ccw(ax, az, bx, bz, cx, cz) !== ccw(ax, az, bx, bz, dx, dz)
+  );
+}
+
+function distPolyToSeg(ring, ax, az, bx, bz) {
+  if (pointInRing(ax, az, ring) || pointInRing(bx, bz, ring) || pointInRing((ax + bx) * 0.5, (az + bz) * 0.5, ring)) {
+    return 0;
+  }
+  let bestSq = Infinity;
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const p1 = ring[i];
+    const p2 = ring[(i + 1) % n];
+    if (segsIntersect(p1[0], p1[1], p2[0], p2[1], ax, az, bx, bz)) return 0;
+    const d1 = distPointToSegSq(p1[0], p1[1], ax, az, bx, bz);
+    if (d1 < bestSq) bestSq = d1;
+    const d2 = distPointToSegSq(ax, az, p1[0], p1[1], p2[0], p2[1]);
+    if (d2 < bestSq) bestSq = d2;
+    const d3 = distPointToSegSq(bx, bz, p1[0], p1[1], p2[0], p2[1]);
+    if (d3 < bestSq) bestSq = d3;
+  }
+  return Math.sqrt(bestSq);
+}
+
+function flatToRing(flat) {
+  const ring = [];
+  for (let i = 0; i < flat.length; i += 2) ring.push([flat[i], flat[i + 1]]);
+  return ring;
+}
+
+function makePolyEntry(ringCCW, extra = {}) {
+  const ca = ringCentroidAndArea(ringCCW);
+  const aabb = ringAABB(ringCCW);
+  return {
+    ring: ringCCW,
+    aabb,
+    area: ca.area,
+    cx: ca.cx,
+    cz: ca.cz,
+    convex: isConvexCCW(ringCCW),
+    tris: null,
+    ...extra,
+  };
+}
+
+function gridKey(gx, gz) {
+  return (gx + 32768) * 65536 + (gz + 32768);
+}
+
+function createSpatialGrid(cellSize) {
+  const map = new Map();
+  return {
+    cellSize,
+    insert(aabb, item) {
+      const gx0 = Math.floor(aabb[0] / cellSize);
+      const gx1 = Math.floor(aabb[2] / cellSize);
+      const gz0 = Math.floor(aabb[1] / cellSize);
+      const gz1 = Math.floor(aabb[3] / cellSize);
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const k = gridKey(gx, gz);
+          let arr = map.get(k);
+          if (!arr) { arr = []; map.set(k, arr); }
+          arr.push(item);
+        }
+      }
+    },
+    query(aabb, pad = 0) {
+      const gx0 = Math.floor((aabb[0] - pad) / cellSize);
+      const gx1 = Math.floor((aabb[2] + pad) / cellSize);
+      const gz0 = Math.floor((aabb[1] - pad) / cellSize);
+      const gz1 = Math.floor((aabb[3] + pad) / cellSize);
+      const out = [];
+      const seen = new Set();
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const arr = map.get(gridKey(gx, gz));
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const it = arr[i];
+            if (!seen.has(it)) {
+              seen.add(it);
+              out.push(it);
+            }
+          }
+        }
+      }
+      return out;
+    },
+  };
+}
+
+function mapOvertureKind(ovClass, ovSubtype, districtSlug, name = '') {
+  const c = `${ovClass || ''} ${ovSubtype || ''}`.toLowerCase();
+  if (/commercial|retail|shop|supermarket|mall|office|hotel|bank/.test(c)) return 'commercial';
+  if (/school|university|college|hospital|clinic|civic|public|government|stadium|grandstand|train_station|religious|mosque|church|temple/.test(c)) return 'civic';
+  if (/industrial|warehouse|factory|hangar|barn|silo/.test(c)) return 'industrial';
+  if (/dormitory|apartments/.test(c) || (districtSlug === 'dukuhwaluh' && /kos|kost/i.test(name))) return 'dormitory';
+  if (districtSlug === 'baturraden' && /hotel|villa|resort|lokawisata/i.test(name)) return 'commercial';
+  return 'residential';
+}
+
+function mapOvertureRoof(roofShape) {
+  const r = String(roofShape || '').toLowerCase();
+  if (!r) return null;
+  if (/^(flat|skillion)$/.test(r)) return 'flat';
+  if (/^(gabled|gable|sawtooth|gambrel)$/.test(r)) return 'gable';
+  if (/^(hipped|hip|pyramidal|pitched|dome|mansard|round|half-hipped)$/.test(r)) return 'hip';
+  return null;
+}
+
+function estimateHeightAndRoof(kind, idStr, districtSlug, area, rawH, numFloors, ovRoofShape = null) {
+  const u = hashUnit(`bldg:${idStr}`);
+  const uRoof = hashUnit(`roof:${idStr}`);
+  const v = hashInt(idStr) % 7;
+
+  let h;
+  let heightSource = 'estimated';
+  if (Number.isFinite(rawH) && rawH >= 2.2 && rawH <= 200) {
+    h = rawH;
+    heightSource = 'overture:height';
+  } else if (Number.isFinite(numFloors) && numFloors >= 1 && numFloors <= 40) {
+    h = numFloors * 3.25 + 0.8;
+    heightSource = 'overture:floors';
+  } else if (kind === 'commercial') {
+    if (area >= 1200) h = 11.0 + u * 8.5;
+    else if (area >= 400) h = 8.5 + u * 6.5;
+    else if (area >= 140) h = 6.8 + u * 4.5;
+    else h = 4.6 + u * 3.8;
+  } else if (kind === 'civic') {
+    if (area >= 1500) h = 9.5 + u * 7.5;
+    else if (area >= 500) h = 7.4 + u * 6.0;
+    else h = 5.2 + u * 4.4;
+  } else if (kind === 'dormitory') {
+    h = area >= 350 ? 7.8 + u * 5.8 : 5.6 + u * 4.0;
+  } else if (kind === 'industrial') {
+    h = area >= 600 ? 7.0 + u * 4.5 : 5.0 + u * 3.0;
+  } else if (districtSlug === 'baturraden') {
+    h = area >= 220 ? 4.4 + u * 3.6 : 3.4 + u * 2.4;
+  } else {
+    if (area >= 260) h = 5.2 + u * 4.0;
+    else if (area >= 120) h = 4.0 + u * 3.4;
+    else if (area >= 60) h = 3.5 + u * 2.4;
+    else h = 3.0 + u * 1.8;
+  }
+
+  let rf = mapOvertureRoof(ovRoofShape);
+  if (!rf) {
+    rf = 'hip';
+    if (kind === 'industrial') rf = 'gable';
+    else if ((kind === 'commercial' && h >= 10.5) || h >= 13.5 || uRoof < 0.2) rf = 'flat';
+  }
+  return { h: +h.toFixed(1), heightSource, rf, v };
+}
+
+function parseOvertureSources(sources) {
+  let osmSourceId = null;
+  let ovSrc = 'unknown';
+  if (Array.isArray(sources)) {
+    for (const s of sources) {
+      const ds = String(s?.dataset || '').toLowerCase();
+      const rid = String(s?.record_id || '').trim();
+      if (ds.includes('openstreetmap') || ds === 'osm') {
+        if (ovSrc === 'unknown') ovSrc = 'osm';
+        if (!osmSourceId && rid) {
+          const clean = rid.split('@')[0].trim();
+          let m;
+          if ((m = clean.match(/^(?:way\/|w)(\d+)$/i))) osmSourceId = `w${m[1]}`;
+          else if ((m = clean.match(/^(?:relation\/|r)(\d+)$/i))) osmSourceId = `r${m[1]}`;
+        }
+      } else if (ds.includes('microsoft') || ds.includes('msft')) {
+        if (ovSrc === 'unknown') ovSrc = 'ms';
+      } else if (ds.includes('google')) {
+        if (ovSrc === 'unknown') ovSrc = 'gob';
+      } else if (ds.includes('esri')) {
+        if (ovSrc === 'unknown') ovSrc = 'esri';
+      }
+    }
+  }
+  return { osmSourceId, ovSrc };
+}
+
+function isHexColor(c) {
+  return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c.trim());
+}
+
+const SRC_RANK = { osm: 0, ms: 1, gob: 2, esri: 3, unknown: 4 };
+
+// Tier A compound exclusion AABBs (matches landmark plazas in district-builder.js)
+const TIER_A_AABBS = [
+  [-248, 766, -156, 858], // Menara Teratai plaza
+];
+
 function classifyRoad(hw) {
   switch (hw) {
     case 'motorway':
@@ -313,7 +681,7 @@ function classifyBuildingAndHeight(tags, osmId, districtSlug, area = 100) {
   return { kind, h: +h.toFixed(1), heightSource, rf, v };
 }
 
-function buildOsmGapReport(reg, areaKm2, counts, heightCounts, elevation) {
+function buildOsmGapReport(reg, areaKm2, counts, heightCounts, elevation, ovStats) {
   const safeArea = areaKm2 > 0 ? areaKm2 : 0;
   const buildingsPerKm2 = safeArea > 0 ? +(counts.buildings / safeArea).toFixed(1) : 0;
   const estPct = counts.buildings > 0
@@ -337,10 +705,13 @@ function buildOsmGapReport(reg, areaKm2, counts, heightCounts, elevation) {
     notes.push(`Jaringan sungai/saluran OSM sedikit (${counts.waterways} segmen).`);
   }
   if (buildingsPerKm2 < 800 && reg.slug !== 'baturraden') {
-    notes.push(`Kepadatan tapak bangunan OSM relatif rendah (${buildingsPerKm2} bangunan/km²); beberapa kavling mungkin belum terdigitasi.`);
+    notes.push(`Kepadatan tapak bangunan OSM+Overture relatif rendah (${buildingsPerKm2} bangunan/km²); beberapa kavling mungkin belum terdigitasi.`);
+  }
+  if (ovStats.overtureAdded > 0 || ovStats.overtureEnriched > 0) {
+    notes.push(`Penggabungan Overture Maps: +${ovStats.overtureAdded} tapak baru sesudah deduplikasi, ${ovStats.overtureEnriched} bangunan OSM diperkaya atributnya.`);
   }
   if (estPct >= 80) {
-    notes.push(`${estPct}% tinggi bangunan menggunakan estimasi deterministik berbasis tipe & luas tapak karena tag height/building:levels OSM kosong.`);
+    notes.push(`${estPct}% tinggi bangunan menggunakan estimasi deterministik berbasis tipe & luas tapak karena tag height/building:levels OSM+Overture kosong.`);
   }
   if (notes.length === 0) {
     notes.push('Cakupan jalan, tapak bangunan, dan landuse OSM tersedia lengkap untuk skala distrik.');
@@ -349,12 +720,19 @@ function buildOsmGapReport(reg, areaKm2, counts, heightCounts, elevation) {
   return {
     areaKm2,
     buildings: counts.buildings,
+    osmBuildings: ovStats.osmBuildings,
+    overtureEnriched: ovStats.overtureEnriched,
+    overtureAdded: ovStats.overtureAdded,
+    totalAfterDedup: ovStats.totalAfterDedup,
+    overtureRejected: ovStats.overtureRejected,
     buildingsPerKm2,
     roads: counts.roads,
     landPolys: counts.landPolys,
     waterways: counts.waterways,
     osmHeightCount: heightCounts.osmHeight,
     osmLevelsCount: heightCounts.osmLevels,
+    overtureHeightCount: heightCounts.overtureHeight,
+    overtureLevelsCount: heightCounts.overtureFloors,
     estimatedHeightCount: heightCounts.estimated,
     notes,
   };
@@ -498,7 +876,7 @@ function main() {
     });
   }
 
-  // 5. Compile all 6 districts
+  // 5. Compile all 6 districts into memory first (for global OSM + Overture dedup)
   const spineRoads = [];
   const spineRails = [];
   const spineWaterways = [];
@@ -507,7 +885,12 @@ function main() {
   const seenWaterIds = new Set();
   const globalAssignedBuildings = new Set();
   const bespokeShapes = {};
-  const districtSummaries = [];
+  const districtDataList = [];
+  const osmById = new Map();
+  const osmBldgGrid = createSpatialGrid(32);
+  const infraSegGrid = createSpatialGrid(32);
+  const waterPolyGrid = createSpatialGrid(64);
+  const bespokeGrid = createSpatialGrid(64);
 
   for (const reg of regionLonLat) {
     const rawFile = path.join(OSM_DIR, `${reg.slug}.raw.json`);
@@ -548,7 +931,7 @@ function main() {
     const landPolys = [];
     const buildings = [];
     const namedPoints = [];
-    const heightCounts = { osmHeight: 0, osmLevels: 0, estimated: 0 };
+    const heightCounts = { osmHeight: 0, osmLevels: 0, overtureHeight: 0, overtureFloors: 0, estimated: 0 };
 
     for (const el of rawData.elements || []) {
       const tags = el.tags || {};
@@ -592,7 +975,25 @@ function main() {
         const simp = simplifyLine(ptsXZ, info.priority >= 3 ? 4.0 : 2.5);
         if (simp.length >= 2) {
           const roadRec = { id: wid, c: info.cls, w: info.w, n: tags.name || '', p: simp.flat() };
-          if (inside) roads.push(roadRec);
+          if (inside) {
+            roads.push(roadRec);
+            if (info.priority >= 2) {
+              const isMajor = info.priority >= 4;
+              for (let i = 0; i < simp.length - 1; i++) {
+                const a = simp[i];
+                const b = simp[i + 1];
+                const clearance = info.w * 0.5 + 0.5;
+                const seg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], clearance, isMajor };
+                const pad = isMajor ? clearance + 1.5 : clearance;
+                infraSegGrid.insert([
+                  Math.min(a[0], b[0]) - pad,
+                  Math.min(a[1], b[1]) - pad,
+                  Math.max(a[0], b[0]) + pad,
+                  Math.max(a[1], b[1]) + pad,
+                ], seg);
+              }
+            }
+          }
           if (info.priority >= 3 && !seenRoadIds.has(roadRec.id)) {
             seenRoadIds.add(roadRec.id);
             spineRoads.push({ ...roadRec, district: reg.slug });
@@ -605,7 +1006,21 @@ function main() {
         const simp = simplifyLine(ptsXZ, 4.0);
         if (simp.length >= 2) {
           const railRec = { id: wid, n: tags.name || '', p: simp.flat() };
-          if (inside) rails.push(railRec);
+          if (inside) {
+            rails.push(railRec);
+            for (let i = 0; i < simp.length - 1; i++) {
+              const a = simp[i];
+              const b = simp[i + 1];
+              const clearance = 3.4;
+              const seg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], clearance, isMajor: false };
+              infraSegGrid.insert([
+                Math.min(a[0], b[0]) - clearance,
+                Math.min(a[1], b[1]) - clearance,
+                Math.max(a[0], b[0]) + clearance,
+                Math.max(a[1], b[1]) + clearance,
+              ], seg);
+            }
+          }
           if (!seenRailIds.has(railRec.id)) {
             seenRailIds.add(railRec.id);
             spineRails.push(railRec);
@@ -620,7 +1035,23 @@ function main() {
         const simp = simplifyLine(ptsXZ, 5.0);
         if (simp.length >= 2) {
           const wRec = { id: wid, k: tags.waterway, w, n: tags.name || '', p: simp.flat() };
-          if (inside) waterways.push(wRec);
+          if (inside) {
+            waterways.push(wRec);
+            if (tags.waterway === 'river' || tags.waterway === 'canal') {
+              const clearance = w * 0.5 + 1.0;
+              for (let i = 0; i < simp.length - 1; i++) {
+                const a = simp[i];
+                const b = simp[i + 1];
+                const seg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], clearance, isMajor: false };
+                infraSegGrid.insert([
+                  Math.min(a[0], b[0]) - clearance,
+                  Math.min(a[1], b[1]) - clearance,
+                  Math.max(a[0], b[0]) + clearance,
+                  Math.max(a[1], b[1]) + clearance,
+                ], seg);
+              }
+            }
+          }
           if (tags.waterway === 'river' && !seenWaterIds.has(wRec.id)) {
             seenWaterIds.add(wRec.id);
             spineWaterways.push(wRec);
@@ -637,6 +1068,10 @@ function main() {
             const area = ringCentroidAndArea(simp).area;
             if (area >= 400) {
               landPolys.push({ id: wid, t: landCls, n: tags.name || '', r: simp.flat(), a: Math.round(area) });
+              if (landCls === 'water') {
+                const wp = makePolyEntry(ensureCCW(simp.slice(0, -1)));
+                waterPolyGrid.insert(wp.aabb, wp);
+              }
             }
           }
         }
@@ -658,8 +1093,10 @@ function main() {
         else if (heightSource === 'osm:levels') heightCounts.osmLevels++;
         else heightCounts.estimated++;
 
-        buildings.push({
+        const bTag = (tags.building || '').toLowerCase();
+        const bRec = {
           id: wid,
+          src: 'osm',
           k: kind,
           h,
           hs: heightSource,
@@ -669,20 +1106,24 @@ function main() {
           cx: +ca.cx.toFixed(1),
           cz: +ca.cz.toFixed(1),
           r: ring.flat(),
-        });
+          _genericKind: bTag === 'yes' || bTag === '',
+          _hasOsmRoof: Boolean(tags['roof:shape']),
+          _enriched: false,
+          _districtIdx: districtDataList.length,
+        };
+        buildings.push(bRec);
+        osmById.set(wid, bRec);
+        const polyEntry = makePolyEntry(ensureCCW(ring), { bRec });
+        osmBldgGrid.insert(polyEntry.aabb, polyEntry);
       }
     }
 
-    const districtPayload = {
-      schema: 'purwokertosim.district.v1',
-      slug: reg.slug,
-      name: reg.name,
-      kind: reg.kind,
-      adminLevel: reg.adminLevel,
-      boundarySource: reg.boundarySource,
-      villageCount: reg.villageCount,
-      boundary: outerRingsXZ.map((r) => simplifyLine(r, 12.0).flat()),
-      centroid: roundPt(cx, cz, 1),
+    districtDataList.push({
+      reg,
+      villageRingsXZ,
+      outerRingsXZ,
+      cx,
+      cz,
       areaKm2: +(totalAreaM2 / 1e6).toFixed(2),
       elevation: {
         minM: +eleMin.toFixed(1),
@@ -695,44 +1136,426 @@ function main() {
       landPolys,
       buildings,
       namedPoints,
+      heightCounts,
+      osmBuildings: buildings.length,
+      overtureEnriched: 0,
+      overtureAdded: 0,
+      overtureRejected: { bespoke: 0, roadRailWater: 0, selfDup: 0, sliverOrSmall: 0 },
+    });
+  }
+
+  // Insert bespoke landmark polygons into bespokeGrid
+  for (const sh of Object.values(bespokeShapes)) {
+    const pe = makePolyEntry(ensureCCW(flatToRing(sh.r)), { id: sh.id });
+    bespokeGrid.insert(pe.aabb, pe);
+  }
+
+  // 6. Merge Overture Maps Foundation buildings (dedup + non-destructive enrich + gap-fill)
+  let overtureMeta = {
+    release: null,
+    license: 'ODbL (Overture Maps Foundation Buildings theme; GERS IDs CDLA-Permissive-2.0)',
+    rawFile: 'data/raw/overture/buildings-banyumas.raw.geojson',
+    rawSha256: null,
+    rawFeatureCount: 0,
+    rejectedOutside6Regions: 0,
+    rejectedSliverOrSmall: 0,
+    rejectedBespokeGlobal: 0,
+    totals: { osmBuildings: 0, overtureEnriched: 0, overtureAdded: 0, totalAfterDedup: 0 },
+  };
+
+  if (fs.existsSync(OVERTURE_RAW_PATH)) {
+    const manifest = fs.existsSync(MANIFEST_PATH) ? JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')) : { files: {} };
+    const mEntry = manifest.files?.[overtureMeta.rawFile];
+    overtureMeta.release = mEntry?.release || null;
+    overtureMeta.rawSha256 = mEntry?.sha256 || null;
+
+    console.log(`[compile] Reading Overture raw buildings: ${OVERTURE_RAW_PATH}`);
+    const ovRaw = JSON.parse(fs.readFileSync(OVERTURE_RAW_PATH, 'utf8'));
+    overtureMeta.release = overtureMeta.release || ovRaw.metadata?.release || null;
+    overtureMeta.rawFeatureCount = (ovRaw.features || []).length;
+
+    const candidates = [];
+    for (let fi = 0; fi < (ovRaw.features || []).length; fi++) {
+      const f = ovRaw.features[fi];
+      const g = f.geometry;
+      if (!g) continue;
+      const props = f.properties || {};
+      const ovId = String(props.id || f.id || `ov_${fi}`);
+      const { osmSourceId, ovSrc } = parseOvertureSources(props.sources);
+
+      const polys =
+        g.type === 'Polygon' && Array.isArray(g.coordinates?.[0])
+          ? [g.coordinates[0]]
+          : g.type === 'MultiPolygon' && Array.isArray(g.coordinates)
+            ? g.coordinates.map((p) => p?.[0]).filter((r) => Array.isArray(r) && r.length >= 4)
+            : [];
+
+      for (let pi = 0; pi < polys.length; pi++) {
+        const rawRing = polys[pi];
+        const ptsXZ = rawRing.map((c) => roundPt(...toXZ(c[0], c[1]), 1));
+        if (ptsXZ.length >= 2 && samePt(ptsXZ[0], ptsXZ[ptsXZ.length - 1], 0.5)) ptsXZ.pop();
+        if (ptsXZ.length < 3) {
+          overtureMeta.rejectedSliverOrSmall++;
+          continue;
+        }
+        const ccw = ensureCCW(ptsXZ);
+        const pe = makePolyEntry(ccw);
+        const perim = ringPerimeter(ccw);
+        const effW = perim > 0 ? (2 * pe.area) / perim : 0;
+        const effL = perim * 0.5 - effW;
+        if (
+          pe.area < 12 ||
+          (effW < 2.2 && effL / Math.max(0.2, effW) > 4.5) ||
+          (effW < 1.8 && perim > 28)
+        ) {
+          overtureMeta.rejectedSliverOrSmall++;
+          continue;
+        }
+        candidates.push({
+          ...pe,
+          ovId,
+          pieceIdx: pi,
+          ovSrc,
+          osmSourceId,
+          props,
+        });
+      }
+    }
+
+    // Deterministic sort: higher-trust source first, larger footprint first, then id
+    candidates.sort((a, b) => {
+      const ra = SRC_RANK[a.ovSrc] ?? 4;
+      const rb = SRC_RANK[b.ovSrc] ?? 4;
+      if (ra !== rb) return ra - rb;
+      if (b.area !== a.area) return b.area - a.area;
+      const cmp = a.ovId.localeCompare(b.ovId);
+      return cmp !== 0 ? cmp : a.pieceIdx - b.pieceIdx;
+    });
+
+    const acceptedOvGrid = createSpatialGrid(32);
+
+    const findOwningDistrictIdx = (cx, cz) => {
+      for (let i = 0; i < districtDataList.length; i++) {
+        if (pointInRings(cx, cz, districtDataList[i].villageRingsXZ)) return i;
+      }
+      return -1;
     };
 
-    const distPath = path.join(DISTRICTS_OUT, `${reg.slug}.json`);
+    const applyEnrichment = (osm, props, dObj) => {
+      let changed = false;
+      const rawH = Number(props.height);
+      const floors = Number(props.num_floors);
+      if (osm.hs === 'estimated') {
+        if (Number.isFinite(rawH) && rawH >= 2.2 && rawH <= 200) {
+          osm.h = +rawH.toFixed(1);
+          osm.hs = 'overture:height';
+          dObj.heightCounts.estimated--;
+          dObj.heightCounts.overtureHeight++;
+          changed = true;
+        } else if (Number.isFinite(floors) && floors >= 1 && floors <= 40) {
+          osm.h = +(floors * 3.25 + 0.8).toFixed(1);
+          osm.hs = 'overture:floors';
+          dObj.heightCounts.estimated--;
+          dObj.heightCounts.overtureFloors++;
+          changed = true;
+        }
+      }
+      if (osm._genericKind && (props.class || props.subtype)) {
+        const mapped = mapOvertureKind(props.class, props.subtype, dObj.reg.slug, props.names?.primary || osm.n);
+        if (mapped !== 'residential' && mapped !== osm.k) {
+          osm.k = mapped;
+          osm._genericKind = false;
+          changed = true;
+        }
+      }
+      if (!osm._hasOsmRoof && props.roof_shape) {
+        const mr = mapOvertureRoof(props.roof_shape);
+        if (mr && mr !== osm.rf) {
+          osm.rf = mr;
+          osm._hasOsmRoof = true;
+          changed = true;
+        }
+      }
+      if (!osm.n && props.names?.primary) {
+        osm.n = String(props.names.primary).trim();
+        changed = true;
+      }
+      if (!osm.rc && isHexColor(props.roof_color)) {
+        osm.rc = props.roof_color.trim().toLowerCase();
+        changed = true;
+      }
+      if (!osm.fc && isHexColor(props.facade_color)) {
+        osm.fc = props.facade_color.trim().toLowerCase();
+        changed = true;
+      }
+      if (changed && !osm._enriched) {
+        osm._enriched = true;
+        dObj.overtureEnriched++;
+      }
+    };
+
+    for (let ci = 0; ci < candidates.length; ci++) {
+      const ov = candidates[ci];
+
+      // Rule 1: Exact OSM source ID match
+      if (ov.osmSourceId && BESPOKE_SET.has(ov.osmSourceId)) {
+        const dIdx = findOwningDistrictIdx(ov.cx, ov.cz);
+        if (dIdx >= 0) districtDataList[dIdx].overtureRejected.bespoke++;
+        overtureMeta.rejectedBespokeGlobal++;
+        continue;
+      }
+      if (ov.osmSourceId && osmById.has(ov.osmSourceId)) {
+        const osm = osmById.get(ov.osmSourceId);
+        applyEnrichment(osm, ov.props, districtDataList[osm._districtIdx]);
+        continue;
+      }
+
+      // Rule 2: Spatial polygon overlap vs all compiled OSM buildings
+      const nearbyOsm = osmBldgGrid.query(ov.aabb, 0);
+      let bestOsm = null;
+      let bestIou = 0;
+      let bestMinOv = 0;
+      for (let i = 0; i < nearbyOsm.length; i++) {
+        const om = nearbyOsm[i];
+        const inter = polyIntersectionArea(ov, om);
+        if (inter <= 0) continue;
+        const union = ov.area + om.area - inter;
+        const iou = union > 0 ? inter / union : 0;
+        const minOv = inter / Math.min(ov.area, om.area);
+        const centroidHit =
+          iou >= 0.2 ||
+          minOv >= 0.4 ||
+          (minOv >= 0.25 && (pointInRing(ov.cx, ov.cz, om.ring) || pointInRing(om.cx, om.cz, ov.ring)));
+        if (!centroidHit) continue;
+        if (
+          iou > bestIou ||
+          (Math.abs(iou - bestIou) < 1e-6 && minOv > bestMinOv) ||
+          (Math.abs(iou - bestIou) < 1e-6 && Math.abs(minOv - bestMinOv) < 1e-6 && bestOsm && om.bRec.id < bestOsm.bRec.id)
+        ) {
+          bestOsm = om;
+          bestIou = iou;
+          bestMinOv = minOv;
+        }
+      }
+      if (bestOsm) {
+        applyEnrichment(bestOsm.bRec, ov.props, districtDataList[bestOsm.bRec._districtIdx]);
+        continue;
+      }
+
+      // Rule 3: Gap-fill eligibility — district membership
+      const dIdx = findOwningDistrictIdx(ov.cx, ov.cz);
+      if (dIdx < 0) {
+        overtureMeta.rejectedOutside6Regions++;
+        continue;
+      }
+      const dObj = districtDataList[dIdx];
+
+      // Bespoke landmark compound guard
+      let hitsBespoke = false;
+      for (let i = 0; i < TIER_A_AABBS.length; i++) {
+        const bx = TIER_A_AABBS[i];
+        if (ov.cx >= bx[0] && ov.cx <= bx[2] && ov.cz >= bx[1] && ov.cz <= bx[3]) {
+          hitsBespoke = true;
+          break;
+        }
+      }
+      if (!hitsBespoke) {
+        const bMatches = bespokeGrid.query(ov.aabb, 0);
+        for (let i = 0; i < bMatches.length; i++) {
+          if (polyIntersectionArea(ov, bMatches[i]) > 0.5) {
+            hitsBespoke = true;
+            break;
+          }
+        }
+      }
+      if (hitsBespoke) {
+        dObj.overtureRejected.bespoke++;
+        overtureMeta.rejectedBespokeGlobal++;
+        continue;
+      }
+
+      // Road / rail / waterway / water polygon clearance guard
+      let hitsInfra = false;
+      const waterMatches = waterPolyGrid.query(ov.aabb, 0);
+      for (let i = 0; i < waterMatches.length; i++) {
+        if (polyIntersectionArea(ov, waterMatches[i]) > 1.0) {
+          hitsInfra = true;
+          break;
+        }
+      }
+      if (!hitsInfra) {
+        const segMatches = infraSegGrid.query(ov.aabb, 0);
+        for (let i = 0; i < segMatches.length; i++) {
+          const seg = segMatches[i];
+          const need = seg.isMajor && ov.area < 70 ? seg.clearance + 1.5 : seg.clearance;
+          if (distPolyToSeg(ov.ring, seg.ax, seg.az, seg.bx, seg.bz) < need) {
+            hitsInfra = true;
+            break;
+          }
+        }
+      }
+      if (hitsInfra) {
+        dObj.overtureRejected.roadRailWater++;
+        continue;
+      }
+
+      // Overture-vs-Overture self-deduplication
+      const ovMatches = acceptedOvGrid.query(ov.aabb, 0);
+      let isSelfDup = false;
+      for (let i = 0; i < ovMatches.length; i++) {
+        const other = ovMatches[i];
+        const inter = polyIntersectionArea(ov, other);
+        if (inter <= 0) continue;
+        const union = ov.area + other.area - inter;
+        const iou = union > 0 ? inter / union : 0;
+        const minOv = inter / Math.min(ov.area, other.area);
+        if (iou >= 0.2 || minOv >= 0.4) {
+          isSelfDup = true;
+          break;
+        }
+      }
+      if (isSelfDup) {
+        dObj.overtureRejected.selfDup++;
+        continue;
+      }
+
+      // Accept verified Overture building!
+      const idSeed = ov.pieceIdx ? `${ov.ovId}:${ov.pieceIdx}` : ov.ovId;
+      const detId = `ov_${crypto.createHash('sha1').update(idSeed).digest('hex').slice(0, 10)}`;
+      const ovName = ov.props.names?.primary ? String(ov.props.names.primary).trim() : '';
+      const kind = mapOvertureKind(ov.props.class, ov.props.subtype, dObj.reg.slug, ovName);
+      const rawH = ov.props.height != null ? Number(ov.props.height) : NaN;
+      const numFloors = ov.props.num_floors != null ? Number(ov.props.num_floors) : NaN;
+      const { h, heightSource, rf, v } = estimateHeightAndRoof(
+        kind,
+        detId,
+        dObj.reg.slug,
+        ov.area,
+        rawH,
+        numFloors,
+        ov.props.roof_shape || null
+      );
+      if (heightSource === 'overture:height') dObj.heightCounts.overtureHeight++;
+      else if (heightSource === 'overture:floors') dObj.heightCounts.overtureFloors++;
+      else dObj.heightCounts.estimated++;
+
+      const bOut = {
+        id: detId,
+        src: 'overture',
+        ovSrc: ov.ovSrc,
+        k: kind,
+        h,
+        hs: heightSource,
+        rf,
+        v,
+        n: ovName,
+        cx: +ov.cx.toFixed(1),
+        cz: +ov.cz.toFixed(1),
+        r: ov.ring.flat(),
+      };
+      if (isHexColor(ov.props.roof_color)) bOut.rc = ov.props.roof_color.trim().toLowerCase();
+      if (isHexColor(ov.props.facade_color)) bOut.fc = ov.props.facade_color.trim().toLowerCase();
+
+      dObj.buildings.push(bOut);
+      dObj.overtureAdded++;
+      acceptedOvGrid.insert(ov.aabb, ov);
+    }
+
+    console.log(
+      `[compile] Overture merge complete: raw=${overtureMeta.rawFeatureCount}, candidates=${candidates.length}, outside6=${overtureMeta.rejectedOutside6Regions}, sliver=${overtureMeta.rejectedSliverOrSmall}, bespoke=${overtureMeta.rejectedBespokeGlobal}`
+    );
+  } else {
+    console.warn(`[compile] No raw Overture file found at ${OVERTURE_RAW_PATH}; compiling OSM-only.`);
+  }
+
+  // 7. Write per-district payloads & world-index.json
+  const districtSummaries = [];
+  for (const d of districtDataList) {
+    // Strip internal temporary fields before serialization
+    const cleanBuildings = d.buildings.map((b) => {
+      if (b._genericKind === undefined && b._hasOsmRoof === undefined && b._enriched === undefined && b._districtIdx === undefined) {
+        return b;
+      }
+      const { _genericKind, _hasOsmRoof, _enriched, _districtIdx, ...clean } = b;
+      return clean;
+    });
+
+    const districtPayload = {
+      schema: 'purwokertosim.district.v1',
+      slug: d.reg.slug,
+      name: d.reg.name,
+      kind: d.reg.kind,
+      adminLevel: d.reg.adminLevel,
+      boundarySource: d.reg.boundarySource,
+      villageCount: d.reg.villageCount,
+      boundary: d.outerRingsXZ.map((r) => simplifyLine(r, 12.0).flat()),
+      centroid: roundPt(d.cx, d.cz, 1),
+      areaKm2: d.areaKm2,
+      elevation: d.elevation,
+      roads: d.roads,
+      rails: d.rails,
+      waterways: d.waterways,
+      landPolys: d.landPolys,
+      buildings: cleanBuildings,
+      namedPoints: d.namedPoints,
+    };
+
+    const distPath = path.join(DISTRICTS_OUT, `${d.reg.slug}.json`);
     const distText = JSON.stringify(districtPayload);
     fs.writeFileSync(distPath, distText, 'utf8');
 
-    const counts = {
-      roads: roads.length,
-      rails: rails.length,
-      waterways: waterways.length,
-      landPolys: landPolys.length,
-      buildings: buildings.length,
-      namedPoints: namedPoints.length,
+    const totalAfterDedup = cleanBuildings.length;
+    const ovStats = {
+      osmBuildings: d.osmBuildings,
+      overtureEnriched: d.overtureEnriched,
+      overtureAdded: d.overtureAdded,
+      totalAfterDedup,
+      overtureRejected: d.overtureRejected,
     };
-    const osmGapReport = buildOsmGapReport(reg, districtPayload.areaKm2, counts, heightCounts, districtPayload.elevation);
+    const counts = {
+      roads: d.roads.length,
+      rails: d.rails.length,
+      waterways: d.waterways.length,
+      landPolys: d.landPolys.length,
+      buildings: totalAfterDedup,
+      osmBuildings: d.osmBuildings,
+      overtureEnriched: d.overtureEnriched,
+      overtureAdded: d.overtureAdded,
+      totalAfterDedup,
+      namedPoints: d.namedPoints.length,
+    };
+    const osmGapReport = buildOsmGapReport(d.reg, d.areaKm2, counts, d.heightCounts, d.elevation, ovStats);
+
+    overtureMeta.totals.osmBuildings += d.osmBuildings;
+    overtureMeta.totals.overtureEnriched += d.overtureEnriched;
+    overtureMeta.totals.overtureAdded += d.overtureAdded;
+    overtureMeta.totals.totalAfterDedup += totalAfterDedup;
 
     districtSummaries.push({
-      slug: reg.slug,
-      name: reg.name,
-      kind: reg.kind,
-      urbanCore: reg.urbanCore,
-      adminLevel: reg.adminLevel,
-      boundarySource: reg.boundarySource,
-      villageCount: reg.villageCount,
-      boundary: outerRingsXZ.map((r) => simplifyLine(r, 16.0).flat()),
-      centroid: roundPt(cx, cz, 1),
-      areaKm2: districtPayload.areaKm2,
-      elevation: districtPayload.elevation,
+      slug: d.reg.slug,
+      name: d.reg.name,
+      kind: d.reg.kind,
+      urbanCore: d.reg.urbanCore,
+      adminLevel: d.reg.adminLevel,
+      boundarySource: d.reg.boundarySource,
+      villageCount: d.reg.villageCount,
+      boundary: d.outerRingsXZ.map((r) => simplifyLine(r, 16.0).flat()),
+      centroid: roundPt(d.cx, d.cz, 1),
+      areaKm2: d.areaKm2,
+      elevation: d.elevation,
       counts,
       osmGapReport,
-      file: `/data/districts/${reg.slug}.json`,
+      file: `/data/districts/${d.reg.slug}.json`,
       sizeKB: +(Buffer.byteLength(distText, 'utf8') / 1024).toFixed(1),
     });
 
     console.log(
-      `[compile] ${reg.slug}: area=${districtPayload.areaKm2} km², ele=${districtPayload.elevation.minM}..${districtPayload.elevation.maxM}m, roads=${roads.length}, bldgs=${buildings.length} (${osmGapReport.buildingsPerKm2}/km²), land=${landPolys.length}, water=${waterways.length} (${(Buffer.byteLength(distText, 'utf8') / 1024).toFixed(0)} KB)`
+      `[compile] ${d.reg.slug}: area=${d.areaKm2} km², ele=${d.elevation.minM}..${d.elevation.maxM}m, OSM=${d.osmBuildings}, enriched=${d.overtureEnriched}, +Overture=${d.overtureAdded}, total=${totalAfterDedup} (${osmGapReport.buildingsPerKm2}/km²), rej={besp:${d.overtureRejected.bespoke},infra:${d.overtureRejected.roadRailWater},dup:${d.overtureRejected.selfDup}}, size=${(Buffer.byteLength(distText, 'utf8') / 1024).toFixed(0)} KB`
     );
   }
+  console.log(
+    `[compile] TOTAL: OSM=${overtureMeta.totals.osmBuildings}, enriched=${overtureMeta.totals.overtureEnriched}, +Overture=${overtureMeta.totals.overtureAdded}, totalAfterDedup=${overtureMeta.totals.totalAfterDedup}`
+  );
 
   const bespokePayload = {
     schema: 'purwokertosim.bespoke.v1',
@@ -753,10 +1576,12 @@ function main() {
     projection: terrainOut.projection,
     attribution: {
       osm: '© OpenStreetMap contributors (ODbL)',
+      overture: 'Overture Maps Foundation (Buildings theme: ODbL; GERS/metadata: CDLA-Permissive-2.0; sources: OSM, Microsoft, Google Open Buildings)',
       boundaries: 'BPS / Kemendagri via HDX cod-ab-idn (CC BY-IGO)',
-      dem: 'Copernicus DEM (EU Copernicus via Open-Meteo)',
+      dem: 'Copernicus DEM GLO-30 (EU Copernicus AWS Open Data)',
       reference: 'Struktur terinspirasi JakSim (MIT, Alexsys / alexandephilia)',
     },
+    overture: overtureMeta,
     slametSummit: terrainOut.slametSummit,
     districts: districtSummaries,
     verifiedLandmarks,

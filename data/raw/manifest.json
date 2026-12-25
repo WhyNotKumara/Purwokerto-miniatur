@@ -176,7 +176,24 @@
       "grid": "96x120",
       "minElevationM": 13,
       "maxElevationM": 3398.88
+    },
+    "data/raw/overture/buildings-banyumas.raw.geojson": {
+      "kind": "overture-buildings",
+      "sourceUrl": "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/2026-12-16.0/theme=buildings/type=building/part-00322-59e9fc1e-a284-58b4-8fde-a282226a55e2-c000.zstd.parquet",
+      "release": "2026-12-16.0",
+      "bbox": {
+        "west": 109.188,
+        "south": -7.482,
+        "east": 109.285,
+        "north": -7.24
+      },
+      "license": "ODbL (Overture Maps Foundation Buildings theme; GERS IDs CDLA-Permissive-2.0)",
+      "featureCount": 245296,
+      "bytes": 89576206,
+      "bytesMB": 89.58,
+      "sha256": "cb0f601a1bfef3d7112269a545135a693951a323df11ba5b4309fc1640b0db29",
+      "downloadedAt": "2026-12-25T11:42:58.103Z"
     }
   },
-  "updatedAt": "2026-12-25T10:07:41.297Z"
+  "updatedAt": "2026-12-25T11:42:58.104Z"
 }

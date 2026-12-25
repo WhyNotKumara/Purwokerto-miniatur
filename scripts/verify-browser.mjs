@@ -14,6 +14,7 @@ import { chromium } from 'playwright-core';
 const OUT_DIR =
   process.argv[2] ||
   'C:\\Users\\marsa_kumara\\.gemini\\antigravity-cli\\brain\\1db35e28-4838-4080-8518-e0a8b2c3e7f9';
+const PREFIX = process.argv[3] || 'purwokertosim-t1';
 const URL = 'http://127.0.0.1:8098/';
 const CHROME_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -106,11 +107,11 @@ async function main() {
     }
 
     const captures = [
-      { preset: 'overview', file: 'purwokertosim-v02-overview-6wilayah.png' },
-      { preset: 'alun', file: 'purwokertosim-v02-alun-masjid.png' },
-      { preset: 'rita', file: 'purwokertosim-v02-rita-supermall.png' },
-      { preset: 'dukuhwaluh', file: 'purwokertosim-v02-dukuhwaluh-ump.png' },
-      { preset: 'baturraden', file: 'purwokertosim-v02-baturraden-slamet.png' },
+      { preset: 'overview', file: `${PREFIX}-overview-6wilayah.png` },
+      { preset: 'alun', file: `${PREFIX}-alun-masjid.png` },
+      { preset: 'rita', file: `${PREFIX}-rita-supermall.png` },
+      { preset: 'dukuhwaluh', file: `${PREFIX}-dukuhwaluh-ump.png` },
+      { preset: 'baturraden', file: `${PREFIX}-baturraden-slamet.png` },
     ];
 
     for (const cap of captures) {

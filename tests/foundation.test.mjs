@@ -148,3 +148,31 @@ test('all 7 Tier A research dossiers exist and explicitly mark UNKNOWN items', (
     assert.ok(/UNKNOWN/.test(txt), `Research dossier ${f} must explicitly mark unverified details UNKNOWN`);
   }
 });
+
+test('world-index records Overture attribution, totals, and per-district dedup accounting', () => {
+  const wi = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'data', 'world-index.json'), 'utf8'));
+  assert.ok(/Overture Maps/i.test(wi.attribution?.overture || ''), 'missing Overture attribution');
+  assert.ok(/ODbL/i.test(wi.attribution?.overture || ''), 'Overture attribution must cite ODbL');
+  assert.ok(wi.overture?.totals, 'missing world-index overture.totals');
+
+  let sumOsm = 0;
+  let sumEnriched = 0;
+  let sumAdded = 0;
+  let sumTotal = 0;
+  for (const d of wi.districts) {
+    const c = d.counts;
+    assert.equal(c.osmBuildings + c.overtureAdded, c.totalAfterDedup, `${d.slug} counts dedup sum mismatch`);
+    assert.equal(d.osmGapReport.osmBuildings, c.osmBuildings);
+    assert.equal(d.osmGapReport.overtureAdded, c.overtureAdded);
+    assert.equal(d.osmGapReport.overtureEnriched, c.overtureEnriched);
+    assert.equal(d.osmGapReport.totalAfterDedup, c.totalAfterDedup);
+    sumOsm += c.osmBuildings;
+    sumEnriched += c.overtureEnriched;
+    sumAdded += c.overtureAdded;
+    sumTotal += c.totalAfterDedup;
+  }
+  assert.equal(wi.overture.totals.osmBuildings, sumOsm);
+  assert.equal(wi.overture.totals.overtureEnriched, sumEnriched);
+  assert.equal(wi.overture.totals.overtureAdded, sumAdded);
+  assert.equal(wi.overture.totals.totalAfterDedup, sumTotal);
+});

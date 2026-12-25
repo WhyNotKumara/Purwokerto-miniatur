@@ -8,6 +8,7 @@
   "scripts": {
     "fetch:osm": "node scripts/fetch-purwokerto-osm.mjs",
     "fetch:dem": "node scripts/fetch-purwokerto-dem.mjs",
+    "fetch:overture": "node scripts/fetch-overture-banyumas.mjs",
     "compile:world": "node scripts/compile-world.mjs",
     "dev": "vite --host 127.0.0.1 --port 8098",
     "build": "vite build",

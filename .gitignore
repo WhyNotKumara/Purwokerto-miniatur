@@ -10,3 +10,4 @@ Thumbs.db
 data/raw/osm/*.raw.json
 !data/raw/osm/landmarks.raw.json
 data/raw/dem/*.tif
+data/raw/overture/*.raw.geojson

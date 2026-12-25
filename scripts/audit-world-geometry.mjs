@@ -89,7 +89,12 @@ const RESEARCH_DOSSIERS = [
 const VALID_ROOFS = new Set(['flat', 'gable', 'hip']);
 
 const bySlug = new Map((wi.districts || []).map((d) => [d.slug, d]));
+const globalSeenIds = new Set();
 let totalBuildings = 0;
+
+if (!wi.attribution?.overture || !/Overture Maps/i.test(wi.attribution.overture) || !/ODbL/i.test(wi.attribution.overture)) {
+  errors.push('world-index.json missing valid attribution.overture mentioning Overture Maps and ODbL');
+}
 
 for (const slug of REQUIRED) {
   const d = bySlug.get(slug);
@@ -101,13 +106,21 @@ for (const slug of REQUIRED) {
   if (!gap || typeof gap !== 'object') {
     errors.push(`${slug}: missing osmGapReport in world-index.json`);
   } else {
-    for (const k of ['areaKm2', 'buildings', 'buildingsPerKm2', 'roads', 'landPolys', 'waterways']) {
-      if (!Number.isFinite(gap[k])) {
+    for (const k of ['areaKm2', 'buildings', 'buildingsPerKm2', 'roads', 'landPolys', 'waterways', 'osmBuildings', 'overtureEnriched', 'overtureAdded', 'totalAfterDedup']) {
+      if (!Number.isFinite(gap[k]) || gap[k] < 0) {
         errors.push(`${slug}: invalid osmGapReport.${k} (${gap[k]})`);
       }
     }
     if (!Array.isArray(gap.notes) || gap.notes.length === 0) {
       errors.push(`${slug}: osmGapReport.notes must be a non-empty array`);
+    }
+    if (gap.osmBuildings + gap.overtureAdded !== gap.totalAfterDedup) {
+      errors.push(`${slug}: osmBuildings (${gap.osmBuildings}) + overtureAdded (${gap.overtureAdded}) !== totalAfterDedup (${gap.totalAfterDedup})`);
+    }
+  }
+  for (const k of ['osmBuildings', 'overtureEnriched', 'overtureAdded', 'totalAfterDedup']) {
+    if (!Number.isFinite(d.counts?.[k]) || d.counts[k] < 0) {
+      errors.push(`${slug}: invalid counts.${k} (${d.counts?.[k]})`);
     }
   }
 
@@ -123,11 +136,19 @@ for (const slug of REQUIRED) {
   if (!Number.isFinite(dd.centroid?.[0]) || !Number.isFinite(dd.centroid?.[1])) {
     errors.push(`${slug}: invalid centroid`);
   }
+  if (gap && dd.buildings.length !== gap.totalAfterDedup) {
+    errors.push(`${slug}: buildings length (${dd.buildings.length}) !== totalAfterDedup (${gap.totalAfterDedup})`);
+  }
 
   const dupIds = [];
   const uniqueHeights = new Set();
+  const badSrc = [];
+  const crossDup = [];
   for (const b of dd.buildings || []) {
     if (BESPOKE_SET.has(b.id)) dupIds.push(b.id);
+    if (globalSeenIds.has(b.id)) crossDup.push(b.id);
+    else globalSeenIds.add(b.id);
+    if (b.src !== 'osm' && b.src !== 'overture') badSrc.push(`${b.id}:${b.src}`);
     if (!Number.isFinite(b.h) || b.h <= 0) errors.push(`${slug}: invalid building height for ${b.id}`);
     else uniqueHeights.add(b.h);
     if (!VALID_ROOFS.has(b.rf)) errors.push(`${slug}: invalid roof type "${b.rf}" for ${b.id}`);
@@ -136,10 +157,20 @@ for (const slug of REQUIRED) {
   if (dupIds.length > 0) {
     errors.push(`${slug}: ${dupIds.length} bespoke ID(s) leaked into generic buildings (${dupIds.join(', ')})`);
   }
+  if (crossDup.length > 0) {
+    errors.push(`${slug}: ${crossDup.length} duplicate building ID(s) across districts (e.g. ${crossDup.slice(0, 5).join(', ')})`);
+  }
+  if (badSrc.length > 0) {
+    errors.push(`${slug}: ${badSrc.length} building(s) with invalid src (e.g. ${badSrc.slice(0, 5).join(', ')})`);
+  }
   if (uniqueHeights.size < 10) {
     errors.push(`${slug}: building heights appear uniform (only ${uniqueHeights.size} distinct values)`);
   }
   totalBuildings += (dd.buildings || []).length;
+}
+
+if (wi.overture?.totals?.totalAfterDedup !== totalBuildings) {
+  errors.push(`world-index.json overture.totals.totalAfterDedup (${wi.overture?.totals?.totalAfterDedup}) !== totalBuildings (${totalBuildings})`);
 }
 
 if (totalBuildings < 80000) {
@@ -210,4 +241,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`[audit:geo] OK — 6/6 districts (${totalBuildings} buildings, osmGapReport + bespoke-shapes + 7 dossiers verified), DEM ${dem.minElevationM}..${dem.maxElevationM}m, Gunung Slamet ${dem.slametSummit.elevationM} mdpl north of Baturraden.`);
+console.log(`[audit:geo] OK — 6/6 districts (${totalBuildings} buildings, OSM=${wi.overture?.totals?.osmBuildings ?? '?'}, Overture+=${wi.overture?.totals?.overtureAdded ?? '?'}, enriched=${wi.overture?.totals?.overtureEnriched ?? '?'}, osmGapReport + bespoke-shapes + 7 dossiers verified), DEM ${dem.minElevationM}..${dem.maxElevationM}m, Gunung Slamet ${dem.slametSummit.elevationM} mdpl north of Baturraden.`);
