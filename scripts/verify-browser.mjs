@@ -5,10 +5,8 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 
 /**
- * Headless Chrome WebGL2 verification script for PurwokertoSim v0.2
- * Full 6-region diorama (~85k+ buildings) + Tier A landmarks.
- * Saves 5 full-window 1440x900 oblique screenshots to the artifact directory
- * (zero temporary screenshots inside D:\PurwokertoMiniatur per AGENTS.md Rule 8).
+ * Headless Chrome WebGL2 verification of the six-region diorama and Tier A sites.
+ * Optional positional arguments after the output directory and prefix select presets.
  */
 
 const OUT_DIR =
@@ -88,11 +86,16 @@ async function main() {
       const c = document.getElementById('scene-canvas');
       const api = window.__PURWOKERTOSIM_API;
       const stats = api?.getStats?.() || null;
+      const districts = performance.getEntriesByType('resource')
+        .filter((entry) => /\/data\/districts\/[^/]+\.json$/.test(entry.name));
       return {
         mode: api?.getMode?.(),
         stats,
         loadedDistricts: stats?.loadedDistricts ?? api?.getLoadedDistricts?.() ?? [],
         hasWebGL2: !!c?.getContext('webgl2'),
+        progressiveDistrictLoads: districts.length === 6
+          && districts.every((entry, i) => i === 0 || entry.startTime >= districts[i - 1].responseEnd),
+        jsHeapMiB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
       };
     });
     console.log('[verify] Runtime status:', JSON.stringify(status, null, 2));
@@ -103,8 +106,10 @@ async function main() {
       : Number(status.loadedDistricts || 0);
     if (loadedCount !== 6) throw new Error(`Expected 6 districts loaded, got ${loadedCount}`);
     const totalBuildings = Number(status.stats?.totalBuildings || 0);
-    if (totalBuildings < 80000) {
-      throw new Error(`Expected >= 80000 rendered buildings (no 10k cap), got ${totalBuildings}`);
+    const world = JSON.parse(fs.readFileSync('public/data/world-index.json', 'utf8'));
+    const expected = world.districts.reduce((sum, district) => sum + district.counts.buildings, 0);
+    if (totalBuildings !== expected || !status.progressiveDistrictLoads) {
+      throw new Error(`Expected six sequential district loads and ${expected} rendered buildings, got ${totalBuildings}`);
     }
 
     const captures = [
@@ -114,6 +119,7 @@ async function main() {
       { preset: 'overview', file: `${PREFIX}-overview-6wilayah.png` },
       { preset: 'alun', file: `${PREFIX}-alun-masjid.png` },
       { preset: 'rita', file: `${PREFIX}-rita-supermall.png` },
+      { preset: 'unsoed', file: `${PREFIX}-rektorat-unsoed.png` },
       { preset: 'dukuhwaluh', file: `${PREFIX}-dukuhwaluh-ump.png` },
       { preset: 'baturraden', file: `${PREFIX}-baturraden-slamet.png` },
     ];

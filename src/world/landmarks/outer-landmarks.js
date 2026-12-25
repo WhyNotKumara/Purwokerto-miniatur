@@ -21,6 +21,8 @@ import {
 export const OUTER_LANDMARK_IDS = Object.freeze([
   'w211424676',  // Masjid K.H. Ahmad Dahlan UMP
   'w1320772638', // Kampus I Universitas Muhammadiyah Purwokerto
+  'w863181568',  // UMP Tower A.R. Fachruddin
+  'w190030574',  // Gedung Rektorat Unsoed
   'w988461595',  // Lokawisata Baturraden
   'w916796106',  // Kebun Raya Baturraden
 ]);
@@ -103,49 +105,6 @@ function buildMergedConiferGeo() {
 }
 
 /**
- * 3D Sculpted UMP Pentagon Emblem (pentagonal shield, Muhammadiyah sun rays,
- * blue/yellow/white official identity colors — ZERO flat PNG stickers!).
- */
-function makeUmp3DEmblem(blueMat, yellowMat, whiteMat) {
-  const g = new THREE.Group();
-  // Pentagonal outer blue shield extruded cleanly
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 5; i++) {
-    const a = Math.PI * 0.5 + (i / 5) * Math.PI * 2;
-    const x = Math.cos(a) * 1.45;
-    const y = Math.sin(a) * 1.45;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  const shieldGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.28, bevelEnabled: false });
-  shieldGeo.translate(0, 0, -0.14);
-  const shield = new THREE.Mesh(shieldGeo, blueMat);
-  shield.castShadow = true;
-  g.add(shield);
-
-  // Inner white circular crest ring
-  addMesh(g, new THREE.TorusGeometry(0.86, 0.11, 6, 18), whiteMat, 0, 0, 0.18);
-  // Central golden Muhammadiyah sun disc + 12 sculpted rays
-  addMesh(g, new THREE.CylinderGeometry(0.36, 0.36, 0.16, 12), yellowMat, 0, 0, 0.18, Math.PI / 2, 0, 0);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    addMesh(
-      g,
-      new THREE.BoxGeometry(0.1, 0.56, 0.14),
-      yellowMat,
-      Math.cos(a) * 0.58,
-      Math.sin(a) * 0.58,
-      0.18,
-      0,
-      0,
-      a + Math.PI / 2
-    );
-  }
-  return g;
-}
-
-/**
  * Miniature tropical broadleaf shade tree for campus boulevards & courtyards.
  */
 function addBroadleafTree(parent, x, y, z, scale, trunkMat, leafMat) {
@@ -206,7 +165,6 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures) {
   const umpGreenMat = new THREE.MeshStandardMaterial({ color: '#21754e', roughness: 0.48, metalness: 0.16 });
   const umpYellowMat = new THREE.MeshStandardMaterial({ color: '#e3b83a', roughness: 0.36, metalness: 0.58 });
   const glassBlueMat = new THREE.MeshStandardMaterial({ color: '#28648f', roughness: 0.2, metalness: 0.56 });
-  const glassGreenMat = new THREE.MeshStandardMaterial({ color: '#276d6e', roughness: 0.2, metalness: 0.54 });
   const glassClearMat = new THREE.MeshStandardMaterial({
     color: '#9ad0eb',
     roughness: 0.14,
@@ -246,18 +204,6 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures) {
   });
 
   // Dusk-reactive accents
-  const umpCrownGlowMat = new THREE.MeshStandardMaterial({
-    color: '#eef6ff',
-    emissive: '#64b2ff',
-    emissiveIntensity: 0.16,
-    roughness: 0.35,
-  });
-  const signWhiteGlowMat = new THREE.MeshStandardMaterial({
-    color: '#faf8f2',
-    emissive: '#fff0cc',
-    emissiveIntensity: 0.12,
-    roughness: 0.38,
-  });
   const warmAccentGlowMat = new THREE.MeshStandardMaterial({
     color: '#ffeec6',
     emissive: '#ffca6b',
@@ -359,163 +305,55 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures) {
       umpGrp.add(mDetail);
     }
 
-    // (C) UMP TOWER K.H. A.R. FACHRUDDIN (Gedung K) — 10 Floors: 41.1 m Roof / 53.3 m Total Peak
-    {
-      const tx = 4216.0;
-      const tz = -1158.0;
-      const ty = sampler.getTerrainHeight(tx, tz) + 0.35;
+    // (C) UMP Tower, just west of the sports field in the 2025 aerial photo.
+    const towerRing = getShapeRing(bespokeShapes, 'w863181568');
+    if (towerRing) {
+      const b = ringBounds(towerRing);
+      const ty = sampler.getTerrainHeight(b.cx, b.cz);
+      const span = b.d, depth = b.w;
       const tGrp = new THREE.Group();
-      tGrp.position.set(tx, ty, tz);
-
-      // Landscaped arrival plaza & podium steps
-      addMesh(tGrp, new THREE.BoxGeometry(36.0, 0.5, 30.0), pavingMat, 0, 0.25, 0);
-      // 2-story wider podium base (y = 0..8.6 m) with entrance canopy facing west/boulevard & east
-      addMesh(tGrp, new THREE.BoxGeometry(28.0, 8.2, 22.0), glassBlueMat, 0, 4.4, 0);
-      addMesh(tGrp, new THREE.BoxGeometry(29.4, 0.9, 23.4), whiteMat, 0, 4.2, 0);
-      addMesh(tGrp, new THREE.BoxGeometry(29.4, 1.0, 23.4), whiteMat, 0, 8.6, 0);
-      addMesh(tGrp, new THREE.BoxGeometry(6.8, 0.45, 11.0), umpBlueMat, 16.5, 5.2, 0);
-      addMesh(tGrp, new THREE.CylinderGeometry(0.24, 0.28, 5.0, 6), whiteMat, 19.2, 2.5, -4.4);
-      addMesh(tGrp, new THREE.CylinderGeometry(0.24, 0.28, 5.0, 6), whiteMat, 19.2, 2.5, 4.4);
-
-      // 10-story main tower shaft rising to exact verified rooftop height 41.1 m!
-      // Recessed contemporary blue/green laminated glass curtain wall (>= 0.55 m behind slab ledges & fins!)
-      addMesh(tGrp, new THREE.BoxGeometry(23.6, 32.5, 18.4), glassGreenMat, 0, 24.85, 0);
-      // Horizontal white/blue architectural slab bands for floors 3..10 (creating 0.65 m glass recess on all 4 sides!)
-      for (let f = 3; f <= 10; f++) {
-        const fy = 8.6 + (f - 2) * 4.06; // f=10 lands at 41.08 m (~41.1 m!)
-        const isTop = f === 10;
-        addMesh(tGrp, new THREE.BoxGeometry(24.9, isTop ? 1.1 : 0.62, 19.7), isTop ? umpBlueMat : whiteMat, 0, fy, 0);
-      }
-      // Vertical white & UMP-green/blue architectural cladding fins on ALL 4 sides (including rear!)
-      for (let fx = -11.8; fx <= 11.8; fx += 3.93) {
-        const finMat = Math.abs(fx) < 4.5 ? umpBlueMat : whiteMat;
-        addMesh(tGrp, new THREE.BoxGeometry(0.75, 32.8, 20.0), finMat, fx, 24.8, 0);
-      }
-      for (let fz = -9.0; fz <= 9.0; fz += 4.5) {
-        addMesh(tGrp, new THREE.BoxGeometry(25.2, 32.8, 0.72), umpGreenMat, 0, 24.8, fz);
-      }
-      // Rooftop deck at 41.1 m + parapet
-      addMesh(tGrp, new THREE.BoxGeometry(24.0, 0.3, 18.8), roofDeckMat, 0, 41.1, 0);
-
-      // Structured 12.2 m Architectural Crown rising cleanly from 41.1 m to exact 53.3 m peak!
-      // (Exact silhouette marked UNKNOWN in research — clean conservative open-frame architectural crown)
-      addMesh(tGrp, new THREE.BoxGeometry(16.0, 4.8, 12.5), whiteMat, 0, 43.5, 0);
-      addMesh(tGrp, new THREE.BoxGeometry(14.6, 3.8, 12.8), glassBlueMat, 0, 43.5, 0);
-      addMesh(tGrp, new THREE.BoxGeometry(16.8, 0.9, 13.2), umpBlueMat, 0, 46.2, 0);
-      // Stepped illuminated crown steel frame & finial peaking at 53.3 m
-      for (const cxp of [-6.4, 6.4]) {
-        for (const czp of [-4.8, 4.8]) {
-          addMesh(tGrp, new THREE.BoxGeometry(0.65, 5.4, 0.65), umpCrownGlowMat, cxp, 49.0, czp);
+      tGrp.name = 'landmark-ump-tower';
+      tGrp.position.set(b.cx, ty, b.cz);
+      tGrp.rotation.y = Math.PI * 0.5;
+      const base = extrudePolygonMesh(towerRing, ty - 1.1, 42.0, whiteMat, 0.3, 10);
+      if (base) umpGrp.add(base);
+      const front = depth * 0.5 - 0.26;
+      addMesh(tGrp, new THREE.BoxGeometry(span + 0.8, 0.75, depth + 0.3), roofDeckMat, 0, 41.05, 0);
+      addMesh(tGrp, new THREE.BoxGeometry(span * 0.28, 30.0, 0.86), slateMat, -span * 0.32, 20.5, front);
+      addMesh(tGrp, new THREE.BoxGeometry(span * 0.32, 30.0, 0.86), slateMat, span * 0.20, 20.5, front);
+      addMesh(tGrp, new THREE.BoxGeometry(2.9, 34.6, 0.52), glassBlueMat, -span * 0.13, 21.7, front + 0.1);
+      addMesh(tGrp, new THREE.BoxGeometry(span * 0.53, 2.6, 0.58), glassBlueMat, span * 0.14, 36.9, front + 0.2);
+      for (let f = 1; f <= 9; f++) {
+        const fy = f * 3.82 + 0.55;
+        addMesh(tGrp, new THREE.BoxGeometry(2.85, 0.9, 0.55), glassBlueMat, span * 0.045, fy, front + 0.17);
+        for (const side of [-1, 1]) {
+          addMesh(tGrp, new THREE.BoxGeometry(0.54, 1.67, depth * 0.41), glassBlueMat,
+            (span * 0.49) * side, fy, -depth * 0.09);
         }
       }
-      addMesh(tGrp, new THREE.BoxGeometry(13.6, 0.7, 10.4), umpCrownGlowMat, 0, 51.6, 0);
-      addMesh(tGrp, new THREE.BoxGeometry(7.2, 0.6, 5.4), umpYellowMat, 0, 52.3, 0);
-      addMesh(tGrp, new THREE.CylinderGeometry(0.14, 0.32, 1.4, 8), umpCrownGlowMat, 0, 52.6, 0); // peak = 53.3 m
-
+      addMesh(tGrp, new THREE.BoxGeometry(17.6, 3.5, 0.52), glassBlueMat, -span * 0.17, 2.1, front + 0.24);
+      addMesh(tGrp, new THREE.BoxGeometry(18.8, 0.30, 5.2), pavingMat, -span * 0.17, 0.12, front + 2.2);
+      addMesh(tGrp, new THREE.BoxGeometry(18.5, 0.40, 4.0), slateMat, -span * 0.17, 4.25, front + 1.4);
+      addMesh(tGrp, new THREE.BoxGeometry(18.5, 2.95, 0.38), slateMat, -span * 0.17, 5.69, front + 3.35);
+      const signTop = make3DChannelSign('UMP TOWER', 1.3, 0.24, umpYellowMat);
+      signTop.position.set(-span * 0.17, 5.67, front + 3.59);
+      tGrp.add(signTop);
+      const signBottom = make3DChannelSign('A.R. FACHRUDDIN', 1.03, 0.23, umpYellowMat);
+      signBottom.position.set(-span * 0.17, 4.47, front + 3.59);
+      tGrp.add(signBottom);
+      addMesh(tGrp, new THREE.BoxGeometry(3.7, 10.5, 3.2), slateMat, -span * 0.25, 46.1, 0);
+      const crescent = new THREE.Shape();
+      crescent.moveTo(0, 0);
+      crescent.bezierCurveTo(8.0, 1.9, 8.0, 10.6, 0, 12.2);
+      crescent.bezierCurveTo(6.45, 10.30, 6.45, 2.43, 0, 0);
+      addMesh(tGrp, new THREE.ExtrudeGeometry(crescent, { depth: 0.70, bevelEnabled: false }),
+        umpYellowMat, -span * 0.21, 41.1, 0.25);
       umpGrp.add(tGrp);
-    }
-
-    // (D) AUDITORIUM UKHUWAH ISLAMIYAH (Gedung G, 2 tall civic floors ~6,844 m²)
-    {
-      const ax = 4138.0;
-      const az = -1172.0;
-      const ay = sampler.getTerrainHeight(ax, az) + 0.35;
-      const aGrp = new THREE.Group();
-      aGrp.position.set(ax, ay, az);
-
-      // Stepped civic plaza apron
-      addMesh(aGrp, new THREE.BoxGeometry(48.0, 0.6, 38.0), pavingMat, 0, 0.3, 0);
-      // Main modern white/light-grey institutional hall (42 × 32 × 13.5 m) with recessed tall glazing (>= 0.6 m)
-      addMesh(aGrp, new THREE.BoxGeometry(40.0, 12.8, 30.0), glassBlueMat, 0, 6.9, 0);
-      addMesh(aGrp, new THREE.BoxGeometry(42.4, 1.4, 32.4), whiteMat, 0, 1.2, 0);
-      addMesh(aGrp, new THREE.BoxGeometry(42.8, 1.8, 32.8), concreteMat, 0, 13.4, 0);
-      addMesh(aGrp, new THREE.BoxGeometry(40.8, 0.35, 30.8), roofDeckMat, 0, 14.3, 0);
-      // Clerestory daylight roof lantern
-      addMesh(aGrp, new THREE.BoxGeometry(24.0, 2.2, 14.0), whiteMat, 0, 15.4, 0);
-      addMesh(aGrp, new THREE.BoxGeometry(22.0, 1.4, 14.3), glassClearMat, 0, 15.5, 0);
-      // Bold rhythmic perimeter colonnade pillars on all 4 facades (0.75 m proud of glass)
-      for (let px = -18; px <= 18; px += 6) {
-        addMesh(aGrp, new THREE.BoxGeometry(1.15, 13.2, 1.2), whiteMat, px, 7.1, 15.6);
-        addMesh(aGrp, new THREE.BoxGeometry(1.15, 13.2, 1.2), whiteMat, px, 7.1, -15.6);
-      }
-      for (let pz = -12; pz <= 12; pz += 6) {
-        addMesh(aGrp, new THREE.BoxGeometry(1.2, 13.2, 1.15), whiteMat, 20.6, 7.1, pz);
-        addMesh(aGrp, new THREE.BoxGeometry(1.2, 13.2, 1.15), whiteMat, -20.6, 7.1, pz);
-      }
-      // East arrival portico facing campus twin boulevard
-      addMesh(aGrp, new THREE.BoxGeometry(6.5, 0.7, 14.0), concreteMat, 23.2, 6.8, 0);
-      addMesh(aGrp, new THREE.BoxGeometry(6.8, 0.45, 14.2), umpBlueMat, 23.2, 7.35, 0);
-
-      umpGrp.add(aGrp);
-    }
-
-    // (E) GEDUNG AHMAD DAHLAN / REKTORAT (Gedung A, 3 floors ~3,087 m²)
-    {
-      const rx = 4216.0;
-      const rz = -1116.0;
-      const ry = sampler.getTerrainHeight(rx, rz) + 0.35;
-      const rGrp = new THREE.Group();
-      rGrp.position.set(rx, ry, rz);
-
-      addMesh(rGrp, new THREE.BoxGeometry(36.0, 0.5, 22.0), pavingMat, 0, 0.25, 0);
-      // Recessed glazing core (inset 0.6 m behind projecting cream/white frames)
-      addMesh(rGrp, new THREE.BoxGeometry(31.2, 11.2, 16.4), glassBlueMat, 0, 6.0, 0);
-      for (const fy of [0.6, 4.2, 7.8, 11.4]) {
-        addMesh(rGrp, new THREE.BoxGeometry(32.6, 0.78, 17.8), whiteMat, 0, fy, 0);
-      }
-      for (let fx = -15.6; fx <= 15.6; fx += 5.2) {
-        addMesh(rGrp, new THREE.BoxGeometry(0.9, 11.5, 18.0), creamMat, fx, 6.1, 0);
-      }
-      // Hip terracotta roof (traditional institutional Javanese campus silhouette)
-      const rekRoof = addMesh(rGrp, new THREE.ConeGeometry(21.5, 4.8, 4), tileMat, 0, 14.1, 0, 0, Math.PI / 4, 0);
-      rekRoof.scale.set(1.22, 1.0, 0.74);
-      // West-facing portico canopy toward boulevard
-      addMesh(rGrp, new THREE.BoxGeometry(5.5, 0.65, 10.0), umpBlueMat, -18.5, 4.6, 0);
-      addMesh(rGrp, new THREE.CylinderGeometry(0.24, 0.28, 4.6, 6), whiteMat, -20.6, 2.3, -3.8);
-      addMesh(rGrp, new THREE.CylinderGeometry(0.24, 0.28, 4.6, 6), whiteMat, -20.6, 2.3, 3.8);
-
-      umpGrp.add(rGrp);
-    }
-
-    // (F) JL. KH. AHMAD DAHLAN MAIN CAMPUS ENTRANCE GATE (XZ [4252, -1198.5])
-    //     3D Sculpted UMP Pentagon Emblem + 3D "UMP" Channel Letters!
-    {
-      const gx = 4252.0;
-      const gz = -1198.5;
-      const gy = sampler.getTerrainHeight(gx, gz) + 0.35;
-      const gGrp = new THREE.Group();
-      gGrp.position.set(gx, gy, gz);
-      gGrp.rotation.y = Math.PI / 2; // face East (+X) toward Jl. KH. Ahmad Dahlan
-
-      // Twin monumental blue/white gate pylons straddling entry road w658318456
-      for (const sx of [-7.4, 7.4]) {
-        addMesh(gGrp, new THREE.BoxGeometry(2.6, 7.8, 2.2), whiteMat, sx, 3.9, 0);
-        addMesh(gGrp, new THREE.BoxGeometry(2.8, 1.2, 2.4), umpBlueMat, sx, 7.6, 0);
-        addMesh(gGrp, new THREE.BoxGeometry(2.85, 0.35, 2.45), umpYellowMat, sx, 6.8, 0);
-      }
-      // Overhead portal lintel beam (5.8 m vertical vehicle clearance)
-      addMesh(gGrp, new THREE.BoxGeometry(18.6, 1.85, 2.4), umpBlueMat, 0, 7.4, 0);
-      addMesh(gGrp, new THREE.BoxGeometry(19.0, 0.32, 2.6), umpYellowMat, 0, 8.45, 0);
-      // Security pos jaga beside south pylon
-      addMesh(gGrp, new THREE.BoxGeometry(3.4, 3.1, 3.2), creamMat, -10.8, 1.55, 0.2);
-      addMesh(gGrp, new THREE.BoxGeometry(4.0, 0.45, 3.8), umpBlueMat, -10.8, 3.25, 0.2);
-
-      // 3D Sculpted UMP Pentagon Emblem centered above portal
-      const emblem = makeUmp3DEmblem(umpBlueMat, umpYellowMat, pureWhiteMat);
-      emblem.position.set(-4.4, 10.1, 0.6);
-      gGrp.add(emblem);
-
-      // 3D Channel-Letter "UMP" Signage facing Jl. KH. Ahmad Dahlan
-      const umpSign = make3DChannelSign('UMP', 2.0, 0.45, signWhiteGlowMat, umpBlueMat);
-      umpSign.position.set(1.6, 8.75, 0.6);
-      gGrp.add(umpSign);
-
-      umpGrp.add(gGrp);
     }
 
     // Perimeter campus shade trees (3-layer tropical foliage closing Dukuhwaluh green gap)
     const umpTrees = [
-      [4242, -1230], [4240, -1180], [4240, -1140], [4240, -1100],
+      [4242, -1230], [4240, -1180],
       [4198, -1232], [4198, -1186], [4198, -1140], [4198, -1105],
       [4164, -1240], [4164, -1198], [4164, -1150], [4164, -1108],
       [4118, -1236], [4118, -1196], [4118, -1152], [4118, -1110],
@@ -527,6 +365,55 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures) {
     }
 
     root.add(umpGrp);
+  }
+
+  // Rektorat Unsoed: named OSM footprint, three-storey mass and 2026 street façade.
+  if (bespokeShapes?.shapes?.w190030574 || bespokeShapes?.w190030574) {
+    const ring = getShapeRing(bespokeShapes, 'w190030574');
+    const b = ringBounds(ring);
+    const centreX = (b.minX + b.maxX) * 0.5, centreZ = (b.minZ + b.maxZ) * 0.5;
+    const y = sampler.getTerrainHeight(centreX, centreZ);
+    const hall = new THREE.Group();
+    hall.name = 'landmark-rektorat-unsoed';
+    const facade = new THREE.Group();
+    facade.position.set(b.minX + 0.15, y, centreZ);
+    facade.rotation.y = -Math.PI * 0.5;
+    hall.add(facade);
+    const body = extrudePolygonMesh(ring, y - 1.1, 14.8, creamMat, 0.22, 12);
+    if (body) hall.add(body);
+    const roofMat = makeTileMaterial(textures, '#555448');
+    const roof = addMesh(hall, new THREE.ConeGeometry(28.8, 5.0, 4), roofMat,
+      centreX, y + 15.8, centreZ, 0, Math.PI * 0.25);
+    roof.scale.set(1.02, 1, 1.02);
+    addMesh(facade, new THREE.BoxGeometry(28, 0.42, 7.2), pavingMat, 0, 0.08, 3.3);
+    addMesh(facade, new THREE.BoxGeometry(14.2, 4.25, 0.48), darkRecessMat, 0, 2.38, 0.62);
+    for (const floor of [6.0, 10.5]) {
+      for (const side of [-1, 1]) {
+        const centre = side * 11.45;
+        addMesh(facade, new THREE.BoxGeometry(12.8, 2.36, 0.28), darkRecessMat, centre, floor, 0.52);
+        for (let i = -3; i <= 3; i++) {
+          addMesh(facade, new THREE.BoxGeometry(0.23, 2.75, 0.80), creamMat, centre + i * 2.05, floor, 0.78);
+        }
+        addMesh(facade, new THREE.BoxGeometry(13.2, 0.46, 1.12), creamMat, centre, floor - 1.28, 0.66);
+      }
+    }
+    for (const side of [-1, 1]) {
+      addMesh(facade, new THREE.BoxGeometry(0.86, 4.6, 0.82), slateMat, side * 6.0, 2.4, 4.5);
+      addMesh(facade, new THREE.BoxGeometry(0.50, 4.0, 0.38), umpYellowMat, side * 16.6, 2.1, 0.48);
+    }
+    addMesh(facade, new THREE.BoxGeometry(17.7, 0.40, 7.5), slateMat, 0, 5.52, 2.7);
+    const portico = addMesh(facade, new THREE.ConeGeometry(12.4, 2.5, 4), roofMat,
+      0, 6.72, 2.7, 0, Math.PI * 0.25);
+    portico.scale.set(1.02, 1, 0.45);
+    addMesh(facade, new THREE.BoxGeometry(11.9, 1.42, 0.40), whiteMat, 0, 4.52, 6.23);
+    const letters = make3DChannelSign('REKTORAT', 0.98, 0.18, darkIronMat);
+    letters.position.set(0, 4.04, 6.46);
+    facade.add(letters);
+    const maroon = new THREE.MeshStandardMaterial({ color: '#784549', roughness: 0.72 });
+    for (const x of [-4.62, 4.62]) {
+      addMesh(facade, new THREE.BoxGeometry(0.47, 0.47, 0.13), maroon, x, 4.52, 6.47, 0, 0, Math.PI / 4);
+    }
+    root.add(hall);
   }
 
   // =========================================================================
@@ -971,8 +858,6 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures) {
 
   function setDuskGlow(intensity) {
     const t = Math.max(0, Math.min(1, intensity || 0));
-    umpCrownGlowMat.emissiveIntensity = 0.16 + t * 0.85;
-    signWhiteGlowMat.emissiveIntensity = 0.12 + t * 0.55;
     warmAccentGlowMat.emissiveIntensity = 0.14 + t * 0.62;
   }
 

@@ -60,3 +60,11 @@ Provenance: `verified` (OSM lokal + publikasi resmi/arsitek/berita 2016–2026; 
 - Atlas OSM lokal: `data/raw/osm/purwokerto-timur.raw.json` (`w196614979`)
 - Arsitektur & status bangunan: `et-envirotec.com`, `wikipedia.org`, `kemdiktisaintek.go.id`, `viva.co.id`, `suaramerdeka.com`, `ump.ac.id`, `antaranews.com`
 - Lokasi & koridor jalan sekitar: `tribunnews.com`, `geoview.info`, `cfcindonesia.com`, `banyumaskab.go.id`, `tiket.com`, `waze.com`
+
+## Audit signage 25 Desember 2026
+
+Tapak OSM w196614979 cocok dengan Overture GERS da7a93d2-5ec8-4a95-82db-2f079075d0bd, bersumber dari w196614979@6. Foto dari sisi utara Alun-alun bertanggal 10 Desember 2025 menunjukkan tulisan merah di atas muka kaca dan lambang biru di sebelah kiri. Foto oblique terbit Maret 2023 menunjukkan huruf serif RITA SuperMall, aksen merah pada lambang, dan lettering terbuka. Fasad utara memakai huruf ekstrusi merah dan emblem biru-merah dari kurva foto. Ukuran, bentuk presisi emblem, dan warna cat siang di luar foto tetap **UNKNOWN**. Papan sisi timur lama dihapus sambil menunggu bukti posisi dan bentuk. Struktur hotel belakang yang tampak mentah pada foto 2025 tidak dimodelkan sebagai bangunan beroperasi.
+
+- [Foto utara dari Alun-alun, 10 Desember 2025](https://www.shutterstock.com/image-photo/purwokrtojawa-tengah-10-desmber-2025rita-super-2712302989)
+- [Foto oblique fasad dan lettering, 2023](https://www.radarcirebon.tv/2023/03/15/ada-apa-aja-ya-di-rita-super-mall-purwokerto/)
+- [Liputan kondisi operasional 2026](https://seputarbanyumas.com/banyumas/rita-supermall-purwokerto-padat)

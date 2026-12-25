@@ -39,7 +39,8 @@ function computePresetCamera(presetId, sampler) {
   const terY = sampler.getTerrainHeight(-202.4, 812.7);
   const staY = sampler.getTerrainHeight(-1361, -560);
   const gorY = sampler.getTerrainHeight(1792.3, -898.2);
-  const umpY = sampler.getTerrainHeight(4230, -1240);
+  const umpY = sampler.getTerrainHeight(4232, -1115);
+  const unsoedY = sampler.getTerrainHeight(1244, -2118);
   const btrTargetY = sampler.getTerrainHeight(-620, -12650);
   const btrPosY = sampler.getTerrainHeight(-120, -11350);
 
@@ -52,17 +53,22 @@ function computePresetCamera(presetId, sampler) {
         shadows: true,
       };
     case 'rita':
-      // Close oblique from SE showing open rear road (Jl. Pereng), side streets, blue glass & rooftop terrace
+      // Northeast view towards the actual mall signage over the north entrance.
       return {
-        pos: [-200, ritaY + 210, 490],
+        pos: [-319, ritaY + 146, -48],
         target: [-465, ritaY + 14, 185],
         shadows: true,
       };
     case 'dukuhwaluh':
-      // Tight oblique over Dukuhwaluh & Kampus I UMP
       return {
-        pos: [4520, umpY + 245, -830],
-        target: [4215, umpY + 18, -1245],
+        pos: [4440, umpY + 119, -1020],
+        target: [4232, umpY + 18, -1123],
+        shadows: true,
+      };
+    case 'unsoed':
+      return {
+        pos: [1070, unsoedY + 70, -2028],
+        target: [1244, unsoedY + 6, -2118],
         shadows: true,
       };
     case 'baturraden':
@@ -170,7 +176,8 @@ async function boot() {
   setProgress(24, 'Membangun terrain Copernicus, Gunung Slamet & tekstur prosedural...');
   const textures = createProceduralTextures();
   sampler = createTerrainSampler(terrainData, ELEVATION_SCALE);
-  const riverRig = buildRiverChannels(worldIndex.spine?.waterways || [], sampler, textures, DEFAULT_VISUAL_MODE);
+  const riverRig = buildRiverChannels(worldIndex.spine?.waterways || [], sampler, textures,
+    DEFAULT_VISUAL_MODE, worldIndex.spine?.riverAreas || []);
   const bridges = worldIndex.spine?.bridges || [];
   terrainRig = buildTerrainGroup(terrainData, worldIndex, sampler, DEFAULT_VISUAL_MODE, riverRig.cuts);
   engine.scene.add(terrainRig.group);

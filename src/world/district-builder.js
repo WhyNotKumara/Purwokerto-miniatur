@@ -34,15 +34,21 @@ const LANDMARK_TREE_EXCLUSIONS = Object.freeze([
   [-1565, -645, -1175, -445],// Stasiun Purwokerto complex
   [1655, -1035, 1935, -760], // GOR Satria oval
   [4195, -1285, 4278, -1210],// Masjid UMP & UMP central core (allows campus perimeter trees!)
+  [4217, -1142, 4247, -1090],// UMP Tower w863181568
+  [1215, -2142, 1270, -2092],// Rektorat Unsoed w190030574 and entry apron
 ]);
 
 // --- Geometry Ribbon Helpers (Terrain-Hugging with Subdivision + Metric UVs) ---
+
+function aboveTerrain(x, z, bounds, margin) {
+  return !bounds || (x >= bounds[0] + margin && x <= bounds[2] - margin &&
+    z >= bounds[1] + margin && z <= bounds[3] - margin);
+}
 
 function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 20, clipBounds = null, maxSegLen = 36, lateral = 0) {
   const n = Math.floor(ptsFlat.length / 2);
   if (n < 2) return;
   const hw = width * 0.5;
-  const pad = 90;
   let dist = 0;
 
   for (let i = 0; i < n - 1; i++) {
@@ -50,13 +56,6 @@ function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 2
     const sz0 = ptsFlat[i * 2 + 1];
     const sx1 = ptsFlat[(i + 1) * 2];
     const sz1 = ptsFlat[(i + 1) * 2 + 1];
-    if (clipBounds) {
-      const [bx0, bz0, bx1, bz1] = clipBounds;
-      const in0 = sx0 >= bx0 + pad && sx0 <= bx1 - pad && sz0 >= bz0 + pad && sz0 <= bz1 - pad;
-      const in1 = sx1 >= bx0 + pad && sx1 <= bx1 - pad && sz1 >= bz0 + pad && sz1 <= bz1 - pad;
-      if (!in0 || !in1) continue;
-    }
-
     const dx = sx1 - sx0;
     const dz = sz1 - sz0;
     const totalLen = Math.hypot(dx, dz);
@@ -74,6 +73,9 @@ function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 2
       const z0 = sz0 + dz * t0;
       const x1 = sx0 + dx * t1;
       const z1 = sz0 + dz * t1;
+      const bounds = clipBounds || sampler.bounds;
+      const margin = hw + Math.abs(lateral);
+      if (!aboveTerrain(x0, z0, bounds, margin) || !aboveTerrain(x1, z1, bounds, margin)) continue;
 
       const shiftX = (-dz / totalLen) * lateral;
       const shiftZ = (dx / totalLen) * lateral;
@@ -127,12 +129,14 @@ function pushDashedCenterline(pos, ptsFlat, dashLen, gapLen, lineW, yLift, sampl
           const sz = z0 + uz * d;
           const ex = sx + ux * sLen;
           const ez = sz + uz * sLen;
-          const y0 = sampler.getTerrainHeight(sx, sz) + yLift;
-          const y1 = sampler.getTerrainHeight(ex, ez) + yLift;
-          pos.push(
-            sx + nx, y0, sz + nz, sx - nx, y0, sz - nz, ex - nx, y1, ez - nz,
-            sx + nx, y0, sz + nz, ex - nx, y1, ez - nz, ex + nx, y1, ez + nz
-          );
+          if (aboveTerrain(sx, sz, sampler.bounds, hw) && aboveTerrain(ex, ez, sampler.bounds, hw)) {
+            const y0 = sampler.getTerrainHeight(sx, sz) + yLift;
+            const y1 = sampler.getTerrainHeight(ex, ez) + yLift;
+            pos.push(
+              sx + nx, y0, sz + nz, sx - nx, y0, sz - nz, ex - nx, y1, ez - nz,
+              sx + nx, y0, sz + nz, ex - nx, y1, ez - nz, ex + nx, y1, ez + nz
+            );
+          }
         }
         d += sLen;
       } else {
@@ -606,6 +610,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   const tryAddShrub = (sx, sz, minSpacingM = 5) => {
     if (shrubList.length >= targetShrubs) return false;
+    if (!aboveTerrain(sx, sz, sampler.bounds, minSpacingM)) return false;
     if (isOccupied(sx, sz)) return false;
     const spKey = (Math.floor(sx / minSpacingM) + 32768) * 65536 + (Math.floor(sz / minSpacingM) + 32768);
     if (shrubCellSet.has(spKey)) return false;
@@ -617,6 +622,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   };
 
   const tryAddTree = (tx, tz, minSpacingM = 6.5) => {
+    if (!aboveTerrain(tx, tz, sampler.bounds, minSpacingM)) return false;
     if (isOccupied(tx, tz)) return false;
     const spKey = (Math.floor(tx / minSpacingM) + 32768) * 65536 + (Math.floor(tz / minSpacingM) + 32768);
     if (treeCellSet.has(spKey)) return false;

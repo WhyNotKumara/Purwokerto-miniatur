@@ -49,7 +49,12 @@ test('terrain sampler interpolates bilinear elevation accurately', () => {
 
 test('a channel cuts through the terrain and leaves water below the bank grade', () => {
   const rig = buildRiverChannels([{ p: [0, -12, 0, 12], w: 8 }],
-    { getTerrainHeight: () => 0 }, {}, 'ilustrasi');
+    { bounds: [-15, -9, 15, 9], getTerrainHeight: () => 0 }, {}, 'ilustrasi',
+    [{ r: [7, 1, 11, 1, 11, 6, 7, 6, 7, 1] }]);
+  for (const mesh of rig.group.children) {
+    const position = mesh.geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) assert.ok(Math.abs(position.getZ(i)) <= 9);
+  }
   const terrain = new THREE.PlaneGeometry(30, 30, 3, 3);
   terrain.rotateX(-Math.PI / 2);
   cutTerrainChannels(terrain, rig.cuts, [-15, -15, 15, 15], 3, 3);
@@ -58,6 +63,10 @@ test('a channel cuts through the terrain and leaves water below the bank grade',
   assert.equal(ray.intersectObject(ground).length, 0);
   assert.ok(ray.intersectObject(rig.group.children[1])[0].point.y < -1);
   ray.ray.origin.x = 9;
+  ray.ray.origin.z = 4;
+  assert.equal(ray.intersectObject(ground).length, 0);
+  assert.ok(ray.intersectObject(rig.group.children[1])[0].point.y < -2);
+  ray.ray.origin.z = -3;
   assert.ok(Math.abs(ray.intersectObject(ground)[0].point.y) < 1e-6);
 });
 
@@ -121,6 +130,8 @@ test('bespoke-shapes.json exists, zero BESPOKE_IDS leak into districts, building
     'w194870438',
     'w211424676',
     'w1320772638',
+    'w863181568',
+    'w190030574',
     'w988461595',
     'w916796106',
   ];
@@ -131,7 +142,7 @@ test('bespoke-shapes.json exists, zero BESPOKE_IDS leak into districts, building
   const bespoke = JSON.parse(fs.readFileSync(bespokePath, 'utf8'));
   assert.equal(bespoke.schema, 'purwokertosim.bespoke.v1');
   assert.deepEqual(bespoke.bespokeIds, BESPOKE_IDS);
-  for (const wid of ['w196614979', 'w774902102', 'w193845415', 'w190870205', 'w211424676']) {
+  for (const wid of ['w196614979', 'w774902102', 'w193845415', 'w190870205', 'w211424676', 'w863181568', 'w190030574']) {
     const sh = bespoke.shapes?.[wid];
     assert.ok(sh, `bespoke-shapes.json missing ${wid}`);
     assert.ok(Array.isArray(sh.r) && sh.r.length >= 6, `${wid} polygon ring too short`);
@@ -164,7 +175,7 @@ test('bespoke-shapes.json exists, zero BESPOKE_IDS leak into districts, building
   assert.ok(totalBuildings >= 80000, `Expected >= 80000 total buildings across 6 districts, got ${totalBuildings}`);
 });
 
-test('all 7 Tier A research dossiers exist and explicitly mark UNKNOWN items', () => {
+test('Tier A research dossiers explicitly mark UNKNOWN items', () => {
   const researchDocs = [
     'alun-alun-purwokerto.md',
     'menara-teratai.md',
@@ -172,6 +183,7 @@ test('all 7 Tier A research dossiers exist and explicitly mark UNKNOWN items', (
     'rita-supermall.md',
     'gor-satria.md',
     'ump-dukuhwaluh.md',
+    'unsoed.md',
     'lokawisata-baturraden.md',
   ];
   for (const f of researchDocs) {

@@ -66,6 +66,8 @@ const BESPOKE_IDS = [
   'w194870438',
   'w211424676',
   'w1320772638',
+  'w863181568',
+  'w190030574',
   'w988461595',
   'w916796106',
 ];
@@ -76,6 +78,8 @@ const REQUIRED_BESPOKE_SHAPES = [
   'w193845415', // Masjid Agung Baitussalam
   'w190870205', // Pendopo Si Panji
   'w211424676', // Masjid K.H. Ahmad Dahlan (UMP)
+  'w863181568', // UMP Tower
+  'w190030574', // Rektorat Unsoed
 ];
 const RESEARCH_DOSSIERS = [
   'alun-alun-purwokerto.md',
@@ -84,6 +88,7 @@ const RESEARCH_DOSSIERS = [
   'rita-supermall.md',
   'gor-satria.md',
   'ump-dukuhwaluh.md',
+  'unsoed.md',
   'lokawisata-baturraden.md',
 ];
 const VALID_ROOFS = new Set(['flat', 'gable', 'hip']);
@@ -241,4 +246,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`[audit:geo] OK — 6/6 districts (${totalBuildings} buildings, OSM=${wi.overture?.totals?.osmBuildings ?? '?'}, Overture+=${wi.overture?.totals?.overtureAdded ?? '?'}, enriched=${wi.overture?.totals?.overtureEnriched ?? '?'}, osmGapReport + bespoke-shapes + 7 dossiers verified), DEM ${dem.minElevationM}..${dem.maxElevationM}m, Gunung Slamet ${dem.slametSummit.elevationM} mdpl north of Baturraden.`);
+console.log(`[audit:geo] OK — 6/6 districts (${totalBuildings} buildings, OSM=${wi.overture?.totals?.osmBuildings ?? '?'}, Overture+=${wi.overture?.totals?.overtureAdded ?? '?'}, enriched=${wi.overture?.totals?.overtureEnriched ?? '?'}, osmGapReport + bespoke-shapes + ${RESEARCH_DOSSIERS.length} dossiers verified), DEM ${dem.minElevationM}..${dem.maxElevationM}m, Gunung Slamet ${dem.slametSummit.elevationM} mdpl north of Baturraden.`);

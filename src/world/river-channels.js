@@ -1,7 +1,34 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config.js';
+import { pointInFlatRing } from '../core/math.js';
 
-function quad(buffer, a, b, c, d, start = 0, end = 1) {
+function quad(buffer, a, b, c, d, start = 0, end = 1, bounds) {
+  if (bounds && [a, b, c, d].some(([x, , z]) => x < bounds[0] || x > bounds[2] || z < bounds[1] || z > bounds[3])) {
+    let polygon = [[...a, 0, start], [...b, 1, start], [...c, 1, end], [...d, 0, end]];
+    for (const [axis, limit, sign] of [[0, bounds[0], 1], [0, bounds[2], -1], [2, bounds[1], 1], [2, bounds[3], -1]]) {
+      const clipped = [];
+      let previous = polygon.at(-1);
+      for (const current of polygon) {
+        const before = (previous[axis] - limit) * sign;
+        const after = (current[axis] - limit) * sign;
+        if ((before >= 0) !== (after >= 0)) {
+          const t = before / (before - after);
+          clipped.push(previous.map((v, i) => v + (current[i] - v) * t));
+        }
+        if (after >= 0) clipped.push(current);
+        previous = current;
+      }
+      if (clipped.length < 3) return;
+      polygon = clipped;
+    }
+    for (let i = 1; i < polygon.length - 1; i++) {
+      for (const [x, y, z, u, v] of [polygon[0], polygon[i], polygon[i + 1]]) {
+        buffer.positions.push(x, y, z);
+        buffer.uvs.push(u, v);
+      }
+    }
+    return;
+  }
   buffer.positions.push(...a, ...b, ...c, ...a, ...c, ...d);
   buffer.uvs.push(0, start, 1, start, 1, end, 0, start, 1, end, 0, end);
 }
@@ -17,7 +44,7 @@ function surface(name, buffer, material) {
   return mesh;
 }
 
-export function buildRiverChannels(waterways, sampler, textures, mode) {
+export function buildRiverChannels(waterways, sampler, textures, mode, areas = []) {
   const banks = { positions: [], uvs: [] };
   const water = { positions: [], uvs: [] };
   const cuts = [];
@@ -61,17 +88,38 @@ export function buildRiverChannels(waterways, sampler, textures, mode) {
       const l = offset(half, waterY), r = offset(-half, waterY);
       const bottomL = offset(half * 0.82, waterY - depth * 0.35);
       const bottomR = offset(-half * 0.82, waterY - depth * 0.35);
-      if (previous) {
+      if (previous && !areas.some(({ r: ring }) =>
+        pointInFlatRing(a[0], a[1], ring) && pointInFlatRing(x, z, ring))) {
         const d = distance + Math.hypot(x - a[0], z - a[1]) / 14;
         cuts.push([previous.left, previous.right, right, left]);
-        quad(banks, previous.left, previous.bottomL, bottomL, left, distance, d);
-        quad(banks, previous.bottomR, previous.right, right, bottomR, distance, d);
-        quad(banks, previous.bottomL, previous.bottomR, bottomR, bottomL, distance, d);
-        quad(water, previous.l, previous.r, r, l, distance, d);
+        quad(banks, previous.left, previous.bottomL, bottomL, left, distance, d, sampler.bounds);
+        quad(banks, previous.bottomR, previous.right, right, bottomR, distance, d, sampler.bounds);
+        quad(banks, previous.bottomL, previous.bottomR, bottomR, bottomL, distance, d, sampler.bounds);
+        quad(water, previous.l, previous.r, r, l, distance, d, sampler.bounds);
         distance = d;
       }
-      if (i === 0 || i === points.length - 1) quad(banks, left, right, bottomR, bottomL);
+      if (i === 0 || i === points.length - 1) quad(banks, left, right, bottomR, bottomL, 0, 1, sampler.bounds);
       previous = { left, right, l, r, bottomL, bottomR };
+    }
+  }
+
+  for (const { r } of areas) {
+    const ring = [];
+    for (let i = 0; i + 1 < r.length; i += 2) ring.push(new THREE.Vector2(r[i], r[i + 1]));
+    if (ring[0]?.equals(ring.at(-1))) ring.pop();
+    if (ring.length < 3) continue;
+    const top = ring.map(({ x, y: z }) => [x, sampler.getTerrainHeight(x, z) + 0.12, z]);
+    const wet = top.map(([x, y, z]) => [x, y - 2.9, z]);
+    const bed = top.map(([x, y, z]) => [x, y - 3.9, z]);
+    for (let i = 0; i < ring.length; i++) {
+      const j = (i + 1) % ring.length;
+      quad(banks, top[i], top[j], bed[j], bed[i], 0, 1, sampler.bounds);
+    }
+    for (const triangle of THREE.ShapeUtils.triangulateShape(ring, [])) {
+      cuts.push(triangle.map((i) => top[i]));
+      const [a, b, c] = triangle;
+      quad(banks, bed[a], bed[b], bed[c], bed[a], 0, 1, sampler.bounds);
+      quad(water, wet[a], wet[b], wet[c], wet[a], 0, 1, sampler.bounds);
     }
   }
 

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+import ritaTypeface from 'three/examples/fonts/optimer_bold.typeface.json';
 import { hashString, mulberry32 } from '../../core/math.js';
 
 /**
@@ -300,6 +303,7 @@ const GLYPH_5X7 = {
   Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
   Z: ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
   '-': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'],
+  '.': ['00000', '00000', '00000', '00000', '00000', '00100', '00100'],
   '0': ['01110', '10011', '10101', '10101', '11001', '10001', '01110'],
   '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
   '2': ['01110', '10001', '00001', '00110', '01000', '10000', '11111'],
@@ -1123,17 +1127,39 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     }
     grp.add(entGrp);
 
-    // 3D Channel-Letter "RITA SUPERMALL" Signage on north parapet fascia facing Alun-alun
-    const ritaSignNorth = make3DChannelSign('RITA SUPERMALL', 2.4, 0.55, signGlowWhiteMat, ritaBlueMat);
-    ritaSignNorth.position.set(-458.5, roofY + 0.85, 141.0);
-    ritaSignNorth.rotation.y = Math.PI + northAng; // face north (-Z) toward Alun-alun & Jl. Jend. Soedirman
+    // The front sign is open-mounted red serif lettering and a blue/red crest.
+    const ritaSignNorth = new THREE.Group();
+    ritaSignNorth.name = 'rita-north-channel-sign';
+    const signGeo = new TextGeometry('RITA SuperMall', {
+      font: new FontLoader().parse(ritaTypeface), size: 3, depth: 0.35, curveSegments: 5,
+    });
+    signGeo.computeBoundingBox();
+    const signWidth = signGeo.boundingBox.max.x - signGeo.boundingBox.min.x;
+    const signRed = new THREE.MeshStandardMaterial({ color: '#c92824', roughness: 0.37, metalness: 0.12 });
+    addMesh(ritaSignNorth, signGeo, signRed, -signWidth * 0.5 + 2, 0.25, 0.16);
+    const crest = new THREE.Shape();
+    crest.moveTo(0.0, 0.1);
+    crest.bezierCurveTo(0.18, 1.68, 1.93, 3.08, 3.45, 2.69);
+    crest.bezierCurveTo(4.22, 2.51, 4.28, 1.21, 3.16, 0.49);
+    crest.bezierCurveTo(2.5, 0.02, 1.82, 0.16, 1.53, 0.58);
+    crest.bezierCurveTo(2.35, 0.57, 3.18, 1.26, 3.13, 1.78);
+    crest.bezierCurveTo(3.05, 2.4, 1.85, 1.95, 1.0, 1.15);
+    crest.lineTo(0.0, 0.1);
+    const crestMat = new THREE.MeshStandardMaterial({ color: '#067eb4', roughness: 0.38, metalness: 0.14 });
+    addMesh(ritaSignNorth, new THREE.ExtrudeGeometry(crest, { depth: 0.34, bevelEnabled: false, curveSegments: 8 }),
+      crestMat, -signWidth * 0.5 - 3.05, 0.29, 0.15);
+    const accent = new THREE.Shape();
+    accent.moveTo(0, 0.4); accent.lineTo(0.76, 1.05); accent.lineTo(1.62, 0.25); accent.lineTo(1.3, 0);
+    accent.closePath();
+    addMesh(ritaSignNorth, new THREE.ExtrudeGeometry(accent, { depth: 0.34, bevelEnabled: false }),
+      signRed, -signWidth * 0.5 - 1.7, 0.19, 0.16);
+    addMesh(ritaSignNorth, new THREE.BoxGeometry(signWidth + 5.5, 0.22, 0.38), darkIronMat, -0.1, 0.09, 0);
+    for (const x of [-signWidth * 0.46, 0, signWidth * 0.46]) {
+      addMesh(ritaSignNorth, new THREE.BoxGeometry(0.22, 1.44, 0.34), darkIronMat, x, -0.62, 0);
+    }
+    ritaSignNorth.position.set(entX, roofY + 1.34, entZ - 1.65);
+    ritaSignNorth.rotation.y = Math.PI + northAng;
     grp.add(ritaSignNorth);
-
-    // Secondary 3D Channel-Letter "RITA SUPERMALL" parapet sign facing East corridor
-    const ritaSignEast = make3DChannelSign('RITA SUPERMALL', 2.1, 0.5, signGlowWhiteMat, ritaBlueMat);
-    ritaSignEast.position.set(-390.8, roofY + 0.85, 190.0);
-    ritaSignEast.rotation.y = Math.PI * 0.5 + 0.09;
-    grp.add(ritaSignEast);
 
     // RICH 5TH FACADE (ROOFTOP at roofY — NOT a blank white slab!)
     // 1) Textured flat concrete roof deck inside exact polygon

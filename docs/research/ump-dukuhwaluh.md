@@ -89,3 +89,17 @@ Status provenance kompleks: **`verified`** (nama, alamat, koordinat, daftar aset
 - **UNKNOWN**: **Desain arsitektur eksak gerbang utama** Jl. KH. Ahmad Dahlan (jumlah kolom, tinggi portal, bentang, pos jaga, *drop-off*, warna material, dan penempatan persis huruf 3D/logo UMP).
 - **UNKNOWN**: **Auditorium A.K. Anshori** — belum tercantum sebagai baris terpisah di daftar aset `lldikti6.id` yang diambil; jumlah lantai, luas, dan letak eksaknya perlu verifikasi foto/peta kampus resmi.
 - **UNKNOWN**: Poligon batas persil resmi kampus & `landuse=university` (serta area hijau Dukuhwaluh di luar kampus) belum tersedia di `dukuhwaluh.json` (`landPolys: 0`).
+
+## Audit tapak dan signage 25 Desember 2026
+
+Kampus I tetap berada di Dukuhwaluh. Citra Esri World Imagery menunjukkan atap menara putih, bayangan tinggi, dan Gedung Prof. Baedhowi berurutan di sisi barat lapangan. Foto udara terbit November 2025 menunjukkan pasangan bangunan yang sama. Posisi dasar menara cocok dengan tapak OSM w863181568 dengan bentang sekitar 24 × 45 m dan pusat XZ [4232, −1115]. Overture GERS 12d2eec8-5175-4b20-bc9f-9d0dda592414 memakai geometri OSM untuk tapak ini. Orientasi muka panjang ke arah timur menghadap lapangan. Ukuran pembanding dalam makalah UMP 2023 adalah 22 × 43,5 m. Perbedaan acuan pengukuran tinggi publik (53,3 m sampai mahkota dan 55,27 m pada laporan teknik) tetap dicatat. Model memakai 41,1 m pada atap dan 53,3 m pada puncak mahkota.
+
+Foto 2025 memperlihatkan panel abu-abu tua, bidang putih, pita jendela biru, dua baris huruf emas UMP TOWER dan A.R. FACHRUDDIN di lantai dasar, serta mahkota bulan sabit emas. Huruf dan mahkota dibuat sebagai geometri. Lambang kelembagaan UMP terverifikasi dari pedoman universitas. Foto terbit November 2024 memperlihatkan lambang pada tiang tengah gerbang berlengkung ganda. Dudukan lambang pada fasad menara dan titik persis gerbang pada atlas tetap **UNKNOWN**, sehingga portal dan emblem perkiraan lama dikeluarkan. Massa perkiraan auditorium dan rektorat sebelumnya dikembalikan ke tapak umum. Tanggal akuisisi citra Esri dan detail di sisi belakang menara **UNKNOWN**.
+
+- [OSM w863181568](https://www.openstreetmap.org/way/863181568)
+- [Citra Esri World Imagery](https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer)
+- [Foto oblique Kampus I, November 2025](https://portalpurwokerto.pikiran-rakyat.com/pendidikan/pr-1159774672/ump-kampus-muhammadiyah-di-purwokerto-tembus-peringkat-qs-asia-2026)
+- [Makalah UMP dengan gambar fasad dan dimensi, 2023](https://doi.org/10.30595/pspfs.v6i.859)
+- [Operasi UMP Tower, September 2026](https://rri.co.id/purwokerto/regional/2702765/94-mahasiswa-ump-masuki-tahap-praktik-profesi-bidan)
+- [Identitas lambang resmi UMP](https://ump.ac.id/profil-4-Makna.Logo.UMP.html)
+- [Foto lambang pada tiang tengah gerbang, terbit November 2024](https://cilacap.pikiran-rakyat.com/jawa-tengah/pr-2398761684/mau-kuliah-di-ump-cek-daftar-fakultas-dan-program-studinya-di-sini)

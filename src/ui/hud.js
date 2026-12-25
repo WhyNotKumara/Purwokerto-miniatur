@@ -57,7 +57,12 @@ const PRESET_META = Object.freeze({
   },
   dukuhwaluh: {
     label: 'Dukuhwaluh › Kampus I UMP & Tower 10 Lantai',
-    coord: '-7.41313°, 109.27300°',
+    coord: '-7.41402°, 109.27278°',
+    scale: '100 m',
+  },
+  unsoed: {
+    label: 'Purwokerto Utara › Rektorat Unsoed',
+    coord: '-7.40477°, 109.24554°',
     scale: '100 m',
   },
   baturraden: {
@@ -157,6 +162,7 @@ export function createHud(rootEl, labelLayerEl, options) {
       <button class="pill-btn" data-preset="stasiun">Stasiun</button>
       <button class="pill-btn" data-preset="gor">GOR</button>
       <button class="pill-btn" data-preset="dukuhwaluh">UMP</button>
+      <button class="pill-btn" data-preset="unsoed">Unsoed</button>
       <button class="pill-btn" data-preset="baturraden">Baturraden</button>
       <button class="pill-btn" data-preset="alun-slamet">+ Slamet</button>
       <button class="pill-btn" data-preset="overview">6 Wilayah</button>
@@ -342,10 +348,11 @@ export function createHud(rootEl, labelLayerEl, options) {
     basePriority: 80,
     primaryFor: 'gor',
   });
-  addLabel('Kampus I UMP', 'Dukuhwaluh', 4256, -1212.6, 64, 'pilot', {
+  addLabel('UMP Tower', 'A.R. Fachruddin', 4232, -1115, 58, 'pilot', {
     basePriority: 82,
     primaryFor: 'dukuhwaluh',
   });
+  addLabel('Rektorat Unsoed', '', 1244.2, -2117.6, 22, 'pilot', { basePriority: 82, primaryFor: 'unsoed' });
   addLabel('Masjid K.H. Ahmad Dahlan', '', 4228.5, -1253.0, 28, 'pilot', { basePriority: 78 });
   addLabel('Lokawisata Baturraden', '664 mdpl', -735.4, -12361.7, 58, 'pilot', {
     basePriority: 82,
@@ -434,30 +441,25 @@ export function createHud(rootEl, labelLayerEl, options) {
       const halfH = c.item.estHeight * 0.5;
       const left = c.px - halfW;
       const right = c.px + halfW;
-      const top = c.py - halfH;
-      const bottom = c.py + halfH;
-
-      let collides = false;
-      for (let i = 0; i < placed.length; i++) {
-        const p = placed[i];
-        if (
+      const shifts = isMacro && c.item.scope === 'macro' ? [0, -29, 29, -58, 58] : [0];
+      const offset = shifts.find((shift) => {
+        const top = c.py + shift - halfH;
+        const bottom = c.py + shift + halfH;
+        return top > 0 && bottom < h && !placed.some((p) =>
           left < p.right + LABEL_MARGIN_X &&
           right > p.left - LABEL_MARGIN_X &&
           top < p.bottom + LABEL_MARGIN_Y &&
-          bottom > p.top - LABEL_MARGIN_Y
-        ) {
-          collides = true;
-          break;
-        }
-      }
+          bottom > p.top - LABEL_MARGIN_Y);
+      });
 
-      if (collides) {
+      if (offset === undefined) {
         c.item.el.style.display = 'none';
       } else {
-        placed.push({ left, right, top, bottom });
+        const py = c.py + offset;
+        placed.push({ left, right, top: py - halfH, bottom: py + halfH });
         c.item.el.style.display = 'inline-flex';
         c.item.el.style.left = `${c.px}px`;
-        c.item.el.style.top = `${c.py}px`;
+        c.item.el.style.top = `${py}px`;
       }
     }
   }

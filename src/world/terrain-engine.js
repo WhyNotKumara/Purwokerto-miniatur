@@ -356,7 +356,7 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
   const polys = (districtData.landPolys || []).slice().sort((a, b) => (b.a || 0) - (a.a || 0));
   for (let i = 0; i < polys.length; i++) {
     const lp = polys[i];
-    if (!lp.r || lp.r.length < 6) continue;
+    if (lp.openRiver || !lp.r || lp.r.length < 6) continue;
     ctx.save();
     const isOrganic = lp.t === 'forest' || lp.t === 'park' || lp.t === 'green';
     if (lp.t === 'agricultural' && sawahPattern) {

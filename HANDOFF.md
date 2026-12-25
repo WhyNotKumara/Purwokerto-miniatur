@@ -44,7 +44,29 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - `docs/research/koridor-komersial-purwokerto.md`: audit faktual koridor komersial utama OSM + Overture Maps (`Jl. Dr. Soeparno` +246 / total 736, `Jl. Jend. Soedirman` +480 / total 1.631, `Jl. HR Bunyamin` +161 / total 825, `Jl. Gerilya` +276 / total 1.367, `Jl. Bung Karno` +81 / total 119, Dukuhwaluh +872 / total 3.365) dengan pencatatan jujur `UNKNOWN` untuk merek modern (seperti **Mie Gacoan Jl. Dr. Soeparno No. 99**, Mixue, Starbucks) yang belum memiliki tag nama di OSM maupun Overture.
     - **Verifikasi final lulus penuh**: `npm run check` (`9/9` tes, `audit:perf` OK 14 src / 10 script / 16 file mentah utuh, `audit:geo` OK `115.215` bangunan, `vite build` 3,10 dtk) dan Chrome WebGL2 (`verify-browser.mjs`: `0` page error, `0` console error, 6/6 distrik, `115.215` bangunan, `39.445` pohon/semak, `77` kendaraan, `240` pejalan kaki, 5 screenshot `purwokertosim-t4-*.png` terinspeksi penuh).
 
-## Statistik Akhir Penggabungan OSM + Overture Maps (6 Wilayah)
+19. **Revisi v0.1 setelah review, tahap sungai dan jembatan** (25 Desember 2026, `096ab47`). Medan Copernicus dipotong secara geometris pada jalur air terbuka. Mesh tebing dan dasar menyambung ke grade tepi. Anotasi jembatan OSM dihubungkan ke sungai yang berpotongan. Air berada di bawah dek. Jembatan Jalan Jenderal Sudirman di Kali Kranji memakai dimensi lebar dan jumlah bentang dari inventaris DPU Banyumas. Bukti awal `docs/screenshots/rev01-jembatan-kranji.png`.
+20. **Tahap saringan data** (25 Desember 2026, `92afcbb`). Saringan lifecycle diterapkan pada data jalan, rel, dan bangunan, serta mencegah tapak duplikat Overture memasukkan kembali eks Stasiun Purwokerto Timur. Data rel reguler pada indeks utama berubah dari 95 menjadi 65 segmen. Bukti `docs/screenshots/rev02-stasiun-purwokerto.png`.
+21. **Tahap visual gedung** (25 Desember 2026, `e481aee`). Membandingkan `site-cohorts-after.jpg` dan `bundaran-hi-thamrin-cbd.jpg` di screenshot resmi JakSim. Hasil mencakup genting terakota beragam, atap pelana untuk tipe pelana, dinding dan kaca komersial berbeda, serta jendela dan ambang 3D yang dibangun di sekitar target kamera. Mode Cerah dikalibrasi ulang. Bukti `docs/screenshots/rev02-koridor-jenderal-sudirman.png`.
+22. **Tahap signage dan tapak Tier A** (25 Desember 2026). Fasad utara Rita SuperMall memakai emblem biru-merah dan huruf kanal merah berdasarkan foto 2023 dan 2025. Gedung Rektorat Unsoed memakai tapak OSM/Overture w190030574, fasad dari foto 2026, dan huruf REKTORAT. UMP Tower diperbaiki ke tapak w863181568, dengan huruf emas dan mahkota bulan sabit seperti foto 2025. Label serta kamera Unsoed, UMP, dan Rita tersedia dari HUD. Tapak landmark dikeluarkan dari kit generik untuk menghindari duplikasi massa.
+23. **Verifikasi revisi v0.1** (25 Desember 2026). `npm run check` lulus 11 tes, audit geo, audit 16 berkas mentah, dan Vite. Chrome WebGL2 memverifikasi enam pemuatan distrik berurutan dan persis 115.255 bangunan prosedural dari hasil olahan, di luar model Tier A. Runtime terakhir mencatat 39.800 pohon dan semak, 77 kendaraan, serta 436 pejalan kaki. Pengujian headless SwiftShader berjalan pada sistem dengan 7,28 GiB RAM terdeteksi. Heap JavaScript pada render overview terakhir 449 MiB. FPS dan penggunaan memori GPU belum diukur. Bukti lima kamera Cerah serta inspeksi denah dan empat arah untuk tiga situs diperiksa. Bagian luar tanpa bukti foto dan interior tetap berstatus UNKNOWN.
+
+Bukti mode Cerah dan Ilustrasi di `docs/screenshots/` mencakup `v01-final-jembatan-kranji.png`, `v01-final-rita-supermall.png`, `v01-final-rektorat-unsoed.png`, `v01-final-dukuhwaluh-ump.png`, dan `v01-final-overview-6wilayah.png`.
+
+## Statistik revisi sungai dan lifecycle v0.1
+
+| Wilayah | Fitur air | Jembatan OSM | Penyeberangan UNKNOWN | Bangunan OSM disaring | Jalan disaring | Rel disaring | Tapak Overture disaring |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Purwokerto Utara | 29 | 19 | 4 | 0 | 0 | 0 | 0 |
+| Purwokerto Barat | 24 | 51 | 1 | 0 | 0 | 8 | 0 |
+| Purwokerto Selatan | 8 | 14 | 0 | 0 | 0 | 12 | 0 |
+| Purwokerto Timur | 13 | 16 | 0 | 1 | 0 | 26 | 1 |
+| Dukuhwaluh | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| Baturraden | 67 | 21 | 9 | 0 | 0 | 6 | 0 |
+| Total | 124 unik | 122 | 14 | 1 | 0 | 52 per wilayah | 1 |
+
+Fitur air dan rel dapat melintasi beberapa wilayah. Angka 52 merupakan jumlah catatan OSM yang memenuhi saringan tiap wilayah, termasuk status yang sebelumnya belum dirender. Terdapat 116 bentang bermotor, 4 jalur jalan kaki/sepeda, dan 2 rel aktif pada indeks jembatan. Jumlah fitur air di tabel menghitung garis tengah. Dua poligon sungai tambahan di Baturraden memotong medan pada batas terpetakan Sungai Gumawang dan Curug Pinang. Kali Pelus masuk Dukuhwaluh setelah uji perpotongan batas. Kali Sogra hadir di ekstrak bbox, dengan bagian sungainya di luar batas Dukuhwaluh yang dipakai compiler. Riset dan batas bukti ada di `docs/research/sungai-dan-jembatan.md` serta `docs/research/stasiun-purwokerto.md`.
+
+## Statistik Penggabungan OSM + Overture Maps Sebelum Revisi
 
 | Wilayah | Luas (km²) | OSM | Overture Enriched | Overture Added | Total Sesudah Dedup | Kepadatan (/km²) | `landPolys` | Sungai |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -58,13 +80,14 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 
 ## Sedang dikerjakan
 
-Seluruh 4 tahap paritas JakSim untuk enam wilayah awal v0.1 (`Purwokerto Utara`, `Purwokerto Barat`, `Purwokerto Selatan`, `Purwokerto Timur`, `Dukuhwaluh`, `Baturraden` + `Gunung Slamet`) **selesai, terverifikasi, dan bersih di git**. Menunggu review akhir Paduka Raja sebelum memperluas kecamatan berikutnya.
+Revisi v0.1 siap ditinjau dengan lima screenshot Mode Cerah. Item yang masih memerlukan sumber lapangan tercatat di bawah dan di dossier masing-masing situs.
 
 ## Belum dikerjakan
 
 1. Item `UNKNOWN` terverifikasi jujur untuk penyempurnaan lanjutan (opsional): tag nama merek ritel/F&B modern di koridor utama (`Mie Gacoan Jl. Dr. Soeparno No. 99`, `Mixue`, `Starbucks`), foto Street View langsung sisi belakang yang tertutup pada landmark Tier A, dan aset SVG resmi logo `Trans Banyumas` / `UMP` / `Unsoed` / `KAI`.
 2. Perluasan kecamatan berikutnya (ongoing, mis. `Sokaraja` termasuk Kampus II UMP, `Karanglewas`, `Sumbang`) — **hanya atas perintah eksplisit Paduka Raja** setelah review 6 wilayah v0.1.
 3. Nama proyek final, sementara PurwokertoSim (folder kerja `D:\PurwokertoMiniatur`).
+4. **UNKNOWN revisi v0.1**. Empat belas perpotongan air tanpa tag jembatan, profil kedalaman sungai terukur, posisi lambang resmi pada fasad Rektorat Unsoed dan UMP Tower, serta sisi landmark yang belum teramati. Rujuk daftar way pada `world-index.json` dan bukti foto pada dokumen riset per situs.
 
 ## Keputusan yang sudah diambil
 
@@ -78,8 +101,9 @@ Seluruh 4 tahap paritas JakSim untuk enam wilayah awal v0.1 (`Purwokerto Utara`,
 
 ## Langkah berikutnya yang persis
 
-1. Review 5 screenshot final `purwokertosim-t4-*.png` bersama Paduka Raja (`overview-6wilayah`, `alun-masjid`, `rita-supermall`, `dukuhwaluh-ump`, `baturraden-slamet`).
-2. Jika disetujui, mulai perluasan kecamatan berikutnya satu per satu (naikkan versi proyek di file ini) atau sempurnakan item `UNKNOWN` di `docs/research/`.
+1. Tinjau lima screenshot revisi Mode Cerah di `docs/screenshots/`.
+2. Untuk menutup item **UNKNOWN**, cocokkan way yang tercatat pada `unknownWaterCrossings` dengan survei atau foto dari masing-masing penyeberangan. Cocokkan dokumentasi sudut fasad yang hilang dan titik pemasangan lambang resmi bersama pihak kampus sebelum menambah geometri Tier A.
+3. Perluasan berikutnya dimulai setelah ada arahan untuk wilayah yang ditambahkan.
 
 ## Aturan memperbarui file ini
 

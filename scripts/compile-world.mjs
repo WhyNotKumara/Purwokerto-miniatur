@@ -44,6 +44,8 @@ const BESPOKE_IDS = [
   'w194870438',  // GOR Satria Purwokerto
   'w211424676',  // Masjid K.H. Ahmad Dahlan (UMP Dukuhwaluh)
   'w1320772638', // Kampus I UMP Dukuhwaluh
+  'w863181568',  // UMP Tower A.R. Fachruddin
+  'w190030574',  // Rektorat Unsoed
   'w988461595',  // Lokawisata Baturraden
   'w916796106',  // Kebun Raya Baturraden
 ];
@@ -940,6 +942,7 @@ function main() {
   const spineRoads = [];
   const spineRails = [];
   const spineWaterways = [];
+  const spineRiverAreas = new Map();
   const seenRoadIds = new Set();
   const seenRailIds = new Set();
   const seenWaterIds = new Set();
@@ -1155,7 +1158,12 @@ function main() {
           if (simp.length >= 4) {
             const area = ringCentroidAndArea(simp).area;
             if (area >= 400) {
-              landPolys.push({ id: wid, t: landCls, n: tags.name || '', r: simp.flat(), a: Math.round(area) });
+              const land = { id: wid, t: landCls, n: tags.name || '', r: simp.flat(), a: Math.round(area) };
+              if (landCls === 'water' && tags.water === 'river') {
+                land.openRiver = true;
+                spineRiverAreas.set(wid, land);
+              }
+              landPolys.push(land);
               if (landCls === 'water') {
                 const wp = makePolyEntry(ensureCCW(simp.slice(0, -1)));
                 waterPolyGrid.insert(wp.aabb, wp);
@@ -1690,6 +1698,7 @@ function main() {
       roads: spineRoads,
       rails: spineRails,
       waterways: spineWaterways,
+      riverAreas: [...spineRiverAreas.values()],
       bridges,
     },
   };
