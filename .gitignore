@@ -1,0 +1,12 @@
+node_modules/
+dist/
+_reference/
+.tmp-screenshots/
+*.log
+.DS_Store
+Thumbs.db
+
+# Large untouched raw downloads stay on local disk (SHA-256 tracked in data/raw/manifest.json)
+data/raw/osm/*.raw.json
+!data/raw/osm/landmarks.raw.json
+data/raw/dem/*.tif
