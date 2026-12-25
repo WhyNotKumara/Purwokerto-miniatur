@@ -27,7 +27,7 @@ html, body, #app {
   outline: none;
 }
 #scene-canvas.cerah-ilus {
-  filter: saturate(1.07) contrast(1.03);
+  filter: saturate(1.12) contrast(1.06);
 }
 
 /* Genuine optical tilt-shift macro blur bands at screen top & bottom */

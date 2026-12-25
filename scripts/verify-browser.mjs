@@ -110,6 +110,7 @@ async function main() {
     const captures = [
       { preset: 'bridge', file: `${PREFIX}-jembatan-kranji.png`, bridge: 'w189172332' },
       { preset: 'station', file: `${PREFIX}-stasiun-purwokerto.png`, target: [-1373, -537, 180, 'obliqueSE'] },
+      { preset: 'corridor', file: `${PREFIX}-koridor-jenderal-sudirman.png`, target: [-810, 85, 105, 'obliqueSE'] },
       { preset: 'overview', file: `${PREFIX}-overview-6wilayah.png` },
       { preset: 'alun', file: `${PREFIX}-alun-masjid.png` },
       { preset: 'rita', file: `${PREFIX}-rita-supermall.png` },
@@ -117,6 +118,7 @@ async function main() {
       { preset: 'baturraden', file: `${PREFIX}-baturraden-slamet.png` },
     ];
 
+    let captured = 0;
     for (const cap of captures) {
       if (SELECTED.size && !SELECTED.has(cap.preset)) continue;
       await page.evaluate(async ({ preset, target, bridge }) => {
@@ -139,6 +141,7 @@ async function main() {
       await page.waitForTimeout(900);
       const out = path.join(OUT_DIR, cap.file);
       await page.screenshot({ path: out, fullPage: false, timeout: 90000 });
+      captured++;
       console.log(`[verify] Saved ${out}`);
     }
 
@@ -148,7 +151,8 @@ async function main() {
       throw new Error(`Browser errors: ${pageErrors.length} page, ${consoleErrors.length} console`);
     }
 
-    console.log(`[verify] SUCCESS — 0 page errors, 0 console errors, 6/6 districts, ${totalBuildings} buildings rendered, 5 screenshots captured.`);
+    if (!captured) throw new Error('No matching screenshot presets');
+    console.log(`[verify] SUCCESS — 0 page errors, 0 console errors, 6/6 districts, ${totalBuildings} buildings rendered, ${captured} screenshots captured.`);
   } finally {
     if (browser) await browser.close();
     viteProc.kill('SIGTERM');

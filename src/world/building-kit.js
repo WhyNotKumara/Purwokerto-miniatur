@@ -437,10 +437,10 @@ const WALL_PALETTE = [
 ];
 
 const COMM_WALL_PALETTE = [
-  toLinearRGB('#e4edf5'),
-  toLinearRGB('#d0e0ec'),
-  toLinearRGB('#eef1f4'),
-  toLinearRGB('#bfd4e3'),
+  toLinearRGB('#f2f5f6'),
+  toLinearRGB('#c2d3de'),
+  toLinearRGB('#ece4d3'),
+  toLinearRGB('#9aafc3'),
 ];
 
 const CIVIC_WALL_PALETTE = [
@@ -451,9 +451,10 @@ const CIVIC_WALL_PALETTE = [
 
 // 7 crisp Indonesian roof mixes tuned for bright AgX sunlight:
 const ROOF_TERRACOTTA = [
-  toLinearRGB('#cf5a34'),
-  toLinearRGB('#b84928'),
-  toLinearRGB('#9c3f24'),
+  toLinearRGB('#dc8058'),
+  toLinearRGB('#b85338'),
+  toLinearRGB('#a04632'),
+  toLinearRGB('#ce6c42'),
 ];
 const ROOF_ESPRESSO = [
   toLinearRGB('#694734'),
@@ -682,7 +683,7 @@ function pushCorniceBand(bucket, ring, yMid, bandH, outDist, rgb) {
   }
 }
 
-function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb) {
+function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb, gable = false) {
   const n = Math.floor(ring.length / 2);
   if (n < 3) return;
   const offR = offsetRing(ring, 0.48);
@@ -752,7 +753,7 @@ function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb) 
     const lenB = (d12 + d30) * 0.5;
     const ratio = Math.max(lenA, lenB) / Math.max(0.5, Math.min(lenA, lenB));
 
-    if (ratio > 1.18) {
+    if (ratio > 1.18 || gable) {
       // Shift vertex index so edges 0-1 and 2-3 are the LONG eaves
       const shift = lenB > lenA ? 1 : 0;
       const v0 = p[shift];
@@ -765,7 +766,7 @@ function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb) 
       const rdx = m1x - m0x, rdz = m1z - m0z;
       const rSpan = Math.hypot(rdx, rdz);
       const shortLen = Math.min(lenA, lenB);
-      const inset = Math.min(shortLen * 0.44, rSpan * 0.34);
+      const inset = gable ? 0 : Math.min(shortLen * 0.44, rSpan * 0.34);
       const ux = rSpan > 1e-4 ? rdx / rSpan : 1;
       const uz = rSpan > 1e-4 ? rdz / rSpan : 0;
       const r0x = m0x + ux * inset, r0z = m0z + uz * inset;
@@ -1074,6 +1075,8 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     roughness: isIlus ? 0.9 : 0.82,
     metalness: 0.02,
   });
+  const reliefMat = new THREE.MeshStandardMaterial({ roughness: 0.43, metalness: 0.08 });
+  const reliefGeometry = new THREE.BoxGeometry(1, 1, 1);
   const wallCommMat = new THREE.MeshStandardMaterial({
     map: textures.wallCommNeutral,
     vertexColors: true,
@@ -1228,7 +1231,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       } else {
         const pitch = clamp(Math.min(spanX, spanZ) * 0.24, 1.6, 3.3);
         if (style.roofKind === 'rib') {
-          pushOverhangingHipRoof(rRib, roofRing, topY, pitch * 0.82, 7.5, style.roofColor);
+          pushOverhangingHipRoof(rRib, roofRing, topY, pitch * 0.82, 7.5, style.roofColor, b.rf === 'gable');
         } else {
           pushOverhangingHipRoof(rTile, roofRing, topY, pitch, 6.5, style.roofColor);
         }
@@ -1266,6 +1269,61 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     }
   }
 
+  function buildWindowRelief(chunk, target) {
+    const panes = [];
+    const radiusSq = 245 ** 2;
+    for (const wall of chunk.meshes.filter((mesh) => mesh.name.startsWith('w-'))) {
+      const commercial = wall.name.startsWith('w-comm-');
+      const civic = wall.name.startsWith('w-civic-');
+      const { position, uv, normal } = wall.geometry.attributes;
+      const bays = commercial ? 6 : 4;
+      const floors = commercial ? 4 : 3;
+      for (let i = 0; i < position.count; i += 6) {
+        const x = position.getX(i), z = position.getZ(i), floorY = position.getY(i);
+        const dx = position.getX(i + 1) - x, dz = position.getZ(i + 1) - z;
+        const height = position.getY(i + 2) - floorY;
+        const len = Math.hypot(dx, dz);
+        if (height < 3.0 || len < 2.9 || Math.abs(normal.getY(i)) > 0.1) continue;
+        if ((x + dx * 0.5 - target.x) ** 2 + (z + dz * 0.5 - target.z) ** 2 > radiusSq) continue;
+        const u0 = uv.getX(i), u1 = uv.getX(i + 1), v1 = uv.getY(i + 2);
+        if (u1 - u0 < 0.01 || v1 < 0.01) continue;
+
+        const nx = normal.getX(i), nz = normal.getZ(i);
+        const angle = -Math.atan2(dz, dx);
+        for (let column = Math.ceil(u0 * bays - 0.5); column < u1 * bays - 0.5; column++) {
+          const along = ((column + 0.5) / bays - u0) / (u1 - u0);
+          const wx = x + dx * along, wz = z + dz * along;
+          const width = (len / ((u1 - u0) * bays)) * (commercial ? 0.77 : civic ? 0.49 : 0.51);
+          if (Math.min(along, 1 - along) * len < width * 0.5) continue;
+          const ground = sampler.getTerrainHeight(wx, wz);
+          for (let row = 0; row + 0.47 < v1 * floors; row++) {
+            const wy = floorY + ((row + 0.47) / (v1 * floors)) * height;
+            const tall = height / (v1 * floors) * (commercial ? 0.60 : 0.47);
+            if (wy - tall * 0.5 < ground + 0.25 || wy + tall * 0.5 > floorY + height - 0.18) continue;
+            panes.push([wx + nx * 0.24, wy, wz + nz * 0.24, width, tall, 0.46, angle, commercial ? 0x32617a : 0x456070]);
+            panes.push([wx + nx * 0.28, wy - tall * 0.48, wz + nz * 0.28, width + 0.22, 0.13, 0.55, angle, commercial ? 0xb8c5ce : 0xd9cbbb]);
+          }
+        }
+      }
+    }
+    if (!panes.length) return null;
+    const mesh = new THREE.InstancedMesh(reliefGeometry, reliefMat, panes.length);
+    mesh.name = 'projecting-windows-and-sills';
+    mesh.receiveShadow = true;
+    const transform = new THREE.Object3D();
+    const color = new THREE.Color();
+    for (let i = 0; i < panes.length; i++) {
+      const [x, y, z, w, h, d, angle, hex] = panes[i];
+      transform.position.set(x, y, z);
+      transform.rotation.y = angle;
+      transform.scale.set(w, h, d);
+      transform.updateMatrix();
+      mesh.setMatrixAt(i, transform.matrix);
+      mesh.setColorAt(i, color.setHex(hex));
+    }
+    return mesh;
+  }
+
   function updateLod(targetPos) {
     if (!targetPos) return;
     const tx = targetPos.x;
@@ -1276,6 +1334,15 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       const cast = dist <= shadowRadiusM;
       for (let j = 0; j < ch.meshes.length; j++) {
         ch.meshes[j].castShadow = cast;
+      }
+      if (ch.windowRelief) {
+        ch.group.remove(ch.windowRelief);
+        ch.windowRelief.dispose();
+        ch.windowRelief = null;
+      }
+      if (dist <= chunkSize * Math.SQRT1_2 + 245) {
+        ch.windowRelief = buildWindowRelief(ch, targetPos);
+        if (ch.windowRelief) ch.group.add(ch.windowRelief);
       }
     }
   }

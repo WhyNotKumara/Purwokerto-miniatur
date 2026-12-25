@@ -359,7 +359,7 @@ async function boot() {
     const tgt = engine.getControls().target;
     if (
       Number.isNaN(lastLodTarget.x) ||
-      tgt.distanceToSquared(lastLodTarget) > 250 * 250
+      tgt.distanceToSquared(lastLodTarget) > 100 * 100
     ) {
       updateAllLod(tgt);
     }
