@@ -1,19 +1,29 @@
 /**
- * Lightweight diorama tilt-shift overlay controller.
- * Avoids heavy multi-pass GPU bokeh on integrated graphics (Vivobook Go 14 8 GB RAM)
- * while maintaining the clean tabletop maquette framing of Mode Ilustrasi.
+ * Optical tilt-shift macro blur band controller (GPU-composited backdrop-filter).
+ * Preserves sharp center focus around Alun-alun Purwokerto with soft top/bottom blur,
+ * costing zero extra WebGL render passes on integrated graphics.
  */
-export function createTiltShiftController(el) {
+export function createTiltShiftController(topEl, bottomEl, rainEl) {
   let active = true;
 
+  function setEnabled(enabled) {
+    active = enabled;
+    if (topEl) topEl.classList.toggle('active', active);
+    if (bottomEl) bottomEl.classList.toggle('active', active);
+  }
+
   function setMode(mode) {
-    active = mode === 'ilustrasi';
-    if (!el) return;
-    el.classList.toggle('active', active);
+    setEnabled(mode === 'ilustrasi' || mode === 'realism');
+  }
+
+  function setWeather(weather) {
+    if (rainEl) rainEl.classList.toggle('active', weather === 'hujan');
   }
 
   return {
+    setEnabled,
     setMode,
+    setWeather,
     isActive: () => active,
   };
 }

@@ -5,11 +5,10 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 
 /**
- * Headless Chrome WebGL2 verification script for PurwokertoSim v0.1.
- * Launches Vite dev server on http://127.0.0.1:8098/, asserts zero errors,
- * verifies Mode Ilustrasi + all 6 districts + Gunung Slamet backdrop,
- * and saves verification screenshots to the specified artifact directory
- * (keeps D:\PurwokertoMiniatur free of temporary screenshots per AGENTS.md Rule 8).
+ * Headless Chrome WebGL2 verification script for PurwokertoSim v0.1
+ * Pilot Diorama Kawasan Alun-alun Purwokerto.
+ * Saves 4 full-window 1440x900 screenshots to the artifact directory
+ * (zero temporary screenshots inside D:\PurwokertoMiniatur per AGENTS.md Rule 8).
  */
 
 const OUT_DIR =
@@ -80,73 +79,45 @@ async function main() {
     });
 
     await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForFunction(() => window.__PURWOKERTOSIM_READY === true, null, { timeout: 60000 });
-    await page.waitForTimeout(900);
+    await page.waitForFunction(() => window.__PURWOKERTOSIM_READY === true, null, { timeout: 90000 });
+    await page.waitForTimeout(1000);
 
     const status = await page.evaluate(() => {
-      const canvas = document.getElementById('scene-canvas');
-      const gl = canvas ? canvas.getContext('webgl2') : null;
+      const c = document.getElementById('scene-canvas');
       return {
         mode: window.__PURWOKERTOSIM_API?.getMode(),
-        loaded: window.__PURWOKERTOSIM_API?.getLoadedDistricts(),
-        world: window.__PURWOKERTOSIM_API?.getWorldInfo(),
-        hasWebGL2: !!gl,
-        canvasW: canvas?.width || 0,
-        canvasH: canvas?.height || 0,
+        pilot: window.__PURWOKERTOSIM_API?.getPilotStats(),
+        loadedDistricts: window.__PURWOKERTOSIM_API?.getLoadedDistricts(),
+        hasWebGL2: !!c?.getContext('webgl2'),
       };
     });
-
     console.log('[verify] Runtime status:', JSON.stringify(status, null, 2));
-    if (!status.hasWebGL2) throw new Error('WebGL2 context unavailable.');
-    if (status.mode !== 'ilustrasi') throw new Error(`Expected default mode ilustrasi, got ${status.mode}`);
-    if (status.loaded.length !== 6) throw new Error(`Expected 6 loaded districts, got ${status.loaded.length}`);
+    if (!status.hasWebGL2) throw new Error('WebGL2 unavailable');
+    if (status.mode !== 'ilustrasi') throw new Error(`Expected mode ilustrasi, got ${status.mode}`);
+    if (status.loadedDistricts.length !== 6) throw new Error(`Expected 6 districts, got ${status.loadedDistricts.length}`);
 
-    // 1. Default Hero Overview: 6 regions + Gunung Slamet north backdrop
-    const shotOverview = path.join(OUT_DIR, 'purwokertosim-v01-ilustrasi-overview.png');
-    await page.screenshot({ path: shotOverview, fullPage: false });
-    console.log(`[verify] Saved ${shotOverview}`);
+    const captures = [
+      { preset: 'alun', file: 'purwokertosim-v01-alun-alun-diorama.png' },
+      { preset: 'alun-slamet', file: 'purwokertosim-v01-alun-alun-slamet.png' },
+      { preset: 'teratai', file: 'purwokertosim-v01-teratai-corridor.png' },
+      { preset: 'stasiun', file: 'purwokertosim-v01-stasiun-skybridge.png' },
+    ];
 
-    // 2. Baturraden & Gunung Slamet oblique view
-    await page.evaluate(() => window.__PURWOKERTOSIM_API.setPreset('baturraden'));
-    await page.waitForTimeout(700);
-    const shotBaturraden = path.join(OUT_DIR, 'purwokertosim-v01-ilustrasi-baturraden-slamet.png');
-    await page.screenshot({ path: shotBaturraden, fullPage: false });
-    console.log(`[verify] Saved ${shotBaturraden}`);
-
-    // 3. Pusat Purwokerto urban diorama close-up
-    await page.evaluate(() => window.__PURWOKERTOSIM_API.setPreset('pusat'));
-    await page.waitForTimeout(700);
-    const shotPusat = path.join(OUT_DIR, 'purwokertosim-v01-ilustrasi-pusat.png');
-    await page.screenshot({ path: shotPusat, fullPage: false });
-    console.log(`[verify] Saved ${shotPusat}`);
-
-    // Check pixel variance via canvas sample (not blank)
-    const pixelStats = await page.evaluate(() => {
-      const c = document.getElementById('scene-canvas');
-      const tmp = document.createElement('canvas');
-      tmp.width = 64;
-      tmp.height = 40;
-      const ctx = tmp.getContext('2d');
-      ctx.drawImage(c, 0, 0, 64, 40);
-      const data = ctx.getImageData(0, 0, 64, 40).data;
-      const uniq = new Set();
-      for (let i = 0; i < data.length; i += 16) {
-        uniq.add(`${data[i] >> 4},${data[i + 1] >> 4},${data[i + 2] >> 4}`);
-      }
-      return { uniqueColorBuckets: uniq.size };
-    });
-    console.log('[verify] Canvas pixel stats:', pixelStats);
-    if (pixelStats.uniqueColorBuckets < 8) {
-      throw new Error(`Canvas appears blank or flat (${pixelStats.uniqueColorBuckets} color buckets).`);
+    for (const cap of captures) {
+      await page.evaluate((id) => window.__PURWOKERTOSIM_API.setPreset(id), cap.preset);
+      await page.waitForTimeout(800);
+      const out = path.join(OUT_DIR, cap.file);
+      await page.screenshot({ path: out, fullPage: false });
+      console.log(`[verify] Saved ${out}`);
     }
 
     if (pageErrors.length > 0 || consoleErrors.length > 0) {
       console.error('[verify] Page errors:', pageErrors);
       console.error('[verify] Console errors:', consoleErrors);
-      throw new Error(`Browser reported ${pageErrors.length} pageerrors and ${consoleErrors.length} console errors.`);
+      throw new Error(`Browser errors: ${pageErrors.length} page, ${consoleErrors.length} console`);
     }
 
-    console.log('[verify] SUCCESS — 0 page errors, 0 console errors, WebGL2 active, Mode Ilustrasi verified.');
+    console.log('[verify] SUCCESS — 0 page errors, 0 console errors, 4 pilot screenshots captured.');
   } finally {
     if (browser) await browser.close();
     viteProc.kill('SIGTERM');

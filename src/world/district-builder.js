@@ -220,6 +220,14 @@ export function buildBaseSpineGroup(worldIndex, sampler, mode = 'ilustrasi') {
     boundaryGroup.visible = visible;
   }
 
+  function setNetworkVisible(visible) {
+    if (trunkMesh) trunkMesh.visible = visible;
+    if (primaryMesh) primaryMesh.visible = visible;
+    if (secMesh) secMesh.visible = visible;
+    if (railMesh) railMesh.visible = visible;
+    if (waterMesh) waterMesh.visible = visible;
+  }
+
   function applyMode(nextMode) {
     const p = PALETTE[nextMode];
     if (trunkMesh) trunkMesh.material.color.set(p.roadTrunk);
@@ -235,6 +243,7 @@ export function buildBaseSpineGroup(worldIndex, sampler, mode = 'ilustrasi') {
     districtTintMeshes,
     districtBorderGroups,
     setBoundariesVisible,
+    setNetworkVisible,
     applyMode,
   };
 }

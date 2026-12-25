@@ -18,7 +18,29 @@ const ROOT = process.cwd();
 const q = query.toLowerCase();
 const matches = [];
 
-const worldIndexPath = path.join(ROOT, 'public', 'data', 'world-index.json');
+const wiPath = path.join(ROOT, 'public', 'data', 'world-index.json');
+const worldIndexPath = wiPath;
+
+const BESPOKE_OWNERS = [
+  { match: /alun/, name: 'Alun-alun Purwokerto', id: 'w774902102', research: 'docs/research/alun-alun-purwokerto.md' },
+  { match: /pendopo|si panji|bupati/, name: 'Pendopo Si Panji & Kantor Bupati', id: 'w190870205', research: 'docs/research/alun-alun-purwokerto.md' },
+  { match: /baitussalam|masjid agung/, name: 'Masjid Agung Baitussalam', id: 'w193845415', research: 'docs/research/alun-alun-purwokerto.md' },
+  { match: /rita|supermall|swiss/, name: 'Rita SuperMall & Swiss-Belhotel', id: 'w196614979', research: 'docs/research/rita-supermall.md' },
+  { match: /teratai/, name: 'Menara Pandang Teratai', id: 'coord:-7.43145,109.23261', research: 'docs/research/menara-teratai.md' },
+  { match: /stasiun|skybridge|hall timur|pintu barat/, name: 'Stasiun Purwokerto', id: 'w190400100', research: 'docs/research/stasiun-purwokerto.md' },
+  { match: /satria|gor|stadion/, name: 'GOR Satria Purwokerto', id: 'w194870438', research: 'docs/research/gor-satria.md' },
+];
+for (const b of BESPOKE_OWNERS) {
+  if (b.match.test(q)) {
+    matches.push({
+      type: 'tier-a-landmark',
+      id: b.id,
+      name: b.name,
+      owner: 'src/world/landmarks/alun-alun-landmarks.js',
+      research: b.research,
+    });
+  }
+}
 if (fs.existsSync(worldIndexPath)) {
   const wi = JSON.parse(fs.readFileSync(worldIndexPath, 'utf8'));
   for (const d of wi.districts || []) {

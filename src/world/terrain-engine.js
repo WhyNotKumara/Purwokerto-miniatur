@@ -18,8 +18,8 @@ function pickTerrainColor(elevM, slope, mode) {
   //   Upper montane (1800..2600m): cool olive-slate forest
   //   Sub-alpine volcanic ridge (2600..3100m): muted volcanic rock-brown
   //   Summit cone (> 3100m): warm basalt ash grey-brown
-  const cPlain = new THREE.Color(isIlus ? '#e2dfcf' : '#c4bfaa');
-  const cFoothill = new THREE.Color(isIlus ? '#b8d49c' : '#8ea874');
+  const cPlain = new THREE.Color(isIlus ? '#c2ccba' : '#a8b09c');
+  const cFoothill = new THREE.Color(isIlus ? '#96bd82' : '#749661');
   const cBaturraden = new THREE.Color(isIlus ? '#6ea86d' : '#4f7d4c');
   const cMontane = new THREE.Color(isIlus ? '#3f7653' : '#2e573c');
   const cUpper = new THREE.Color(isIlus ? '#4f6e5c' : '#3d5245');

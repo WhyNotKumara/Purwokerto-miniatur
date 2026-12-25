@@ -74,3 +74,25 @@ test('compiled world contains all 6 regions + Gunung Slamet north backdrop', () 
   assert.ok(wi.slametSummit.z < btr.centroid[1], 'Gunung Slamet must be north of Baturraden');
   assert.ok(btr.elevation.maxM > pwtSel.elevation.meanM + 100, 'Baturraden must rise above Purwokerto');
 });
+
+test('pilot Alun-alun dataset has zero duplicate bespoke IDs and all 5 research dossiers exist', () => {
+  const pilot = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'data', 'pilot-alun-alun.json'), 'utf8'));
+  assert.ok(pilot.buildings.length >= 5000);
+  const bespokeSet = new Set(pilot.bespokeIds);
+  for (const b of pilot.buildings) {
+    assert.equal(bespokeSet.has(b.id), false, `Bespoke ID ${b.id} leaked into generic buildings`);
+  }
+  const researchDocs = [
+    'alun-alun-purwokerto.md',
+    'menara-teratai.md',
+    'stasiun-purwokerto.md',
+    'rita-supermall.md',
+    'gor-satria.md',
+  ];
+  for (const f of researchDocs) {
+    const p = path.join(ROOT, 'docs', 'research', f);
+    assert.equal(fs.existsSync(p), true, `Missing research dossier: ${f}`);
+    const txt = fs.readFileSync(p, 'utf8');
+    assert.ok(/UNKNOWN/.test(txt), `Research dossier ${f} must explicitly mark unverified details UNKNOWN`);
+  }
+});

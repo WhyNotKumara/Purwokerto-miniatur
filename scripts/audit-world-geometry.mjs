@@ -89,6 +89,21 @@ if (pwtSel && btr) {
   }
 }
 
+const pilotPath = path.join(OUT_DIR, 'pilot-alun-alun.json');
+if (!fs.existsSync(pilotPath)) {
+  errors.push('Missing public/data/pilot-alun-alun.json');
+} else {
+  const pilot = JSON.parse(fs.readFileSync(pilotPath, 'utf8'));
+  const bespokeSet = new Set(pilot.bespokeIds || []);
+  const dupBespoke = (pilot.buildings || []).filter((b) => bespokeSet.has(b.id));
+  if (dupBespoke.length > 0) {
+    errors.push(`pilot-alun-alun.json has ${dupBespoke.length} bespoke building IDs duplicated in generic buildings`);
+  }
+  if ((pilot.buildings?.length || 0) < 5000) {
+    errors.push(`pilot-alun-alun.json building count too low (${pilot.buildings?.length})`);
+  }
+}
+
 if (errors.length > 0) {
   console.error('[audit:geo] FAILED:');
   for (const err of errors) console.error('  -', err);
