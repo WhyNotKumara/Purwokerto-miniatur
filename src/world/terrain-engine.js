@@ -3,6 +3,7 @@ import { cutTerrainChannels } from './river-channels.js';
 import { PALETTE } from '../config.js';
 import { clamp, lerp, smoothstep } from '../core/math.js';
 import { roadSurfaceWidth } from '../core/road-profile.js';
+import { roadsAroundMakam } from '../core/makam-ragasemangsang.js';
 import { buildUnderpassTerrainCuts } from '../core/underpass-jenderal-soedirman.js';
 
 /**
@@ -489,7 +490,7 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
   }
 
   // 3. Muted dark-charcoal asphalt parking/courtyard pads under service roads & crisp verge under local roads
-  const roads = districtData.roads || [];
+  const roads = (districtData.roads || []).flatMap(roadsAroundMakam);
   if (roads.length > 0) {
     ctx.save();
     ctx.lineCap = 'round';

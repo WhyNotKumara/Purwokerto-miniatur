@@ -391,6 +391,7 @@ export function createHud(rootEl, labelLayerEl, options) {
     primaryFor: 'alun',
   });
   addLabel('Pendopo Si Panji', '', -474, -129, 28, 'pilot', { basePriority: 80 });
+  addLabel('Makam Ragasemangsang', '', -350.8, -14.4, 4.5, 'pilot', { basePriority: 83, primaryFor: 'alun' });
   addLabel('Masjid Agung Baitussalam', '', -574, 48, 46, 'pilot', { basePriority: 82 });
   addLabel('Rita SuperMall', '', -465, 185, 36, 'pilot', {
     basePriority: 82,

@@ -90,6 +90,8 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 
 30. **Tahap 2 / Bagian 3 — Purwokerto Utara** (26 Desember 2026). Tiga belas foto primer Grendeng dan README diperiksa, dengan dokumentasi resmi Unsoed sebagai pelengkap. Gerbang merah-putih Mei 2026, taman Soedirman, Graha Widyatama pada tapak `w190031944`, halte, frontage fakultas dan lintasan stadion ditambahkan. HR Bunyamin dan Soeparno tetap mengikuti OSM, dengan vegetasi lebih rapat dan kampus dibedakan dari ruko. `npm run check` lulus 23 tes, audit dan build. Chrome WebGL2: 0 page/console error, 5/5 wilayah, 92.062 bangunan, 34.106 pohon/semak. Lima foto bukti Mode Cerah `b3-pwt-utara-*.png` diinspeksi melawan foto primer dan screenshot JakSim. Utara tetap 20.077 bangunan, 1.172 jalan/gang, 29 fitur air, 19 jembatan dan 4 penyeberangan UNKNOWN. Tapak persis gedung UMCC, pahatan crest kecil, dan detail belakang tertutup tetap UNKNOWN; lihat `docs/research/unsoed.md`.
 
+31. **Tahap 3 / Bagian 4 — Purwokerto Selatan** (26 Desember 2026). Delapan foto primer Alun-alun/Rita diperiksa. Rumput terbuka dan plaza bendera, pos biru, videotron, signage, pagar Pendopo/BKAD, rangka belakang Rita dan jalan servis ditata. Makam Ragasemangsang tetap tepat pada simpul `w189170975 × w189196128` dengan dua sisi jalan terbuka; kisah asal-usul tetap legenda warga. Sambungan aspal ujung barat Kranji menutup celah tanpa mengubah dek. Menara Teratai memakai foto siang 2023–2026; struktur atas dan rusuk merah podium ditata. Riset foto underpass diperbarui dengan satu owner Barat; tampak portal pascapembersihan dan batas kolam retensi Teratai tetap UNKNOWN. Check lulus 25 tes, audit dan build; Chrome 0 page/console error, 5/5 wilayah, 92.062 bangunan. Lima `b4-pwt-selatan-*.png` diinspeksi. Selatan tetap 30.154 bangunan, 1.795 segmen jalan/gang, delapan fitur air dan 14 jembatan.
+
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
 | Status | Wilayah | Luas (km²) | Bangunan OSM | Overture Enriched | Overture Added | Total Bangunan | Segmen Jalan OSM | Rel Aktif | Fitur Air | Jembatan OSM | Penyeberangan `UNKNOWN` | Disaring (Bgn / Jln / Rel / Ovt) |
@@ -107,12 +109,11 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 
 ## Sedang dikerjakan
 
-Tahap 2 Purwokerto Utara ditutup pada branch `audit-peletakan-detailing-v01`. Berikutnya Tahap 3 / Bagian 4 Purwokerto Selatan. Paduka Raja memberi perintah eksplisit untuk lanjut berurutan setelah setiap tahap lolos verifikasi, dengan penghentian bila `npm run check` gagal.
+Tahap 3 Purwokerto Selatan ditutup di branch `audit-peletakan-detailing-v01`. Berikutnya Tahap 4 / Bagian 5 Dukuhwaluh & UMP, tahap terakhir dalam perintah berurutan ini.
 
 ## Belum dikerjakan
 
-1. **Detailing v0.1 per bagian berurutan (tersisa Tahap 3–4 / Bagian 4–5):**
-   - **Tahap 3 / Bagian 4 — Purwokerto Selatan:** Alun-alun kondisi sekarang lapangan rumput terbuka polos (`bahan/alun-alun-rita/00-readme.md` + 8 foto; tulisan `PURWOKERTO` & `KAB. BANYUMAS`, pos mural atap biru, videotron bingkai merah, beringin, panggung tiang bendera, bollard merah motif batik), Masjid Agung Baitussalam, gerbang Pendopo Kabupaten, Gedung BKAD, Rita SuperMall (fasad kaca biru, rangka lantai atas belum jadi di belakang, jalan belakang tetap terbuka, signage 3D), **`Makam Ragasemangsang`** persis di tengah pertigaan Jl. Kabupaten × Jl. Raga Semangsang (boks batu ~1,5×2 m tinggi ~1,8 m, pintu besi kecil, jalan membelah mengitarinya, jangan digeser/dihilangkan, label `Makam Ragasemangsang`, legenda warga), **Underpass Jenderal Soedirman** (wajib riset foto asli 2022–2026, mulut dua sisi, jalan benar-benar turun melewati bawah lalu naik lagi, tanpa mengarang), **Menara Teratai** (wajib riset foto asli 2022–2026 minimal 2 sudut kelopak puncak, badan menara, dek observasi, plaza & kolam, tanpa mengarang), serta perbaikan mikro potongan jalan segitiga tipis di barat Jembatan Kranji.
+1. **Detailing v0.1 — tersisa Tahap 4 / Bagian 5:**
    - **Tahap 4 / Bagian 5 — Dukuhwaluh & UMP:** UMP Kampus I (`bahan/kampus-ump-unsoed/ump-dukuhwaluh/00-readme.md` + 18 foto; gerbang utama biru dua lengkung runcing Jl. KH Ahmad Dahlan 202 huruf emas + videotron kiri + totem UMP kanan, Kantor Pusat batu alam krem + kaca biru + lengkung hitam huruf emas + taman nama `UNIVERSITAS MUHAMMADIYAH PURWOKERTO`, Gedung Serbaguna + kolam air mancur bundar, Masjid K.H. Ahmad Dahlan kubah bundar & dua menara biru-putih bertingkat, UMP Tower A.R. Fachruddin tertinggi, Gedung Prof. Baedhowi, Auditorium Ukhuwah Islamiyah + lapangan besar timur, Fakultas Teknik 5 lantai roster berlubang, Gedung Q Fakultas Kedokteran, paving kampus, kerb hitam-putih, signage UMP 3D; 5 foto Mei 2017 `#10`–`#13` & `#18` hanya acuan bentuk dasar & nama, warna/keadaan sekarang wajib diverifikasi; gedung `#13` tetap `UNKNOWN`).
 2. **Bukti primer Purwokerto Barat sudah lengkap.** Folder `bahan/stasiun-tugu/` sudah dibaca untuk Tahap 1; catatan menunggu salinan di riwayat menggambarkan status sebelum foto disalin.
 3. Item `UNKNOWN` terverifikasi jujur: `5` perpotongan air tanpa tag jembatan di 5 wilayah aktif (tidak dikarang jembatannya), profil kedalaman sungai terukur, sisi belakang/atap/signage tak terverifikasi yang tercatat di `docs/research/gor-satria.md` & `docs/research/purwokerto-timur.md` (a.l. signage Sasana Krida Raga, 3 hall GOR tanpa nama, tenant Living Plaza, warna/signage Pasar Wage 2026, celah gang kecil OSM), gedung tanpa nama pada `bahan/kampus-ump-unsoed/ump-dukuhwaluh/13-gedung-atap-limasan-parkir-motor-2017.jpg`, dan logo SVG resmi `Trans Banyumas` / `UMP` / `Unsoed` / `KAI`.
@@ -153,8 +154,7 @@ Tahap 2 Purwokerto Utara ditutup pada branch `audit-peletakan-detailing-v01`. Be
 
 ## Langkah berikutnya yang persis
 
-1. **Tahap 3 / Bagian 4 — Purwokerto Selatan.** Baca delapan foto Alun-alun/Rita, riset foto kontemporer Underpass Jenderal Soedirman dan Menara Teratai. Jaga Makam Ragasemangsang tepat di tengah pertigaan dan jalan belakang Rita terbuka.
-2. **Tahap 4 / Bagian 5 — Dukuhwaluh & UMP.** Baca 18 foto dan README, cek ulang keadaan lima foto 2017. Semua tahap berurutan, masing-masing wajib verifikasi screenshot Cerah miring, `npm run check`, commit dan sinkronisasi tiga handoff. Berhenti dan rekam status tepat saat check gagal, atau laporkan akhir setelah Tahap 4.
+1. **Tahap 4 / Bagian 5 — Dukuhwaluh & UMP.** Baca 18 foto dan README, cek ulang keadaan lima foto 2017. Verifikasi screenshot Cerah miring, `npm run check`, commit bersih dan sinkronisasi tiga handoff. Berhenti dan rekam status bila check gagal. Setelah Tahap 4, laporkan ringkasan akhir tanpa masuk tahap poles Astra.
 
 ## Aturan memperbarui file ini
 

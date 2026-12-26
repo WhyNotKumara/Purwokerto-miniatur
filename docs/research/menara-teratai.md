@@ -1,5 +1,12 @@
 # Riset Tier A — Menara Pandang Teratai Purwokerto
 
+## Pemeriksaan foto Tahap 3, 26 Desember 2026
+
+- Sudut mendongak, Maret 2026: mahkota sirip baja melengkung dengan celah antarsirip, badan beton ramping, dek kaca melingkar. [Hypeabis, foto 25 Maret 2026](https://hypeabis.id/read/54763/menjelajahi-purwokerto-dalam-48-jam-surga-slow-living-di-kaki-gunung).
+- Sudut plaza siang dari arah kawasan acara, 2023, dikonfirmasi sudut lain pada arsip foto Oktober 2024: dasar transparan dan rusuk lengkung merah terbuka di sekitar podium. [Foto plaza 2023](https://portalpurwokerto.pikiran-rakyat.com/banyumas-raya/pr-1157019995/jadwal-festival-kuliner-purwokerto-2023-festival-jajanan-pasar-di-menara-pandang-teratai-tanggal-berapa) · [Foto 11 Oktober 2024 pada liputan 2026](https://portalpurwokerto.pikiran-rakyat.com/banyumas-raya/pr-11510458297/akhir-pekan-19-20-september-2026-di-purwokerto-ada-kegiatan-apa-saja-ini-daftarnya).
+- Foto 2025 dari area terbuka menguatkan siluet menara dan hubungan dengan ruang publik. [Foto 20 April 2025](https://www.kompasiana.com/rafi999/68045667ed64154f050a0822/pesona-menara-pandang-teratai-magnet-wisata-berkah-pedagang-lokal). Dua arsip foto malam Wikimedia 2026 terindeks, tetapi berkasnya tidak terbuka lewat alat riset. Tidak dipakai untuk menebak warna siang.
+- Kolam retensi adalah bagian dari konteks kawasan. Tepi georeferensi, bentuk pagar dan ukuran pasti rusuk tetap **UNKNOWN**. Tidak dibuat kolam baru di kaki menara.
+
 Tanggal riset: `2026-12-25` (pembaruan riset kondisi terbaru 2024–2026)
 Wilayah: `Purwokerto Timur` (Koridor Jalan Bung Karno — Kawasan Kota Baru Purwokerto)
 Provenance: `verified` (OSM lokal koridor jalan + publikasi resmi Pemkab Banyumas/Wikipedia/media 2022–2026; rincian tak terlihat ditandai `UNKNOWN`)

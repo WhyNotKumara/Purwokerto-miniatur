@@ -12,7 +12,16 @@ export function roadWidth({ id, c, w, bridge, underground }) {
 
 export function roadSurfaceWidth(road) {
   if (road.id === 'w779485041') return 9;
+  if (road.junctionLane) return road.w;
   return roadWidth(road) + (SIDEWALK_CLASSES.has(road.c) ? 3.2 : 0);
+}
+
+export function bridgeSurfacePath(road) {
+  if (road.id !== 'w189172332') return road.p;
+  const [ax, az, x, z] = road.p.slice(-4);
+  const scale = 0.85 / Math.hypot(x - ax, z - az);
+  // The wearing course overlaps the skewed abutment. Surveyed deck geometry stays fixed.
+  return [...road.p, x + (x - ax) * scale, z + (z - az) * scale];
 }
 
 // Clip only the east edge of the rendered compound, behind the sidewalk.

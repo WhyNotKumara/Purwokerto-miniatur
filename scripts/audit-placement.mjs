@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { ACTIVE_DISTRICT_SLUGS } from '../src/config.js';
 import { mosqueApronRing, roadSurfaceWidth } from '../src/core/road-profile.js';
+import { roadsAroundMakam } from '../src/core/makam-ragasemangsang.js';
 import { UNDERPASS_LANE_WIDTH, UNDERPASS_ROAD_IDS } from '../src/core/underpass-jenderal-soedirman.js';
 import { auditPlacements } from './lib/placement-overlap.mjs';
 
@@ -40,7 +41,7 @@ const roads = distinct([...world.spine.roads.filter((way) => ACTIVE_DISTRICT_SLU
 const rails = distinct(districts.flatMap((d) => d.rails));
 const channels = distinct(districts.flatMap((d) => d.waterways));
 const corridors = [
-  ...roads.map((way) => ({
+  ...roads.flatMap((way) => baseline ? [way] : roadsAroundMakam(way)).map((way) => ({
     ...way, ...gradeTags(way), kind: 'road',
     width: bridgeWidths.get(way.id) || (UNDERPASS_ROAD_IDS.has(way.id) ? UNDERPASS_LANE_WIDTH : baseline
       ? legacyRoadWidth(way.id === 'w188861358' ? { ...way, w: 11.5 } : way)

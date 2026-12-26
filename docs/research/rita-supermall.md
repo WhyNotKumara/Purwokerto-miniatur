@@ -1,5 +1,7 @@
 # Riset Tier A — Rita SuperMall Purwokerto (& Rencana Swiss-Belhotel)
 
+**26 Desember 2026, pembaruan dari foto primer #05 April 2026.** Dari plaza bendera utara Alun-alun tampak kaca biru, tulisan Rita, dan rangka terbuka lantai atas di belakang massa utama. Model menampilkan balok dan tiang dalam batas atap tanpa menambahkan tenant atau menara hotel aktif. Susunan pasti struktur belakang, detail mekanikal atap dan akses interior tetap **UNKNOWN**. Jalan Brigadir Jenderal Slamet Riyadi di belakang mall (`w182797766`) tetap jalur tersendiri di luar volume baru.
+
 Tanggal riset: `2026-12-25` (pembaruan riset kondisi terbaru 2024–2026)
 Wilayah: `Purwokerto Timur` (Pereng, Kelurahan Sokanegara — sisi selatan Alun-alun Purwokerto)
 Provenance: `verified` (OSM lokal + publikasi resmi/arsitek/berita 2016–2026; rincian tak terlihat ditandai `UNKNOWN`)

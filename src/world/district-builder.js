@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { DISTRICT_STYLE, PALETTE } from '../config.js';
 import { clamp, hashString, mulberry32, pointInFlatRing } from '../core/math.js';
-import { roadSurfaceWidth, roadWidth } from '../core/road-profile.js';
+import { bridgeSurfacePath, roadSurfaceWidth, roadWidth } from '../core/road-profile.js';
 import { stadiumTrack } from '../core/unsoed-grendeng.js';
+import { roadsAroundMakam } from '../core/makam-ragasemangsang.js';
 import { getUnderpassTrenchDepth, UNDERPASS_TRENCH_SPINE, UNDERPASS_ROAD_IDS, UNDERPASS_LEVELS, UNDERPASS_LANE_WIDTH } from '../core/underpass-jenderal-soedirman.js';
 import { buildDistrictChunks } from './building-kit.js';
 import { buildUnsoedGrendeng } from './landmarks/outer-landmarks.js';
@@ -579,7 +580,7 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
       continue;
     }
     const rw = roadWidth(r);
-    pushTexturedRibbon(arterialPos, arterialUv, r.p, rw, 0.42, sampler, 18, clip, 34);
+    pushTexturedRibbon(arterialPos, arterialUv, bridgeSurfacePath(r), rw, 0.42, sampler, 18, clip, 34);
   }
   const arterialMat = new THREE.MeshStandardMaterial({
     map: arterialTex,
@@ -673,7 +674,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const dashPos = [];
   const dashUv = [];
 
-  for (const r of districtData.roads || []) {
+  for (const r of (districtData.roads || []).flatMap(roadsAroundMakam)) {
     if (!r.p || r.p.length < 4) continue;
     const isUnderpassWay = isPwtBarat && UNDERPASS_ROAD_IDS.has(r.id);
     if (r.underground && !isUnderpassWay) continue;
@@ -700,7 +701,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       // Raised sidewalks (trotoar)
       pushTexturedRibbon(sidewalkPos, sidewalkUv, r.p, roadSurfaceWidth(r), 0.22, sampler, 14, null, 34);
       // Crisp dark-charcoal asphalt carriageway with shoulder lines
-      pushTexturedRibbon(majorRoadPos, majorRoadUv, r.p, rw, 0.34, sampler, 18, null, 34);
+      pushTexturedRibbon(majorRoadPos, majorRoadUv, bridgeSurfacePath(r), rw, 0.34, sampler, 18, null, 34);
+      if (r.junctionLane) continue;
       // Crisp dashed white centerlines calibrated by road hierarchy
       const lineW = c === 'trunk' || c === 'primary' ? 0.32 : c === 'secondary' ? 0.28 : 0.24;
       const dashLen = c === 'tertiary' ? 4.8 : 5.0;
@@ -866,6 +868,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   // 5. Lush JakSim-style dense vegetation avoiding buildings, roads, rivers & landmarks
   const occupied = buildSpatialExclusionGrid(districtData, 4);
   const isPwtUtara = slug === 'purwokerto-utara';
+  const isPwtSelatan = slug === 'purwokerto-selatan';
   const trackRing = isPwtUtara ? stadiumTrack(districtData.roads) : [];
   const isOccupied = (x, z) => occupied(x, z) || (isPwtUtara && (
     (x >= 1196 && x <= 1265 && z >= -2240 && z <= -2155) || pointInFlatRing(x, z, trackRing)
@@ -878,7 +881,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   const isBaturraden = slug === 'baturraden';
   const isPwtTimur = slug === 'purwokerto-timur';
-  const isDetailedUrban = isPwtTimur || isPwtBarat || isPwtUtara;
+  const isDetailedUrban = isPwtTimur || isPwtBarat || isPwtUtara || isPwtSelatan;
   const targetPines = isBaturraden ? 12500 : 0;
   const targetBroadleaf = isBaturraden ? 1400 : slug === 'dukuhwaluh' ? 2200 : isPwtBarat ? 6600 : isPwtTimur ? 6400 : isPwtUtara ? 5800 : 4200;
   const targetShrubs = isBaturraden ? 1200 : slug === 'dukuhwaluh' ? 900 : isPwtBarat ? 2500 : isPwtTimur ? 2400 : isPwtUtara ? 1950 : 1200;

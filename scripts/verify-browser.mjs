@@ -74,6 +74,7 @@ async function main() {
     });
 
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const capture = await page.context().newCDPSession(page);
     page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
@@ -135,6 +136,7 @@ async function main() {
       { preset: 'corridor', file: `${PREFIX}-koridor-jenderal-sudirman.png`, target: [-810, 85, 105, 'obliqueSE'] },
       { preset: 'alun', file: `${PREFIX}-alun-masjid.png` },
       { preset: 'rita', file: `${PREFIX}-rita-supermall.png` },
+      { preset: 'teratai', file: `${PREFIX}-menara-teratai.png` },
       { preset: 'unsoed', file: `${PREFIX}-rektorat-unsoed.png` },
       { preset: 'dukuhwaluh', file: `${PREFIX}-dukuhwaluh-ump.png` },
       ...targets.map((preset) => {
@@ -142,11 +144,14 @@ async function main() {
         return { preset, file: `${PREFIX}-${name}.png`, target: [+x, +z, +radius, view] };
       }),
     ];
+    const missing = [...SELECTED].filter((preset) => !captures.some((cap) => cap.preset === preset));
+    if (missing.length) throw new Error(`Unknown screenshot preset(s): ${missing.join(', ')}`);
 
     let captured = 0;
     for (const cap of captures) {
       if (SELECTED.size && !SELECTED.has(cap.preset)) continue;
-      await page.evaluate(async ({ preset, target, bridge }) => {
+      const contextPreset = SELECTED.has('dukuhwaluh') ? 'dukuhwaluh' : SELECTED.has('unsoed') ? 'unsoed' : 'alun';
+      await page.evaluate(async ({ preset, target, bridge, contextPreset }) => {
         const api = window.__PURWOKERTOSIM_API;
         api.setWeather('cerah');
         api.setTimeHour(9.25);
@@ -156,16 +161,33 @@ async function main() {
           target = [(p[0] + p.at(-2)) / 2, (p[1] + p.at(-1)) / 2, 110, 'obliqueNE'];
         }
         if (target) {
-          api.setPreset('alun');
+          api.setPreset(contextPreset);
           window.__inspectTarget(...target);
         } else {
           api.setPreset(preset);
         }
-      }, cap);
+      }, { ...cap, contextPreset });
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await page.waitForTimeout(900);
+      await page.evaluate(() => {
+        // Park the continuous software WebGL redraw while the settled frame is encoded.
+        const raf = window.requestAnimationFrame.bind(window);
+        let draw;
+        window.requestAnimationFrame = (fn) => {
+          if (fn.name !== 'animate') return raf(fn);
+          draw = fn;
+          return 0;
+        };
+        window.__resumeVerificationFrames = () => {
+          window.requestAnimationFrame = raf;
+          if (draw) raf(draw);
+        };
+      });
       const out = path.join(OUT_DIR, cap.file);
-      await page.screenshot({ path: out, fullPage: false, timeout: 90000 });
+      const { data } = await capture.send('Page.captureScreenshot', {
+        format: 'png', captureBeyondViewport: false, optimizeForSpeed: true,
+      });
+      fs.writeFileSync(out, Buffer.from(data, 'base64'));
+      await page.evaluate(() => window.__resumeVerificationFrames());
       captured++;
       console.log(`[verify] Saved ${out}`);
     }

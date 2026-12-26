@@ -43,6 +43,7 @@ const UNDERPASS_RAMP_IDS = Object.freeze(new Set([
 const PWT_TIMUR_CORRIDOR_RX = /soeharso|suharso|soeparno|sudirman|soedirman|bambang suprapto|kombas|isdiman|gatot subroto|martadire|tendean|dr\.?\s*angka|dokt[eo]r\s*angka/i;
 const PWT_BARAT_CORRIDOR_RX = /sudirman|soedirman|yos\s*sudarso|pemuda|kober|stasiun|setasiun|patimura|pasar\s*pon|bantarsoka|gatot\s*subroto|sutoyo|ahmad\s*yani|bung\s*karno|veteran|ks\.?\s*tubun/i;
 const PWT_UTARA_CORRIDOR_RX = /b(?:u|oe)nyamin/i;
+const PWT_SELATAN_CORRIDOR_RX = /gerilya|bung\s*karno|sudirman|soedirman|patikraja/i;
 const PWT_BARAT_MARKET_RES_RX = /pasar\s*pon|bantarsoka/i;
 
 const NEAR_RELIEF_RADIUS_M = 340;
@@ -1909,13 +1910,16 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
   const isPwtTimur = slug === 'purwokerto-timur';
   const isPwtBarat = slug === 'purwokerto-barat';
   const isPwtUtara = slug === 'purwokerto-utara';
+  const isPwtSelatan = slug === 'purwokerto-selatan';
   const upgradedPwtTimurIds = isPwtTimur ? PURWOKERTO_TIMUR_UPGRADED_IDS : null;
   const upgradedPwtBaratIds = isPwtBarat ? PURWOKERTO_BARAT_UPGRADED_IDS : null;
   const findNearestCorridor = isPwtTimur
     ? buildCorridorSpatialIndex(districtData.roads, PWT_TIMUR_CORRIDOR_RX, null, 60)
     : isPwtBarat
       ? buildCorridorSpatialIndex(districtData.roads, PWT_BARAT_CORRIDOR_RX, PWT_BARAT_MARKET_RES_RX, 60)
-      : isPwtUtara ? buildCorridorSpatialIndex(districtData.roads, PWT_UTARA_CORRIDOR_RX, null, 60) : null;
+      : isPwtUtara || isPwtSelatan
+        ? buildCorridorSpatialIndex(districtData.roads, isPwtUtara ? PWT_UTARA_CORRIDOR_RX : PWT_SELATAN_CORRIDOR_RX, null, 60)
+        : null;
 
   const chunkSize = HARDWARE_PROFILE.chunkSizeM || 1000;
   const shadowRadiusM = HARDWARE_PROFILE.shadowRadiusM || 1450;
@@ -2085,7 +2089,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       const hSeed = hashString(String(b.id || `${Math.round(b.cx)},${Math.round(b.cz)}`));
 
       // Typological classification: Rumah vs Ruko Koridor Komersial vs Gedung Besar / Civic
-      const inBagian4 = (isPwtTimur || isPwtBarat) && isInBagian4ExclusionBox(b.cx, b.cz);
+      const inBagian4 = (isPwtTimur || isPwtBarat || isPwtSelatan) && isInBagian4ExclusionBox(b.cx, b.cz);
       const inRailYard = isPwtBarat && isInStasiunRailCompound(b.cx, b.cz);
       const campus = isPwtUtara && /unsoed|fisip|fakultas|rektorat/i.test(b.n || '');
       const nearestCorr = (findNearestCorridor && !inBagian4 && !inRailYard && !campus && b.k !== 'civic' && area >= 30 && area <= 1400)

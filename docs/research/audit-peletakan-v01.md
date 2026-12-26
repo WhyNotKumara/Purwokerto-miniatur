@@ -10,7 +10,7 @@ Tanggal 26 Desember 2026. Satuan m². Masukan adalah tapak OSM dan Overture terk
 | Purwokerto Selatan | 30.154 | 30.157 | 42.228,214 → 39.859,502 | 622,699 → 622,699 | 0 → 0 |
 | Dukuhwaluh | 3.363 | 3.365 | 4.769,515 → 4.552,634 | 0 → 0 | 0 → 0 |
 
-Total irisan jalan turun **7.121,935 m² (5,72%)**, dari 124.438,750 menjadi 117.316,815 m². Jumlah bangunan terkompilasi aktif tetap 92.062.
+Total irisan jalan turun **7.121,935 m² (5,72%)**, dari 124.438,750 menjadi 117.316,815 m². Jumlah bangunan terkompilasi aktif tetap 92.062. Tabel ini adalah rekaman tahap audit pada `dd58972`; eksekusi di tahap berikutnya memakai geometri render saat itu, termasuk pertigaan Makam Ragasemangsang.
 
 Luas per jenis adalah luas gabungan irisan pada satu tapak, sehingga pertemuan beberapa ruas tidak dihitung dua kali. Jalan memakai strip lebar mesh plus trotoar yang benar-benar dimodelkan. Sungai memakai strip lebar alur dan poligon sungai jika tersedia, rel memakai lebar ballast 5,6 m. Ini audit planimetris, bukan survei. Belokan alur dimodelkan sebagai gabungan strip per segmen dan tidak mengukur tebing, eave, atau objek jalanan kecil. Tapak landmark dihitung terpisah bila pipeline menyimpannya terpisah dari bangunan distrik. Pengelompokan landmark mengikuti paket kerja proyek, termasuk Baitussalam di paket Selatan.
 

@@ -1,5 +1,17 @@
 # Riset Tier A — Alun-alun Purwokerto, Pendopo Si Panji & Masjid Agung Baitussalam
 
+## Verifikasi foto primer Tahap 3, 26 Desember 2026
+
+`bahan/alun-alun-rita/00-readme.md` dan delapan foto April 2026 diperiksa. #01/#05 menunjukkan rumput menyatu dan podium bendera utara, sehingga jalur tengah dan air mancur model lama dihilangkan. #02/#03 menunjukkan huruf PURWOKERTO dan KAB. BANYUMAS, pos beratap biru, videotron berbingkai merah dan beringin sisi tenggara. Model pos hanya memakai warna mural yang terlihat; isi mural kecil, konten layar, dan pola bollard eksak **UNKNOWN**. #04 menguatkan dua kubah dan trotoar di depan masjid. #06/#07 menguatkan pilar batu, pagar putih lis merah, dan papan BKAD hitam berhuruf emas.
+
+**Makam Ragasemangsang.** Foto #08 menunjukkan bangunan batu rendah, lubang depan, dan jalan yang membelah mengitarinya. Pusat model `[-350.8,-14.4]` adalah titik bersama Jalan Kabupaten `w189196128` × Jalan Ragasemangsang `w189170975` dalam proyeksi atlas. Tapak model 1,5 × 2 m, tinggi 1,8 m mengikuti acuan primer. Dua jalur dan jalan cabang tetap tersambung tanpa menggeser makam atau mengubah data mentah. Cerita penghuni makam adalah legenda warga, identitasnya **UNKNOWN**. [Foto dari pertigaan, 19 September 2025](https://www.detik.com/jabar/berita/d-8128083/misteri-sosok-penghuni-makam-tua-di-tengah-jalan-purwokerto/amp) · [Inventaris dan foto ruas DPU 2025](https://dpubanyumas.anindyakarya.co.id/jalan/jalan_detail/390).
+
+**Jembatan Kali Kranji.** Lapisan aspal pada ujung barat `w189172332` sedikit bertumpang tindih dengan pendekat `w774902101` untuk menutup celah segitiga antarsegmen. Dek dua bentang, lebar inventaris 15,8 m, dan dasar alur tetap.
+
+Bukti render: [Alun-alun dan Masjid Agung](../screenshots/b4-pwt-selatan-alun-masjid.png), [denah Makam Ragasemangsang](../screenshots/b4-pwt-selatan-makam-denah.png), [jalan belakang Rita](../screenshots/b4-pwt-selatan-rita-belakang.png), [sambungan Kranji](../screenshots/b4-pwt-selatan-kranji-grazing.png), dan [Menara Teratai](../screenshots/b4-pwt-selatan-menara-teratai.png).
+
+Data paket Selatan tetap 30.154 bangunan terkompilasi, 1.795 segmen jalan/gang, delapan fitur air dan 14 jembatan. Landmark di kawasan administrasi tetangga tetap pada koordinat aslinya. Penambahan model makam tidak mengganti tapak OSM atau Overture.
+
 Tanggal riset: `2026-12-25` (pembaruan riset kondisi terbaru 2024–2026)
 Wilayah: `Purwokerto Timur` (berbatasan langsung `Purwokerto Barat`)
 Provenance: `verified` (OSM lokal + arsip berita/publikasi resmi 2021–2026; rincian tak terlihat ditandai `UNKNOWN`)
