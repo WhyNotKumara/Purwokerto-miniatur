@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { DISTRICT_STYLE, PALETTE } from '../config.js';
 import { clamp, hashString, mulberry32, pointInFlatRing } from '../core/math.js';
+import { roadSurfaceWidth, roadWidth } from '../core/road-profile.js';
+import { getUnderpassTrenchDepth, UNDERPASS_TRENCH_SPINE, UNDERPASS_ROAD_IDS, UNDERPASS_LEVELS, UNDERPASS_LANE_WIDTH } from '../core/underpass-jenderal-soedirman.js';
 import { buildDistrictChunks } from './building-kit.js';
 
 /**
@@ -23,15 +25,22 @@ import { buildDistrictChunks } from './building-kit.js';
  * ZERO floating ShapeGeometry landPolys, ZERO Math.random, ZERO shader-patch hooks.
  */
 
+const UNDERPASS_CENTERLINE_FLAT = Object.freeze(UNDERPASS_TRENCH_SPINE.flat());
+const TUGU_ROUNDABOUT_ID = 'w779485041';
+const TUGU_CENTER = Object.freeze([-1214.5, -22.3]);
+
 // Handcrafted Tier A landmark exclusion boxes [x0, z0, x1, z1] so generic trees
-// never clip through plazas, stadiums, mosques, or malls.
+// never clip through plazas, stadiums, mosques, rails, roundabouts, or trenches.
 const LANDMARK_TREE_EXCLUSIONS = Object.freeze([
   [-548, -26, -408, 114],    // Alun-alun Purwokerto
   [-648, -28, -542, 112],    // Masjid Agung Baitussalam
   [-565, -205, -400, -24],   // Pendopo Si Panji & Kompleks Bupati
   [-545, 116, -368, 234],    // Rita SuperMall
   [-248, 766, -156, 858],    // Menara Pandang Teratai plaza
-  [-1565, -645, -1175, -445],// Stasiun Purwokerto complex
+  [-1520, -800, -1350, -255],// Stasiun Purwokerto active rail yard
+  [-1480, -688, -1309, -345],// Stasiun Purwokerto complex, east parking & gates
+  [-1237, -45, -1192, 0],    // Tugu Gada Rujak Polo fountain basin & roundabout
+  [-1375, 130, -1225, 204],  // Underpass Jenderal Soedirman sunken trench & approaches
   [1712, -1005, 1874, -795], // GOR Satria stadium oval (w194870438)
   [1686, -1120, 1778, -1050], // Gedung Sasana Krida Raga Satria (w850612421)
   [1628, -826, 1672, -782],  // Satria Beach Volleyball Arena (w190867771)
@@ -50,7 +59,7 @@ function aboveTerrain(x, z, bounds, margin) {
     z >= bounds[1] + margin && z <= bounds[3] - margin);
 }
 
-function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 20, clipBounds = null, maxSegLen = 36, lateral = 0) {
+function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 20, clipBounds = null, maxSegLen = 36, lateral = 0, yOffsetFn = null) {
   const n = Math.floor(ptsFlat.length / 2);
   if (n < 2) return;
   const hw = width * 0.5;
@@ -89,15 +98,85 @@ function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 2
       const cx = x1 - nx + shiftX, cz = z1 - nz + shiftZ;
       const dxp = x1 + nx + shiftX, dzp = z1 + nz + shiftZ;
 
-      const ya = sampler.getTerrainHeight(ax, az) + yLift;
-      const yb = sampler.getTerrainHeight(bx, bz) + yLift;
-      const yc = sampler.getTerrainHeight(cx, cz) + yLift;
-      const yd = sampler.getTerrainHeight(dxp, dzp) + yLift;
+      const dy0 = yOffsetFn ? yOffsetFn(x0, z0) : 0;
+      const dy1 = yOffsetFn ? yOffsetFn(x1, z1) : 0;
+      const ya = sampler.getTerrainHeight(ax, az) + yLift + dy0;
+      const yb = sampler.getTerrainHeight(bx, bz) + yLift + dy0;
+      const yc = sampler.getTerrainHeight(cx, cz) + yLift + dy1;
+      const yd = sampler.getTerrainHeight(dxp, dzp) + yLift + dy1;
 
       pos.push(ax, ya, az, bx, yb, bz, cx, yc, cz, ax, ya, az, cx, yc, cz, dxp, yd, dzp);
       const v0 = dist / uvScale;
       const v1 = (dist + stepLen) / uvScale;
       uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1);
+      dist += stepLen;
+    }
+  }
+}
+
+/**
+ * Raised 3D steel rail profile (top head + both vertical web sides) along a
+ * track polyline so Indonesian 1,067 mm Cape-gauge twin steel rails catch
+ * crisp Mode Cerah sunlight across station yards & over underpass bridges.
+ */
+function pushRaisedSteelRail(pos, uv, ptsFlat, width, height, yBase, sampler, maxSegLen = 20, lateral = 0) {
+  const n = Math.floor(ptsFlat.length / 2);
+  if (n < 2) return;
+  const hw = width * 0.5;
+  let dist = 0;
+
+  for (let i = 0; i < n - 1; i++) {
+    const sx0 = ptsFlat[i * 2];
+    const sz0 = ptsFlat[i * 2 + 1];
+    const sx1 = ptsFlat[(i + 1) * 2];
+    const sz1 = ptsFlat[(i + 1) * 2 + 1];
+    const dx = sx1 - sx0;
+    const dz = sz1 - sz0;
+    const totalLen = Math.hypot(dx, dz);
+    if (totalLen < 0.2) continue;
+
+    const ux = dx / totalLen;
+    const uz = dz / totalLen;
+    const nx = -uz * hw;
+    const nz = ux * hw;
+    const shiftX = -uz * lateral;
+    const shiftZ = ux * lateral;
+    const steps = Math.max(1, Math.ceil(totalLen / maxSegLen));
+    const stepLen = totalLen / steps;
+
+    for (let s = 0; s < steps; s++) {
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      const x0 = sx0 + dx * t0 + shiftX;
+      const z0 = sz0 + dz * t0 + shiftZ;
+      const x1 = sx0 + dx * t1 + shiftX;
+      const z1 = sz0 + dz * t1 + shiftZ;
+      const margin = hw + Math.abs(lateral) + 0.5;
+      if (!aboveTerrain(x0, z0, sampler.bounds, margin) || !aboveTerrain(x1, z1, sampler.bounds, margin)) continue;
+
+      const y0b = sampler.getTerrainHeight(x0, z0) + yBase;
+      const y1b = sampler.getTerrainHeight(x1, z1) + yBase;
+      const y0t = y0b + height;
+      const y1t = y1b + height;
+
+      const ax = x0 + nx, az = z0 + nz;
+      const bx = x0 - nx, bz = z0 - nz;
+      const cx = x1 - nx, cz = z1 - nz;
+      const dxp = x1 + nx, dzp = z1 + nz;
+
+      const v0 = dist / 12;
+      const v1 = (dist + stepLen) / 12;
+
+      // Top rail head (+Y)
+      pos.push(ax, y0t, az, bx, y0t, bz, cx, y1t, cz, ax, y0t, az, cx, y1t, cz, dxp, y1t, dzp);
+      uv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1);
+      // Left web face
+      pos.push(ax, y0b, az, ax, y0t, az, dxp, y1t, dzp, ax, y0b, az, dxp, y1t, dzp, dxp, y1b, dzp);
+      uv.push(0, v0, 0.25, v0, 0.25, v1, 0, v0, 0.25, v1, 0, v1);
+      // Right web face
+      pos.push(bx, y0t, bz, bx, y0b, bz, cx, y1b, cz, bx, y0t, bz, cx, y1b, cz, cx, y1t, cz);
+      uv.push(0.75, v0, 1, v0, 1, v1, 0.75, v0, 1, v1, 0.75, v1);
+
       dist += stepLen;
     }
   }
@@ -122,7 +201,7 @@ function ensureCrispTexture(tex, maxAnisotropy = 16) {
   return tex;
 }
 
-function pushDashedCenterline(pos, uv, ptsFlat, dashLen, gapLen, lineW, yLift, sampler) {
+function pushDashedCenterline(pos, uv, ptsFlat, dashLen, gapLen, lineW, yLift, sampler, yOffsetFn = null) {
   const n = Math.floor(ptsFlat.length / 2);
   if (n < 2) return;
   const hw = lineW * 0.5;
@@ -158,8 +237,8 @@ function pushDashedCenterline(pos, uv, ptsFlat, dashLen, gapLen, lineW, yLift, s
         const ex = x0 + ux * s1;
         const ez = z0 + uz * s1;
         if (aboveTerrain(sx, sz, sampler.bounds, hw) && aboveTerrain(ex, ez, sampler.bounds, hw)) {
-          const y0 = sampler.getTerrainHeight(sx, sz) + yLift;
-          const y1 = sampler.getTerrainHeight(ex, ez) + yLift;
+          const y0 = sampler.getTerrainHeight(sx, sz) + yLift + (yOffsetFn ? yOffsetFn(sx, sz) : 0);
+          const y1 = sampler.getTerrainHeight(ex, ez) + yLift + (yOffsetFn ? yOffsetFn(ex, ez) : 0);
           pos.push(
             sx + nx, y0, sz + nz, sx - nx, y0, sz - nz, ex - nx, y1, ez - nz,
             sx + nx, y0, sz + nz, ex - nx, y1, ez - nz, ex + nx, y1, ez + nz
@@ -431,8 +510,11 @@ function buildSpatialExclusionGrid(districtData, cellSize = 10) {
   }
   for (const rl of districtData.rails || []) {
     if (rl.underground || !rl.p || rl.p.length < 4) continue;
-    markPolyline(rl.p, 4.0, 5);
+    markPolyline(rl.p, 5.6, 5);
   }
+
+  // Exclude Underpass Jenderal Soedirman curved trench corridor (halfWidth = 12 m)
+  markPolyline(UNDERPASS_CENTERLINE_FLAT, 12.0, 4);
 
   // Exclude Tier A landmark compounds
   for (const [ex0, ez0, ex1, ez1] of LANDMARK_TREE_EXCLUSIONS) {
@@ -440,6 +522,9 @@ function buildSpatialExclusionGrid(districtData, cellSize = 10) {
   }
 
   return (x, z) => {
+    const tdx = x - TUGU_CENTER[0];
+    const tdz = z - TUGU_CENTER[1];
+    if (tdx * tdx + tdz * tdz < 22.5 * 22.5) return true;
     const gx = Math.floor(x / cellSize);
     const gz = Math.floor(z / cellSize);
     return occupied.has((gx + 32768) * 65536 + (gz + 32768));
@@ -482,11 +567,16 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
   const arterialTex = ensureCrispTexture(textures?.roadMajor || textures?.asphalt || null, maxAniso);
 
   // Flush spine arterial roads (trunk, primary, secondary)
+  const underpassYFn = (x, z) => -getUnderpassTrenchDepth(x, z);
   const arterialPos = [];
   const arterialUv = [];
   for (const r of worldIndex.spine?.roads || []) {
     if (r.underground) continue;
-    const rw = r.c === 'trunk' ? Math.max(r.w || 12, 13.5) : r.c === 'primary' ? Math.max(r.w || 10, 11.0) : Math.max(r.w || 8, 8.4);
+    if (UNDERPASS_ROAD_IDS.has(r.id)) {
+      pushTexturedRibbon(arterialPos, arterialUv, r.p, UNDERPASS_LANE_WIDTH, UNDERPASS_LEVELS.roadLift, sampler, 18, clip, 5, 0, underpassYFn);
+      continue;
+    }
+    const rw = roadWidth(r);
     pushTexturedRibbon(arterialPos, arterialUv, r.p, rw, 0.42, sampler, 18, clip, 34);
   }
   const arterialMat = new THREE.MeshStandardMaterial({
@@ -569,6 +659,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   group.add(bldgRig.group);
 
   // 2. Flush layered local roads: sidewalks -> crisp dark-charcoal asphalt -> crisp white centerlines
+  const isPwtBarat = slug === 'purwokerto-barat';
+  const underpassYFn = (x, z) => -getUnderpassTrenchDepth(x, z);
   const sidewalkPos = [];
   const sidewalkUv = [];
   const majorRoadPos = [];
@@ -579,16 +671,31 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const dashUv = [];
 
   for (const r of districtData.roads || []) {
-    if (r.underground || !r.p || r.p.length < 4) continue;
+    if (!r.p || r.p.length < 4) continue;
+    const isUnderpassWay = isPwtBarat && UNDERPASS_ROAD_IDS.has(r.id);
+    if (r.underground && !isUnderpassWay) continue;
+
+    if (isUnderpassWay) {
+      // Depressed one-way Underpass Jenderal Soedirman carriageway & approach ramps:
+      // smoothly descend from ground grade to -6.0 m beneath active railway tracks.
+      pushTexturedRibbon(majorRoadPos, majorRoadUv, r.p, UNDERPASS_LANE_WIDTH, UNDERPASS_LEVELS.roadLift, sampler, 18, null, 4, 0, underpassYFn);
+      pushDashedCenterline(dashPos, dashUv, r.p, 4.2, 4.8, 0.24, 0.44, sampler, underpassYFn);
+      continue;
+    }
+
+    if (isPwtBarat && r.id === TUGU_ROUNDABOUT_ID) {
+      // Tugu Gada Rujak Polo roundabout ring: clean 9.0 m asphalt hugging outer
+      // fountain curb cleanly with zero inner sidewalk encroaching into basin.
+      pushTexturedRibbon(majorRoadPos, majorRoadUv, r.p, 9.0, 0.34, sampler, 18, null, 6);
+      pushDashedCenterline(dashPos, dashUv, r.p, 3.8, 4.2, 0.26, 0.44, sampler);
+      continue;
+    }
+
     const c = r.c;
     if (c === 'trunk' || c === 'primary' || c === 'secondary' || c === 'tertiary') {
-      const rw =
-        c === 'trunk' ? Math.max(r.w || 12, 13.5) :
-        c === 'primary' ? Math.max(r.w || 10, 11.0) :
-        c === 'secondary' ? Math.max(r.w || 8, 8.4) :
-        Math.max(r.w || 6, 6.6);
+      const rw = roadWidth(r);
       // Raised sidewalks (trotoar)
-      pushTexturedRibbon(sidewalkPos, sidewalkUv, r.p, rw + 3.2, 0.22, sampler, 14, null, 34);
+      pushTexturedRibbon(sidewalkPos, sidewalkUv, r.p, roadSurfaceWidth(r), 0.22, sampler, 14, null, 34);
       // Crisp dark-charcoal asphalt carriageway with shoulder lines
       pushTexturedRibbon(majorRoadPos, majorRoadUv, r.p, rw, 0.34, sampler, 18, null, 34);
       // Crisp dashed white centerlines calibrated by road hierarchy
@@ -596,12 +703,16 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       const dashLen = c === 'tertiary' ? 4.8 : 5.0;
       const gapLen = c === 'trunk' || c === 'primary' ? 5.6 : c === 'secondary' ? 5.8 : 6.0;
       pushDashedCenterline(dashPos, dashUv, r.p, dashLen, gapLen, lineW, 0.44, sampler);
-    } else if (c === 'residential') {
-      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, Math.max(r.w || 4.5, 4.6), 0.30, sampler, 16, null, 34);
-    } else if (c === 'service' || c === 'path') {
-      // Narrow muted service lanes (3.5 m) & alleys/paths seated cleanly on baked pads
-      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, c === 'path' ? (r.w || 2.0) : 3.5, 0.28, sampler, 14, null, 34);
+    } else if (c === 'residential' || c === 'service' || c === 'path') {
+      pushTexturedRibbon(localRoadPos, localRoadUv, r.p, roadWidth(r), c === 'residential' ? 0.30 : 0.28, sampler, 16, null, 22);
     }
+  }
+
+  // Watertight depressed concrete sub-floor & median bed spanning full 18.8 m
+  // Underpass Jenderal Soedirman trench width so zero hairline gaps appear
+  // between carriageways, central median, or retaining walls.
+  if (isPwtBarat) {
+    pushTexturedRibbon(sidewalkPos, sidewalkUv, UNDERPASS_CENTERLINE_FLAT, 18.8, 0.14, sampler, 14, null, 4, 0, underpassYFn);
   }
 
   const sidewalkTex = ensureCrispTexture(textures?.sidewalk || textures?.paving || null, maxAniso);
@@ -659,21 +770,51 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   if (lrMesh) group.add(lrMesh);
   if (dsMesh) group.add(dsMesh);
 
-  // 4. Flush railway ballast & track strip
+  // 4. Upgraded active railway ballast + concrete/timber sleepers + 3D raised twin steel rails
   const ballastPos = [];
   const ballastUv = [];
   const railTrackPos = [];
   const railTrackUv = [];
+  const sleeperPlacements = [];
   for (const rl of districtData.rails || []) {
     if (rl.underground || !rl.p || rl.p.length < 4) continue;
-    pushTexturedRibbon(ballastPos, ballastUv, rl.p, 5.4, 0.28, sampler, 14, null, 34);
+    pushTexturedRibbon(ballastPos, ballastUv, rl.p, 5.6, UNDERPASS_LEVELS.railLift, sampler, 6.0, null, 24);
     for (const offset of [-0.5335, 0.5335]) {
-      pushTexturedRibbon(railTrackPos, railTrackUv, rl.p, 0.15, 0.36, sampler, 14, null, 24, offset);
+      pushRaisedSteelRail(railTrackPos, railTrackUv, rl.p, 0.16, 0.13, 0.30, sampler, 20, offset);
+    }
+    // Batched 3D tactile concrete sleepers across Purwokerto Barat's high-visibility
+    // Stasiun Purwokerto yard & Underpass Jenderal Soedirman railway bridge span.
+    if (isPwtBarat) {
+      const n = Math.floor(rl.p.length / 2);
+      for (let i = 0; i < n - 1; i++) {
+        const x0 = rl.p[i * 2], z0 = rl.p[i * 2 + 1];
+        const x1 = rl.p[(i + 1) * 2], z1 = rl.p[(i + 1) * 2 + 1];
+        const segMinZ = Math.min(z0, z1);
+        const segMaxZ = Math.max(z0, z1);
+        const inZone = (segMaxZ >= -760 && segMinZ <= -260) || (segMaxZ >= 145 && segMinZ <= 225);
+        if (!inZone) continue;
+        const dx = x1 - x0, dz = z1 - z0;
+        const len = Math.hypot(dx, dz);
+        if (len < 1.2) continue;
+        const ang = Math.atan2(dx, dz);
+        const step = 1.65;
+        const count = Math.floor(len / step);
+        for (let k = 0; k <= count; k++) {
+          const t = (k + 0.5) / (count + 1);
+          const sx = x0 + dx * t;
+          const sz = z0 + dz * t;
+          if (!((sz >= -760 && sz <= -260) || (sz >= 145 && sz <= 225))) continue;
+          if (!aboveTerrain(sx, sz, sampler.bounds, 3)) continue;
+          sleeperPlacements.push({ x: sx, z: sz, ang });
+        }
+      }
     }
   }
+  const railBallastTex = ensureCrispTexture(textures?.railBallastSleeper || null, maxAniso);
   const ballastMat = new THREE.MeshStandardMaterial({
-    color: pal.railBallast,
-    roughness: 0.94,
+    map: railBallastTex,
+    color: railBallastTex ? (isIlus ? '#e8e4dc' : '#d2cec6') : pal.railBallast,
+    roughness: 0.93,
     metalness: 0.02,
     polygonOffset: true,
     polygonOffsetFactor: 0,
@@ -681,9 +822,9 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     side: THREE.DoubleSide,
   });
   const railTrackMat = new THREE.MeshStandardMaterial({
-    color: pal.rail,
-    roughness: 0.85,
-    metalness: 0.18,
+    color: isIlus ? '#9aa4ae' : '#85909a',
+    roughness: 0.38,
+    metalness: 0.66,
     polygonOffset: true,
     polygonOffsetFactor: 0,
     polygonOffsetUnits: -7,
@@ -693,6 +834,31 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const trkMesh = makeRibbonMesh(railTrackPos, railTrackUv, railTrackMat, `rail-track-${slug}`, true);
   if (balMesh) group.add(balMesh);
   if (trkMesh) group.add(trkMesh);
+
+  if (sleeperPlacements.length > 0) {
+    const slGeo = new THREE.BoxGeometry(2.25, 0.11, 0.24);
+    const slMat = new THREE.MeshStandardMaterial({
+      color: isIlus ? '#aba69c' : '#969188',
+      roughness: 0.92,
+      metalness: 0.02,
+    });
+    const slInst = new THREE.InstancedMesh(slGeo, slMat, sleeperPlacements.length);
+    slInst.name = `rail-sleepers-3d-${slug}`;
+    slInst.castShadow = false;
+    slInst.receiveShadow = true;
+    const slDummy = new THREE.Object3D();
+    for (let i = 0; i < sleeperPlacements.length; i++) {
+      const sp = sleeperPlacements[i];
+      const sy = sampler.getTerrainHeight(sp.x, sp.z) + 0.31;
+      slDummy.position.set(sp.x, sy, sp.z);
+      slDummy.rotation.set(0, sp.ang, 0);
+      slDummy.scale.set(1, 1, 1);
+      slDummy.updateMatrix();
+      slInst.setMatrixAt(i, slDummy.matrix);
+    }
+    slInst.instanceMatrix.needsUpdate = true;
+    group.add(slInst);
+  }
 
   // 5. Lush JakSim-style dense vegetation avoiding buildings, roads, rivers & landmarks
   const isOccupied = buildSpatialExclusionGrid(districtData, 4);
@@ -704,9 +870,10 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   const isBaturraden = slug === 'baturraden';
   const isPwtTimur = slug === 'purwokerto-timur';
+  const isDetailedUrban = isPwtTimur || isPwtBarat;
   const targetPines = isBaturraden ? 12500 : 0;
-  const targetBroadleaf = isBaturraden ? 1400 : slug === 'dukuhwaluh' ? 2200 : isPwtTimur ? 6400 : 4200;
-  const targetShrubs = isBaturraden ? 1200 : slug === 'dukuhwaluh' ? 900 : isPwtTimur ? 2400 : 1200;
+  const targetBroadleaf = isBaturraden ? 1400 : slug === 'dukuhwaluh' ? 2200 : isPwtBarat ? 6600 : isPwtTimur ? 6400 : 4200;
+  const targetShrubs = isBaturraden ? 1200 : slug === 'dukuhwaluh' ? 900 : isPwtBarat ? 2500 : isPwtTimur ? 2400 : 1200;
 
   const tryAddShrub = (sx, sz, minSpacingM = 5) => {
     if (shrubList.length >= targetShrubs) return false;
@@ -774,10 +941,10 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       if (lp.r[i + 1] < minZ) minZ = lp.r[i + 1];
       if (lp.r[i + 1] > maxZ) maxZ = lp.r[i + 1];
     }
-    const maxTries = isPwtTimur
+    const maxTries = isDetailedUrban
       ? Math.min(420, Math.max(18, Math.floor((lp.a || 2000) / 340)))
       : Math.min(isBaturraden ? 420 : 140, Math.max(12, Math.floor((lp.a || 2000) / 700)));
-    const parkSpacing = isPwtTimur ? 5.4 : 6.0;
+    const parkSpacing = isDetailedUrban ? 5.4 : 6.0;
     for (let t = 0; t < maxTries; t++) {
       const gx = minX + rng() * (maxX - minX);
       const gz = minZ + rng() * (maxZ - minZ);
@@ -800,12 +967,13 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   // 5b. Priority 2: Urban & Dukuhwaluh avenue trees along roadsides
   if (broadleafList.length < targetBroadleaf) {
-    const roadCap = Math.floor(targetBroadleaf * (isPwtTimur ? 0.42 : 0.36));
+    const roadCap = Math.floor(targetBroadleaf * (isDetailedUrban ? 0.42 : 0.36));
     for (const r of districtData.roads || []) {
       if (broadleafList.length >= roadCap) break;
       if (r.underground || !r.p || r.p.length < 4 || r.c === 'service') continue;
+      if (isPwtBarat && (UNDERPASS_ROAD_IDS.has(r.id) || r.id === TUGU_ROUNDABOUT_ID)) continue;
       const isMajor = r.c === 'trunk' || r.c === 'primary' || r.c === 'secondary' || r.c === 'tertiary';
-      const spacing = isMajor ? (isPwtTimur ? 12 : 15) : (isPwtTimur ? 18 : 22);
+      const spacing = isMajor ? (isDetailedUrban ? 12 : 15) : (isDetailedUrban ? 18 : 22);
       const offset = (r.w || 6) * 0.5 + 3.6;
       const n = Math.floor(r.p.length / 2);
       for (let i = 0; i < n - 1 && broadleafList.length < roadCap; i++) {
@@ -816,7 +984,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
         const nx = -(z1 - z0) / len;
         const nz = (x1 - x0) / len;
         const count = Math.floor(len / spacing);
-        const sides = isPwtTimur && isMajor ? [1, -1] : [rng() > 0.5 ? 1 : -1];
+        const sides = isDetailedUrban && isMajor ? [1, -1] : [rng() > 0.5 ? 1 : -1];
         for (let k = 0; k < count && broadleafList.length < roadCap; k++) {
           for (const side of sides) {
             if (broadleafList.length >= roadCap) break;
@@ -824,7 +992,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
             const distOff = offset + rng() * 2.8;
             const tx = x0 + (x1 - x0) * t + nx * side * distOff;
             const tz = z0 + (z1 - z0) * t + nz * side * distOff;
-            tryAddTree(tx, tz, isPwtTimur ? 5.8 : 6.8);
+            tryAddTree(tx, tz, isDetailedUrban ? 5.8 : 6.8);
             if (k % 2 === 0) tryAddShrub(tx - nx * side * 1.3, tz - nz * side * 1.3, 4.8);
           }
         }
@@ -833,10 +1001,10 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   }
 
   // 5b2. Priority 2b: Pohon pekarangan (building backyard & courtyard infill)
-  if (!isBaturraden && broadleafList.length < Math.floor(targetBroadleaf * (isPwtTimur ? 0.78 : 0.72))) {
+  if (!isBaturraden && broadleafList.length < Math.floor(targetBroadleaf * (isDetailedUrban ? 0.78 : 0.72))) {
     const bldgs = districtData.buildings || [];
-    const yardCap = Math.floor(targetBroadleaf * (isPwtTimur ? 0.78 : 0.72));
-    const step = isPwtTimur ? 2 : bldgs.length > 10000 ? 4 : bldgs.length > 4000 ? 2 : 1;
+    const yardCap = Math.floor(targetBroadleaf * (isDetailedUrban ? 0.78 : 0.72));
+    const step = isDetailedUrban ? 2 : bldgs.length > 10000 ? 4 : bldgs.length > 4000 ? 2 : 1;
     for (let i = 0; i < bldgs.length && broadleafList.length < yardCap; i += step) {
       const b = bldgs[i];
       if (!b.r || b.r.length < 6) continue;
@@ -853,35 +1021,40 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       const distOff = radBase + 3.0 + rng() * 6.0;
       const tx = b.cx + Math.cos(ang) * distOff;
       const tz = b.cz + Math.sin(ang) * distOff;
-      if (tryAddTree(tx, tz, isPwtTimur ? 5.8 : 6.5) && (i & 1) === 0) {
+      if (tryAddTree(tx, tz, isDetailedUrban ? 5.8 : 6.5) && (i & 1) === 0) {
         tryAddShrub(tx + Math.cos(ang + 1.1) * 2.8, tz + Math.sin(ang + 1.1) * 2.8, 4.6);
       }
     }
   }
 
-  // 5c. Priority 3: Riparian riverbanks
+  // 5c. Priority 3: Riparian riverbanks (dense Kali Banjaran & Kranji canopy edges)
   if (broadleafList.length < targetBroadleaf) {
+    const ripCap = Math.floor(targetBroadleaf * (isPwtBarat ? 0.88 : 0.80));
+    const ripStep = isPwtBarat ? 10 : 14;
     for (const wt of districtData.waterways || []) {
-      if (broadleafList.length >= Math.floor(targetBroadleaf * 0.80)) break;
+      if (broadleafList.length >= ripCap) break;
       if (!wt.p || wt.p.length < 4) continue;
       const offset = (wt.w || 6) * 0.5 + 4.8;
       const n = Math.floor(wt.p.length / 2);
-      for (let i = 0; i < n - 1; i++) {
+      for (let i = 0; i < n - 1 && broadleafList.length < ripCap; i++) {
         const x0 = wt.p[i * 2], z0 = wt.p[i * 2 + 1];
         const x1 = wt.p[(i + 1) * 2], z1 = wt.p[(i + 1) * 2 + 1];
         const len = Math.hypot(x1 - x0, z1 - z0);
         if (len < 10) continue;
         const nx = -(z1 - z0) / len;
         const nz = (x1 - x0) / len;
-        const steps = Math.max(1, Math.floor(len / 14));
-        for (let s = 0; s < steps; s++) {
-          const t = (s + rng()) / steps;
-          const side = rng() > 0.5 ? 1 : -1;
-          const d = offset + rng() * 6.0;
-          const tx = x0 + (x1 - x0) * t + nx * side * d;
-          const tz = z0 + (z1 - z0) * t + nz * side * d;
-          tryAddTree(tx, tz, 6.5);
-          tryAddShrub(tx - nx * side * 1.6, tz - nz * side * 1.6, 5);
+        const steps = Math.max(1, Math.floor(len / ripStep));
+        const sides = isPwtBarat ? [1, -1] : [rng() > 0.5 ? 1 : -1];
+        for (let s = 0; s < steps && broadleafList.length < ripCap; s++) {
+          for (const side of sides) {
+            if (broadleafList.length >= ripCap) break;
+            const t = (s + rng()) / steps;
+            const d = offset + rng() * 6.0;
+            const tx = x0 + (x1 - x0) * t + nx * side * d;
+            const tz = z0 + (z1 - z0) * t + nz * side * d;
+            tryAddTree(tx, tz, isPwtBarat ? 5.8 : 6.5);
+            tryAddShrub(tx - nx * side * 1.6, tz - nz * side * 1.6, 5);
+          }
         }
       }
     }
@@ -1121,8 +1294,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     majorAsphaltMat.color.set(majorRoadTex ? (ilus ? '#eceff2' : '#d2d7dc') : p.roadPrimary);
     localAsphaltMat.color.set(localRoadTex ? (ilus ? '#d8dde2' : '#c0c5ca') : p.roadResidential);
     dashMat.color.set(markingTex ? (ilus ? '#f5f3ec' : '#e4e2da') : '#ebe9e1');
-    ballastMat.color.set(p.railBallast);
-    railTrackMat.color.set(p.rail);
+    ballastMat.color.set(railBallastTex ? (ilus ? '#e8e4dc' : '#d2cec6') : p.railBallast);
+    railTrackMat.color.set(ilus ? '#9aa4ae' : '#85909a');
     if (trunkMat) trunkMat.color.set(p.treeTrunk);
   }
 

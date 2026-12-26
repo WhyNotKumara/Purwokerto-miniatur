@@ -13,6 +13,7 @@ import { createHud } from './ui/hud.js';
 import { createProceduralTextures } from './world/building-kit.js';
 import { buildBaseSpineGroup, buildDistrictLayer } from './world/district-builder.js';
 import { buildAlunAlunLandmarks, buildPurwokertoTimurLandmarks } from './world/landmarks/alun-alun-landmarks.js';
+import { buildPurwokertoBaratLandmarks } from './world/landmarks/purwokerto-barat-landmarks.js';
 import { buildOuterLandmarks } from './world/landmarks/outer-landmarks.js';
 import { buildPilotStreetscape } from './world/pilot-streetscape.js';
 import { buildMiniatureClouds } from './world/clouds-miniature.js';
@@ -139,14 +140,17 @@ const URBAN_CORE_SLUGS = new Set([
   'purwokerto-selatan',
 ]);
 
-// Purwokerto Timur tertiary corridors carrying lively civic/campus/GOR Satria traffic
+// Purwokerto Timur & Purwokerto Barat tertiary corridors carrying lively civic/station/commercial traffic
 const PWT_TIMUR_PRIORITY_TERTIARY_RE = /soeharso|suharso|soeparno|d(?:r|okt(?:o|e)r)\.?\s*angka/i;
+const PWT_BARAT_PRIORITY_TERTIARY_RE = /pemuda|kober|stasiun|patimura|yos\s*sudarso/i;
 
 function computePresetCamera(presetId, sampler) {
   const alunY = sampler.getTerrainHeight(-510, 15);
   const ritaY = sampler.getTerrainHeight(-465, 185);
   const terY = sampler.getTerrainHeight(-202.4, 812.7);
-  const staY = sampler.getTerrainHeight(-1361, -560);
+  const staY = sampler.getTerrainHeight(-1368, -535);
+  const tuguY = sampler.getTerrainHeight(-1214.5, -22.3);
+  const upY = sampler.getTerrainHeight(-1318.3, 186.3);
   const gorY = sampler.getTerrainHeight(1792.3, -898.2);
   const umpY = sampler.getTerrainHeight(4232, -1115);
   const unsoedY = sampler.getTerrainHeight(1244, -2118);
@@ -176,8 +180,14 @@ function computePresetCamera(presetId, sampler) {
       // 46 deg SE oblique framing Menara Pandang Teratai (114 m) & Jl. Bung Karno
       return makeObliquePreset([-210, terY + 42, 795], 45, 46, 175, true);
     case 'stasiun':
-      // 48 deg SE oblique framing Stasiun Purwokerto, skybridge & active rail lines
-      return makeObliquePreset([-1365, staY + 10, -555], 50, 48, 190, true);
+      // 47 deg SE oblique framing Stasiun Purwokerto, overcapping, solar panels, skybridge & Jl. Pemuda/Kober
+      return makeObliquePreset([-1365, staY + 9, -535], 54, 47, 178, true);
+    case 'tugu':
+      // 46 deg SE oblique framing Tugu Gada Rujak Polo roundabout & Jembatan Kali Banjaran
+      return makeObliquePreset([-1192, tuguY + 7, -23], 34, 46, 105, true);
+    case 'underpass':
+      // 47 deg SE oblique framing Underpass Jenderal Soedirman sunken loop & active railway bridge
+      return makeObliquePreset([-1310, upY + 2, 178], 38, 47, 105, true);
     case 'gor':
       // 48 deg SE oblique framing Stadion Gelora Satria + Gerbang Utama Jl. Prof. Dr. Suharso + Sasana Krida Raga
       return makeObliquePreset([1768, gorY + 10, -915], 38, 48, 195, true);
@@ -219,6 +229,7 @@ async function boot() {
   let landmarkRig = null;
   let outerLandmarkRig = null;
   let pwtTimurLandmarkRig = null;
+  let pwtBaratLandmarkRig = null;
   let pilotStreetRig = null;
   let cloudRig = null;
   const districtRigs = new Map();
@@ -316,6 +327,7 @@ async function boot() {
     if (landmarkRig) landmarkRig.setDuskGlow(nightAmt);
     if (outerLandmarkRig) outerLandmarkRig.setDuskGlow(nightAmt);
     if (pwtTimurLandmarkRig) pwtTimurLandmarkRig.setDuskGlow(nightAmt);
+    if (pwtBaratLandmarkRig) pwtBaratLandmarkRig.setDuskGlow(nightAmt);
     if (pilotStreetRig?.setDuskGlow) pilotStreetRig.setDuskGlow(nightAmt);
     if (cloudRig) cloudRig.setWeather(engine.getWeather(), nightAmt);
     syncCanvasGrade();
@@ -363,6 +375,9 @@ async function boot() {
       if (rig) rig.group.visible = visible;
       if (slug === 'purwokerto-timur' && pwtTimurLandmarkRig) {
         pwtTimurLandmarkRig.group.visible = visible;
+      }
+      if (slug === 'purwokerto-barat' && pwtBaratLandmarkRig) {
+        pwtBaratLandmarkRig.group.visible = visible;
       }
       if (spineRig?.districtBorderGroups?.[slug]) {
         spineRig.districtBorderGroups[slug].visible =
@@ -541,6 +556,12 @@ async function boot() {
       pwtTimurLandmarkRig.setDuskGlow(lastNightAmt);
       engine.scene.add(pwtTimurLandmarkRig.group);
     }
+    if (d.slug === 'purwokerto-barat' && !pwtBaratLandmarkRig) {
+      pwtBaratLandmarkRig = buildPurwokertoBaratLandmarks(bespokeShapes, payload, sampler, textures);
+      pwtBaratLandmarkRig.group.visible = districtVisible.get(d.slug) !== false;
+      pwtBaratLandmarkRig.setDuskGlow(lastNightAmt);
+      engine.scene.add(pwtBaratLandmarkRig.group);
+    }
 
     totalBuildings += rig.renderedBuildings || 0;
     totalTrees += rig.renderedTrees || 0;
@@ -555,7 +576,11 @@ async function boot() {
             d.slug === 'purwokerto-timur' &&
             r.c === 'tertiary' &&
             PWT_TIMUR_PRIORITY_TERTIARY_RE.test(r.n || '');
-          if (isCoreArterial || isPwtTimurCorridor) {
+          const isPwtBaratCorridor =
+            d.slug === 'purwokerto-barat' &&
+            r.c === 'tertiary' &&
+            PWT_BARAT_PRIORITY_TERTIARY_RE.test(r.n || '');
+          if (isCoreArterial || isPwtTimurCorridor || isPwtBaratCorridor) {
             arterialRoads.push(r);
           }
         }

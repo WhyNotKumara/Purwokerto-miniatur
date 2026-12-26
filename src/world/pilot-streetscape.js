@@ -1,5 +1,32 @@
 import * as THREE from 'three';
-import { hashString, mulberry32 } from '../core/math.js';
+import { clamp, hashString, mulberry32 } from '../core/math.js';
+import { getUnderpassTrenchDepth, UNDERPASS_ROAD_IDS, UNDERPASS_LEVELS } from '../core/underpass-jenderal-soedirman.js';
+
+const TUGU_CENTER = Object.freeze([-1214.5, -22.3]);
+const TUGU_ROUNDABOUT_ID = 'w779485041';
+
+// Exact continuous OSM one-way Underpass Jenderal Soedirman through-loops
+// (w749670389 -> w749670387 -> w749670395 and w749670393 -> w749670388 -> w749670390)
+const UNDERPASS_LOOP_EW = Object.freeze([
+  [-1198.0, -18.3], [-1214.0, 75.1], [-1223.0, 122.0], [-1226.8, 149.7],
+  [-1229.7, 158.3], [-1234.3, 166.8], [-1241.8, 177.8], [-1250.3, 184.8],
+  [-1263.8, 191.3], [-1279.4, 194.8], [-1307.8, 191.7], [-1319.2, 190.5],
+  [-1327.9, 189.6], [-1337.8, 187.3], [-1346.8, 183.8], [-1356.7, 175.9],
+  [-1364.3, 164.5], [-1367.6, 151.4], [-1368.2, 119.0], [-1367.4, 94.4],
+  [-1367.2, 65.3], [-1366.1, 33.2], [-1366.3, 13.9], [-1367.7, -7.6],
+  [-1372.1, -17.9], [-1378.5, -26.3], [-1381.8, -29.4],
+]);
+const UNDERPASS_LOOP_WE = Object.freeze([
+  [-1404.2, -44.2], [-1392.0, -43.6], [-1381.6, -41.1], [-1377.2, -37.8],
+  [-1369.5, -30.4], [-1362.7, -18.9], [-1358.6, -7.4], [-1357.0, 26.1],
+  [-1357.2, 66.9], [-1357.7, 114.5], [-1358.4, 149.6], [-1355.1, 163.5],
+  [-1343.6, 175.8], [-1328.3, 180.6], [-1306.5, 183.5], [-1283.0, 186.1],
+  [-1267.2, 182.4], [-1257.1, 177.8], [-1247.4, 169.6], [-1241.1, 159.3],
+  [-1236.1, 145.5], [-1232.3, 117.9], [-1224.1, 71.5], [-1216.8, 34.0],
+  [-1216.9, 26.0], [-1217.1, 15.8], [-1218.8, 6.1], [-1223.1, -3.2],
+  [-1228.6, -11.5], [-1231.0, -18.2],
+]);
+
 
 /**
  * Purwokerto civic streetscape accents, lighting & animated transit vehicles:
@@ -447,6 +474,71 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   group.add(pwtCwMesh);
 
   // -------------------------------------------------------------------------
+  // 1b2. Purwokerto Barat Zebra Crosswalks & Left-Hand Stop Lines (yLift = 0.48 m)
+  //      Exact OSM road coordinates & unit tangents at Tugu Gada Rujak Polo /
+  //      Jl. Sudirman / Jl. Stasiun, Jl. Pemuda × Jl. Kober (Stasiun Purwokerto),
+  //      Pasar Pon, and Jl. Yos Sudarso commercial strip.
+  // -------------------------------------------------------------------------
+  const pwbCwPos = [];
+  const pwbCwUv = [];
+  const pwtBaratCrosswalks = [
+    // Tugu Gada Rujak Polo east approach (w749670392 Jl. Jenderal Sudirman, west of Jembatan Kali Banjaran)
+    [-1182.8, -34.6, 0.9919, 0.1268, 11.5, 9, 4.0],
+    // Tugu Gada Rujak Polo NW leg (w188868280 Jl. Stasiun)
+    [-1259.6, -42.6, -0.9979, -0.0645, 8.5, 7, 3.6],
+    // Jl. Stasiun × Jl. Pemuda × Jl. Kober (south of Stasiun Purwokerto)
+    [-1344.8, -387.7, -0.0878, -0.9961, 8.5, 7, 3.6], // Jl. Stasiun south leg
+    [-1336.1, -479.9, -0.0366, -0.9993, 8.5, 7, 3.6], // Jl. Pemuda east side of Stasiun
+    [-1295.3, -564.8, 0.9397, -0.3419, 8.5, 7, 3.6],  // Jl. Pemuda east curve
+    // Jl. Kober Stasiun Purwokerto East Gate & 3D KAI Purwokerto sign frontage
+    [-1314.9, -559.5, 0.0157, -0.9999, 6.6, 6, 3.4],  // Jl. Kober near 3D KAI Purwokerto sign
+    [-1312.3, -621.3, 0.0490, -0.9988, 6.6, 6, 3.4],  // Jl. Kober East Gate crossing
+    // Jl. Jenderal Sudirman Barat × Pasar Pon ([-1499.6, -45.5])
+    [-1484.1, -45.2, 0.9998, 0.0174, 11.5, 9, 4.0],   // East leg (Pasar Pon frontage)
+    [-1521.5, -47.0, 0.9977, 0.0678, 11.5, 9, 4.0],   // West leg (Sudirman Barat)
+    // Jl. Yos Sudarso / Bantarsoka dual-carriageway commercial strip
+    [-2705.1, -247.9, 0.9909, 0.1347, 13.5, 10, 4.0], // South carriageway
+    [-2699.8, -239.5, -0.9887, -0.1501, 13.5, 10, 4.0], // North carriageway
+  ];
+
+  for (const [cx, cz, tx, tz, rw, count, sLen] of pwtBaratCrosswalks) {
+    const lx = tz;
+    const lz = -tx;
+    const usableSpan = Math.max(3.6, rw - 1.2);
+    const pitch = usableSpan / Math.max(1, count - 1);
+    const halfStripeW = Math.min(0.27, pitch * 0.26);
+    const half = (count - 1) * 0.5;
+    for (let i = 0; i < count; i++) {
+      const off = (i - half) * pitch;
+      pushOrientedQuad(pwbCwPos, pwbCwUv, cx + lx * off, cz + lz * off, tx, tz, sLen * 0.5, halfStripeW, 0.48);
+    }
+    const stopDist = sLen * 0.5 + 2.1;
+    const laneHalfW = Math.max(1.2, (rw * 0.5 - 0.65) * 0.5);
+    const laneCenterOff = laneHalfW + 0.22;
+    pushOrientedQuad(
+      pwbCwPos, pwbCwUv,
+      cx - tx * stopDist + lx * laneCenterOff,
+      cz - tz * stopDist + lz * laneCenterOff,
+      tx, tz, 0.24, laneHalfW, 0.48
+    );
+    pushOrientedQuad(
+      pwbCwPos, pwbCwUv,
+      cx + tx * stopDist - lx * laneCenterOff,
+      cz + tz * stopDist - lz * laneCenterOff,
+      tx, tz, 0.24, laneHalfW, 0.48
+    );
+  }
+
+  const pwbCwGeo = new THREE.BufferGeometry();
+  pwbCwGeo.setAttribute('position', new THREE.Float32BufferAttribute(pwbCwPos, 3));
+  pwbCwGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pwbCwUv, 2));
+  pwbCwGeo.computeVertexNormals();
+  const pwbCwMesh = new THREE.Mesh(pwbCwGeo, cwMat);
+  pwbCwMesh.name = 'purwokerto-barat-zebra-crosswalks';
+  pwbCwMesh.receiveShadow = true;
+  group.add(pwbCwMesh);
+
+  // -------------------------------------------------------------------------
   // 1c. Civic Streetlamps (PJU) & Intersection Traffic Signals
   //     Selective HDR emissive luminance ONLY on lamp bulbs & active signal lenses
   //     (moderate warm bulbs by day -> >1.25 at dusk/night; crisp pinpoint LEDs on signals)
@@ -479,6 +571,16 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   addLampLine([[1340, 394.8], [1728, 387.2], [1995, 379.6]], 40, -1);
   addLampLine([[1340, 409.2], [1728, 401.8], [1995, 394.2]], 40, 1);
   addLampLine([[1085, -96.2], [1309, -84.2], [1535, -94.0]], 42, -1);
+  // Purwokerto Barat — Jl. Panglima Besar Sudirman (east of Tugu), Jl. Stasiun,
+  // Jl. Pemuda, Jl. Kober (Stasiun Purwokerto), Jl. Jenderal Sudirman (Pasar Pon) & Jl. Yos Sudarso
+  addLampLine([[-1055, -22.2], [-951, -1.8], [-850, 20.5]], 40, -1);
+  addLampLine([[-1055, -8.5], [-951, 12.0], [-850, 34.0]], 40, 1);
+  addLampLine([[-1318, -56.0], [-1335, -217.0], [-1349, -395.0]], 42, -1);
+  addLampLine([[-1330, -439.0], [-1332, -529.0], [-1252, -576.0]], 38, -1);
+  addLampLine([[-1309, -547.0], [-1308, -650.0], [-1296, -825.0]], 40, -1);
+  addLampLine([[-1625, -60.5], [-1499, -52.5], [-1410, -51.2]], 40, -1);
+  addLampLine([[-1625, -45.5], [-1499, -38.5], [-1410, -37.2]], 40, 1);
+  addLampLine([[-3180, -322.0], [-2755, -262.0], [-2430, -218.0]], 52, -1);
 
   // Verified major urban intersections: [x, z, rotY (arm +Z over carriageway), isGreen]
   const signalPlacements = [
@@ -498,6 +600,12 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     [2178.2, -704.2, Math.PI * 0.5, false],
     [2178.8, -717.8, 0, true],
     [2192.2, -703.2, Math.PI, true],
+    // Purwokerto Barat — Jl. Stasiun × Jl. Pemuda × Jl. Kober (south of Stasiun Purwokerto)
+    [-1338.8, -396.5, Math.PI * 0.5, true],
+    [-1351.2, -406.0, -Math.PI * 0.5, false],
+    // Purwokerto Barat — Jl. Jenderal Sudirman × Pasar Pon
+    [-1492.0, -52.5, 0, true],
+    [-1507.5, -38.5, Math.PI, true],
   ];
 
   const fixturePoleMat = new THREE.MeshStandardMaterial({
@@ -617,13 +725,16 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   // 2. Compile Arterial Road & Rail Polylines (constant-speed arc-length)
   // -------------------------------------------------------------------------
   const PWT_TIMUR_CORRIDOR_RE = /soeharso|suharso|soeparno|bambang\s+suprapto|kombas|overste\s+isdiman|d(?:r|okt(?:o|e)r)\.?\s*angka/i;
+  const PWT_BARAT_CORRIDOR_RE = /pemuda|kober|stasiun|setasiun|yos\s+sudarso|patimura/i;
   const priorityRoads = [];
+  const pwbPriorityRoads = [];
   const roadPolys = [];
   const seenRoadIds = new Set();
   const bridgeRoads = bridges.filter((b) => ['trunk', 'primary', 'secondary'].includes(b.c))
     .map((b) => compilePolyline(b, 18)).filter(Boolean);
   for (const r of arterialRoads || []) {
     if (r?.underground) continue;
+    if (r?.id === TUGU_ROUNDABOUT_ID || UNDERPASS_ROAD_IDS.has(r?.id)) continue;
     if (r?.id) {
       if (seenRoadIds.has(r.id)) continue;
       seenRoadIds.add(r.id);
@@ -631,27 +742,47 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     const poly = compilePolyline(r);
     if (!poly || poly.totalLen < 110) continue;
     const isEastSudirman = /sudirman|soedirman/i.test(r?.n || '') && poly.pts.some(([x]) => x > 250);
+    const isWestSudirman = /sudirman|soedirman/i.test(r?.n || '') && poly.pts.some(([x]) => x < -650);
     if (PWT_TIMUR_CORRIDOR_RE.test(r?.n || '') || isEastSudirman) {
       priorityRoads.push(poly);
+    } else if (PWT_BARAT_CORRIDOR_RE.test(r?.n || '') || isWestSudirman) {
+      pwbPriorityRoads.push(poly);
     } else {
       roadPolys.push(poly);
     }
   }
-  // Prefer longer urban arterial corridors deterministically while NEVER starving Purwokerto Timur corridors
+  // Prefer longer urban arterial corridors deterministically while NEVER starving Purwokerto Timur or Barat
   priorityRoads.sort((a, b) => b.totalLen - a.totalLen);
+  pwbPriorityRoads.sort((a, b) => b.totalLen - a.totalLen);
   roadPolys.sort((a, b) => b.totalLen - a.totalLen);
-  const activeRoads = [...priorityRoads, ...bridgeRoads, ...roadPolys].slice(0, 64);
+  const activeRoads = [...priorityRoads, ...pwbPriorityRoads, ...bridgeRoads, ...roadPolys].slice(0, 84);
 
-  const railPolys = [];
+  const underpassLoops = [
+    compilePolyline(UNDERPASS_LOOP_EW, 100),
+    compilePolyline(UNDERPASS_LOOP_WE, 100),
+  ].filter(Boolean);
+
+  // Stitch active Cirebon-Kroya double-track through-lines FIRST (excluding yard switches
+  // so trains glide smoothly through Stasiun Purwokerto AND over Underpass Jenderal Soedirman!)
   const distinctRail = [...new Map(railLines.filter((r) => !r.underground && r.p?.length >= 4)
     .map((r) => [r.id, r])).values()];
-  for (const rl of joinRailWays(distinctRail)) {
-    const poly = compilePolyline(rl);
-    if (poly && poly.totalLen >= 220) railPolys.push(poly);
+  const activeMainlineWays = distinctRail.filter((r) => /cirebon.*kroya/i.test(r.n || ''));
+  const mainlinePolys = [];
+  for (const rl of joinRailWays(activeMainlineWays)) {
+    const poly = compilePolyline(rl, 400);
+    if (poly) mainlinePolys.push(poly);
+  }
+  const railPolys = mainlinePolys.length > 0 ? mainlinePolys : [];
+  if (railPolys.length === 0) {
+    for (const rl of joinRailWays(distinctRail)) {
+      const poly = compilePolyline(rl);
+      if (poly && poly.totalLen >= 220) railPolys.push(poly);
+    }
   }
   const stationDistance = (poly) => Math.min(...poly.pts.map(([x, z]) => Math.hypot(x + 1377, z + 547)));
   railPolys.sort((a, b) => (stationDistance(a) > 120) - (stationDistance(b) > 120) || b.totalLen - a.totalLen);
   const mainRail = railPolys[0] || null;
+  const secondRail = railPolys[1] || null;
 
   // -------------------------------------------------------------------------
   // 3. Deterministic Vehicle Fleet (Trans Banyumas, Angkot, Cars, KAI Train)
@@ -712,6 +843,63 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
         });
       }
     }
+    // Guarantee lively Trans Banyumas + Angkot + Cars on Purwokerto Barat priority corridors
+    // (Jl. Sudirman Barat, Jl. Yos Sudarso, Jl. Pemuda, Jl. Kober, Jl. Stasiun, Jl. Patimura)
+    for (let pIdx = 0; pIdx < Math.min(pwbPriorityRoads.length, 10); pIdx++) {
+      const poly = pwbPriorityRoads[pIdx];
+      busItems.push({
+        poly,
+        dist0: rng() * poly.totalLen,
+        dir: pIdx % 2 === 0 ? 1 : -1,
+        laneOff: 1.65,
+        speedMps: 8.4 + rng() * 2.6,
+      });
+      angkotItems.push({
+        poly,
+        dist0: rng() * poly.totalLen,
+        dir: pIdx % 2 === 0 ? -1 : 1,
+        laneOff: 1.65,
+        speedMps: 9.8 + rng() * 3.0,
+      });
+      for (let c = 0; c < 2; c++) {
+        carItems.push({
+          poly,
+          dist0: rng() * poly.totalLen,
+          dir: c === 0 ? 1 : -1,
+          laneOff: 1.65,
+          speedMps: 11.4 + rng() * 4.6,
+          color: carPalette[(pIdx * 5 + c + 1) % carPalette.length],
+        });
+      }
+    }
+    // Continuous one-way vehicles smoothly descending through Underpass Jenderal Soedirman
+    for (let uIdx = 0; uIdx < underpassLoops.length; uIdx++) {
+      const poly = underpassLoops[uIdx];
+      busItems.push({
+        poly,
+        dist0: poly.totalLen * (0.34 + uIdx * 0.25),
+        dir: 1,
+        laneOff: 0,
+        speedMps: 8.6,
+      });
+      angkotItems.push({
+        poly,
+        dist0: poly.totalLen * (0.62 + uIdx * 0.18),
+        dir: 1,
+        laneOff: 0,
+        speedMps: 9.8,
+      });
+      for (let c = 0; c < 3; c++) {
+        carItems.push({
+          poly,
+          dist0: poly.totalLen * ((c * 0.31 + uIdx * 0.14) % 1),
+          dir: 1,
+          laneOff: 0,
+          speedMps: 11.5 + c * 1.4,
+          color: carPalette[(uIdx * 3 + c + 2) % carPalette.length],
+        });
+      }
+    }
   }
 
   const dummy = new THREE.Object3D();
@@ -761,23 +949,28 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     group.add(carInst);
   }
 
-  // 5-car KAI passenger train along the active rail corridor through Stasiun Purwokerto
+  // Active 5-car KAI passenger train(s) along the double-track Cirebon-Kroya corridor
+  // (up to 2 opposing trains = 10 coaches in 1 InstancedMesh; NEVER on disused rails!)
   const trainCarCount = 5;
-  const trainInst = mainRail
+  const activeTrainRoutes = [mainRail, secondRail].filter(Boolean);
+  const totalTrainCars = activeTrainRoutes.length * trainCarCount;
+  const trainInst = totalTrainCars > 0
     ? new THREE.InstancedMesh(
         buildKaiTrainCarGeo(),
         new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.50, metalness: 0.10 }),
-        trainCarCount
+        totalTrainCars
       )
     : null;
   if (trainInst) {
     trainInst.name = 'vehicles-kai-train';
     trainInst.castShadow = true;
     const tCol = new THREE.Color();
-    for (let i = 0; i < trainCarCount; i++) {
-      // Classic KAI orange-red locomotive leading 4 crisp silver-white coaches
-      tCol.set(i === 0 ? '#d85a2b' : '#edf1f5');
-      trainInst.setColorAt(i, tCol);
+    for (let tIdx = 0; tIdx < activeTrainRoutes.length; tIdx++) {
+      for (let i = 0; i < trainCarCount; i++) {
+        // Classic KAI orange-red locomotive leading 4 crisp silver-white coaches
+        tCol.set(i === 0 ? '#d85a2b' : '#edf1f5');
+        trainInst.setColorAt(tIdx * trainCarCount + i, tCol);
+      }
     }
     if (trainInst.instanceColor) trainInst.instanceColor.needsUpdate = true;
     group.add(trainInst);
@@ -835,6 +1028,28 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     {
       count: 18, yLift: 0.34, spread: 0.9,
       pts: [[1080, -95.5], [1168, -80.1], [1309, -83.5], [1546, -93.3]],
+    },
+    // Hub 7: Purwokerto Barat — Stasiun Purwokerto (Jl. Kober & Jl. Pemuda east sidewalks + Jl. Stasiun exit) (~68 peds)
+    {
+      count: 24, yLift: 0.34, spread: 0.9,
+      pts: [[-1310.5, -675.0], [-1311.5, -592.0], [-1312.5, -547.0], [-1315.5, -420.0]],
+    },
+    {
+      count: 22, yLift: 0.34, spread: 0.9,
+      pts: [[-1331.5, -428.0], [-1333.5, -529.0], [-1318.0, -552.0], [-1252.0, -576.0]],
+    },
+    {
+      count: 22, yLift: 0.34, spread: 0.95,
+      pts: [[-1340.5, -395.0], [-1334.5, -310.0], [-1324.0, -184.0], [-1306.5, -56.0]],
+    },
+    // Hub 8: Purwokerto Barat — Jl. Jenderal Sudirman Barat / Pasar Pon & Jl. Panglima Besar Sudirman (~48 peds)
+    {
+      count: 26, yLift: 0.34, spread: 0.95,
+      pts: [[-1625.0, -60.2], [-1500.0, -52.8], [-1412.0, -51.4]],
+    },
+    {
+      count: 22, yLift: 0.34, spread: 0.95,
+      pts: [[-1058.0, -22.8], [-952.0, -2.0], [-850.0, 20.2]],
     },
   ];
   for (const bridge of bridges) {
@@ -906,7 +1121,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     group.add(pedInst);
   }
 
-  const VEHICLE_YLIFT = 0.38; // flush on top of 0.34 m asphalt / rail ballast
+  const VEHICLE_YLIFT = UNDERPASS_LEVELS.vehicleLift;
 
   function placeRoadFleet(inst, items, elapsedSec) {
     if (!inst) return;
@@ -916,9 +1131,18 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
       const p = samplePolylineDist(v.poly, dist);
       // Left-hand traffic offset (Indonesia drives on the left!)
       const side = v.dir > 0 ? v.laneOff : -v.laneOff;
-      const lx = p.x + Math.cos(p.ang) * side;
-      const lz = p.z - Math.sin(p.ang) * side;
-      const y = sampler.getTerrainHeight(lx, lz) + VEHICLE_YLIFT;
+      let lx = p.x + Math.cos(p.ang) * side;
+      let lz = p.z - Math.sin(p.ang) * side;
+      // Defensive clearance so zero vehicles ever clip Tugu Gada Rujak Polo fountain basin
+      const tdx = lx - TUGU_CENTER[0];
+      const tdz = lz - TUGU_CENTER[1];
+      const tDist = Math.hypot(tdx, tdz);
+      if (tDist > 1e-4 && tDist < 16.8) {
+        lx = TUGU_CENTER[0] + (tdx / tDist) * 16.8;
+        lz = TUGU_CENTER[1] + (tdz / tDist) * 16.8;
+      }
+      const depth = getUnderpassTrenchDepth(lx, lz);
+      const y = sampler.getTerrainHeight(lx, lz) - depth + VEHICLE_YLIFT;
       dummy.position.set(lx, y, lz);
       dummy.rotation.set(0, p.ang + (v.dir < 0 ? Math.PI : 0), 0);
       dummy.scale.set(1, 1, 1);
@@ -963,17 +1187,24 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     placeRoadFleet(carInst, carItems, t);
     updatePedestrians(t);
 
-    if (trainInst && mainRail) {
-      const headDist = mainRail.totalLen * 0.38 + t * 14.0;
+    if (trainInst && activeTrainRoutes.length > 0) {
       const carPitch = 18.6;
-      for (let i = 0; i < trainCarCount; i++) {
-        const p = samplePolylineDist(mainRail, headDist - i * carPitch);
-        const y = sampler.getTerrainHeight(p.x, p.z) + VEHICLE_YLIFT;
-        dummy.position.set(p.x, y, p.z);
-        dummy.rotation.set(0, p.ang, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        trainInst.setMatrixAt(i, dummy.matrix);
+      for (let tIdx = 0; tIdx < activeTrainRoutes.length; tIdx++) {
+        const poly = activeTrainRoutes[tIdx];
+        const dir = tIdx === 0 ? 1 : -1;
+        // Start Train 0 near Stasiun Purwokerto platforms (~48% along Cirebon-Kroya)
+        // and Train 1 approaching Underpass Jenderal Soedirman (~62% along twin track).
+        const startFrac = tIdx === 0 ? 0.48 : 0.62;
+        const headDist = poly.totalLen * startFrac + t * 14.0 * dir;
+        for (let i = 0; i < trainCarCount; i++) {
+          const p = samplePolylineDist(poly, headDist - i * carPitch * dir);
+          const y = sampler.getTerrainHeight(p.x, p.z) + VEHICLE_YLIFT + 0.06;
+          dummy.position.set(p.x, y, p.z);
+          dummy.rotation.set(0, p.ang + (dir < 0 ? Math.PI : 0), 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          trainInst.setMatrixAt(tIdx * trainCarCount + i, dummy.matrix);
+        }
       }
       trainInst.instanceMatrix.needsUpdate = true;
     }
@@ -982,7 +1213,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   // Deterministic frame-0 placement immediately
   updateVehicles(0);
 
-  const vehicleCount = busItems.length + angkotItems.length + carItems.length + (trainInst ? trainCarCount : 0);
+  const vehicleCount = busItems.length + angkotItems.length + carItems.length + totalTrainCars;
   const pedestrianCount = pedItems.length;
   return {
     group,

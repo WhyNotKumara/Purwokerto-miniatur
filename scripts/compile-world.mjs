@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inactiveOsmKinds } from './lib/osm-lifecycle.mjs';
+import { roadWidth } from '../src/core/road-profile.js';
 
 /**
  * Compile untouched raw sources in data/raw/ (HDX/BPS/Kemendagri admin GeoJSONs,
@@ -1059,7 +1060,7 @@ function main() {
         const bridge = isTagged(tags, 'bridge');
         const simp = simplifyLine(ptsXZ, bridge ? 0.4 : info.priority >= 3 ? 4.0 : 2.5);
         if (simp.length >= 2) {
-          const roadRec = { id: wid, c: info.cls, w: info.w, n: tags.name || '', p: simp.flat() };
+          const roadRec = { id: wid, c: info.cls, w: roadWidth({ id: wid, c: info.cls, w: info.w }), n: tags.name || '', p: simp.flat() };
           if (bridge) roadRec.bridge = tags.bridge;
           if (isTagged(tags, 'tunnel')) roadRec.underground = true;
           if (isTagged(tags, 'ford')) roadRec.ford = true;

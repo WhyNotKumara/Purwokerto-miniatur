@@ -20,13 +20,38 @@ import { PURWOKERTO_TIMUR_UPGRADED_IDS } from './landmarks/alun-alun-landmarks.j
 
 const RUNNING_FIELD_ANOMALY_ID = 'w867542264';
 
+// Exact 3 generic Stasiun Purwokerto footprints replaced by bespoke models in
+// src/world/landmarks/purwokerto-barat-landmarks.js (skip box extrusion while
+// STILL incrementing renderedBuildings++ to preserve exact 18,806 count).
+const PURWOKERTO_BARAT_UPGRADED_IDS = Object.freeze(new Set([
+  'w1573340746', // Stasiun Purwokerto main overcapping roof (building=roof)
+  'w1573340747', // Stasiun Purwokerto north platform/station wing
+  'w255666186',  // Masjid Al Ikhlas (tiered red-tile mushola inside Gerbang Timur)
+]));
+
+// Underpass Jenderal Soedirman sunken loop ways (bypass ramps, not ruko streets)
+const UNDERPASS_RAMP_IDS = Object.freeze(new Set([
+  'w749670387',
+  'w749670388',
+  'w749670389',
+  'w749670390',
+  'w749670393',
+  'w749670395',
+]));
+
 const PWT_TIMUR_CORRIDOR_RX = /soeharso|suharso|soeparno|sudirman|soedirman|bambang suprapto|kombas|isdiman|gatot subroto|martadire|tendean|dr\.?\s*angka|dokt[eo]r\s*angka/i;
+const PWT_BARAT_CORRIDOR_RX = /sudirman|soedirman|yos\s*sudarso|pemuda|kober|stasiun|setasiun|patimura|pasar\s*pon|bantarsoka|gatot\s*subroto|sutoyo|ahmad\s*yani|bung\s*karno|veteran|ks\.?\s*tubun/i;
+const PWT_BARAT_MARKET_RES_RX = /pasar\s*pon|bantarsoka/i;
 
 const NEAR_RELIEF_RADIUS_M = 340;
 const FULL_RELIEF_RADIUS_M = 250;
 
 function isInBagian4ExclusionBox(cx, cz) {
   return cx >= -660 && cx <= -250 && cz >= -210 && cz <= 260;
+}
+
+function isInStasiunRailCompound(cx, cz) {
+  return cx >= -1515 && cx <= -1318 && cz >= -780 && cz <= -340;
 }
 
 function makeCanvas(size = 256) {
@@ -425,6 +450,67 @@ export function createProceduralTextures(maxAnisotropy = 16) {
     return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
+  // Crisp crushed-stone railway ballast bed with concrete/timber sleepers (bantalan rel)
+  const makeRailBallastSleeper = () => {
+    const rng = mulberry32(hashString('rail-ballast-sleeper-v2'));
+    const { canvas, ctx } = makeCanvas(512);
+    // Warm-cool crushed granite ballast gradient (slightly darker beveled shoulders)
+    const grad = ctx.createLinearGradient(0, 0, 512, 0);
+    grad.addColorStop(0.0, '#5a554e');
+    grad.addColorStop(0.14, '#777168');
+    grad.addColorStop(0.5, '#837d74');
+    grad.addColorStop(0.86, '#777168');
+    grad.addColorStop(1.0, '#5a554e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Fine crushed-stone ballast gravel aggregate
+    for (let i = 0; i < 9500; i++) {
+      const gx = rng() * 512;
+      const gy = rng() * 512;
+      const tone = rng();
+      ctx.fillStyle = tone > 0.65
+        ? 'rgba(222,216,206,0.22)'
+        : tone < 0.30
+          ? 'rgba(32,30,28,0.28)'
+          : 'rgba(128,122,114,0.18)';
+      ctx.fillRect(gx, gy, 2 + rng() * 3, 2 + rng() * 3);
+    }
+
+    // Crisp concrete/timber railway sleepers (bantalan) centered across 5.6 m ballast width
+    // Track gauge = 1.067 m -> sleeper width ~2.3 m (~41% of 5.6 m = 210 px -> x=151..361)
+    const sleeperCount = 10;
+    const pitch = 512 / sleeperCount;
+    const slX = 148;
+    const slW = 216;
+    const slH = 16;
+    for (let s = 0; s < sleeperCount; s++) {
+      const sy = Math.round(s * pitch + (pitch - slH) * 0.5);
+      // Recessed ballast drop-shadow under sleeper
+      ctx.fillStyle = 'rgba(20,18,16,0.52)';
+      ctx.fillRect(slX - 3, sy + slH, slW + 6, 5);
+      ctx.fillRect(slX - 3, sy - 2, slW + 6, 2);
+      // Concrete/weathered-timber sleeper body
+      ctx.fillStyle = s % 4 === 0 ? '#9c978d' : '#a7a298';
+      ctx.fillRect(slX, sy, slW, slH);
+      // Crisp sunlit top bevel along sleeper
+      ctx.fillStyle = 'rgba(244,240,232,0.34)';
+      ctx.fillRect(slX + 2, sy + 1, slW - 4, 3);
+      // Dark steel rail fastening clips / pandrol tie-plates at ±0.5335 m (x ≈ 207 & 305)
+      ctx.fillStyle = '#2d3238';
+      ctx.fillRect(198, sy - 1, 18, slH + 2);
+      ctx.fillRect(296, sy - 1, 18, slH + 2);
+    }
+
+    // Subtle dark oil-stained railbed shadow strip down center & rail seat lines
+    ctx.fillStyle = 'rgba(26,22,18,0.16)';
+    ctx.fillRect(228, 0, 56, 512);
+    ctx.fillStyle = 'rgba(22,20,18,0.36)';
+    ctx.fillRect(203, 0, 8, 512);
+    ctx.fillRect(301, 0, 8, 512);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
+  };
+
   // Natural dark slate-teal tropical river water with organic flow streaks
   const makeRiverWater = () => {
     const rng = mulberry32(hashString('river-water-v3'));
@@ -519,6 +605,7 @@ export function createProceduralTextures(maxAnisotropy = 16) {
   const asphalt = makeAsphalt();
   const roadMajor = makeRoadMajor();
   const roadMarking = makeRoadMarking();
+  const railBallastSleeper = makeRailBallastSleeper();
   const riverWater = makeRiverWater();
 
   return {
@@ -530,13 +617,14 @@ export function createProceduralTextures(maxAnisotropy = 16) {
     roofTileNeutral,
     roofRibNeutral,
     roofDeckNeutral,
-    // Ground / street / marking / water textures
+    // Ground / street / marking / rail / water textures
     grass,
     paving,
     sidewalk,
     asphalt,
     roadMajor,
     roadMarking,
+    railBallastSleeper,
     riverWater,
     // Backwards-compatible aliases used by handcrafted Tier A landmarks
     roofTerracotta: [
@@ -775,18 +863,21 @@ function analyzeFootprint(ring) {
 
 /**
  * Spatial segment grid for fast <= 28 m corridor frontage checks on
- * verified Purwokerto Timur commercial corridors.
+ * verified Purwokerto Timur & Purwokerto Barat commercial corridors.
  */
-function buildCorridorSpatialIndex(roads, cellSize = 60) {
+function buildCorridorSpatialIndex(roads, corridorRx = PWT_TIMUR_CORRIDOR_RX, marketResRx = null, cellSize = 60) {
   const segs = [];
   const grid = new Map();
 
   for (let i = 0; i < (roads || []).length; i++) {
     const r = roads[i];
     if (!r || r.underground || !r.p || r.p.length < 4) continue;
-    const isMajor = r.c === 'primary' || r.c === 'secondary';
-    const isNamedCorridor = (r.c === 'tertiary' || r.c === 'trunk') && PWT_TIMUR_CORRIDOR_RX.test(r.n || '');
-    if (!isMajor && !isNamedCorridor) continue;
+    if (UNDERPASS_RAMP_IDS.has(r.id)) continue;
+    if (r.c === 'service' || r.c === 'path') continue;
+    const isMajor = r.c === 'primary' || r.c === 'secondary' || r.c === 'trunk';
+    const isNamedCorridor = r.c === 'tertiary' && corridorRx.test(r.n || '');
+    const isMarketRes = marketResRx !== null && r.c === 'residential' && marketResRx.test(r.n || '');
+    if (!isMajor && !isNamedCorridor && !isMarketRes) continue;
 
     const p = r.p;
     for (let k = 0; k < p.length - 2; k += 2) {
@@ -1814,8 +1905,14 @@ function pickBuildingStyle(b, effKind, aspectRatio, canGable, h, n, area, isTwoT
 export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilustrasi') {
   const slug = districtData.slug || 'district';
   const isPwtTimur = slug === 'purwokerto-timur';
+  const isPwtBarat = slug === 'purwokerto-barat';
   const upgradedPwtTimurIds = isPwtTimur ? PURWOKERTO_TIMUR_UPGRADED_IDS : null;
-  const findNearestCorridor = isPwtTimur ? buildCorridorSpatialIndex(districtData.roads, 60) : null;
+  const upgradedPwtBaratIds = isPwtBarat ? PURWOKERTO_BARAT_UPGRADED_IDS : null;
+  const findNearestCorridor = isPwtTimur
+    ? buildCorridorSpatialIndex(districtData.roads, PWT_TIMUR_CORRIDOR_RX, null, 60)
+    : isPwtBarat
+      ? buildCorridorSpatialIndex(districtData.roads, PWT_BARAT_CORRIDOR_RX, PWT_BARAT_MARKET_RES_RX, 60)
+      : null;
 
   const chunkSize = HARDWARE_PROFILE.chunkSizeM || 1000;
   const shadowRadiusM = HARDWARE_PROFILE.shadowRadiusM || 1450;
@@ -1943,9 +2040,12 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     for (let i = 0; i < entry.items.length; i++) {
       const b = entry.items[i];
 
-      // Shared contract with alun-alun-landmarks.js: skip generic box extrusion
-      // for the 8 upgraded Purwokerto Timur landmarks while preserving exact count.
-      if (upgradedPwtTimurIds && upgradedPwtTimurIds.has(b.id)) {
+      // Shared contract with alun-alun-landmarks.js & purwokerto-barat-landmarks.js:
+      // skip generic box extrusion for bespoke upgraded landmarks while preserving exact count.
+      if (
+        (upgradedPwtTimurIds && upgradedPwtTimurIds.has(b.id)) ||
+        (upgradedPwtBaratIds && upgradedPwtBaratIds.has(b.id))
+      ) {
         renderedBuildings++;
         continue;
       }
@@ -1981,8 +2081,9 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       const hSeed = hashString(String(b.id || `${Math.round(b.cx)},${Math.round(b.cz)}`));
 
       // Typological classification: Rumah vs Ruko Koridor Komersial vs Gedung Besar / Civic
-      const inBagian4 = isPwtTimur && isInBagian4ExclusionBox(b.cx, b.cz);
-      const nearestCorr = (isPwtTimur && !inBagian4 && b.k !== 'civic' && area >= 30 && area <= 1400)
+      const inBagian4 = (isPwtTimur || isPwtBarat) && isInBagian4ExclusionBox(b.cx, b.cz);
+      const inRailYard = isPwtBarat && isInStasiunRailCompound(b.cx, b.cz);
+      const nearestCorr = (findNearestCorridor && !inBagian4 && !inRailYard && b.k !== 'civic' && area >= 30 && area <= 1400)
         ? findNearestCorridor(b.cx, b.cz, 28)
         : null;
 

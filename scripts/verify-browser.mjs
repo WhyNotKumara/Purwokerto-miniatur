@@ -124,16 +124,23 @@ async function main() {
       throw new Error(`Expected ${expectedCount} sequential district loads and ${expected} rendered buildings, got ${totalBuildings}`);
     }
 
+    const targets = [...SELECTED].filter((value) => /^point:[\w-]+:-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?$/.test(value));
     const captures = [
       { preset: 'overview', file: `${PREFIX}-overview-5wilayah-slamet.png` },
       { preset: 'alun-slamet', file: `${PREFIX}-alun-slamet.png` },
       { preset: 'bridge', file: `${PREFIX}-jembatan-kranji.png`, bridge: 'w189172332' },
       { preset: 'station', file: `${PREFIX}-stasiun-purwokerto.png`, target: [-1373, -537, 180, 'obliqueSE'] },
+      { preset: 'tugu', file: `${PREFIX}-tugu-banjaran.png` },
+      { preset: 'underpass', file: `${PREFIX}-underpass.png` },
       { preset: 'corridor', file: `${PREFIX}-koridor-jenderal-sudirman.png`, target: [-810, 85, 105, 'obliqueSE'] },
       { preset: 'alun', file: `${PREFIX}-alun-masjid.png` },
       { preset: 'rita', file: `${PREFIX}-rita-supermall.png` },
       { preset: 'unsoed', file: `${PREFIX}-rektorat-unsoed.png` },
       { preset: 'dukuhwaluh', file: `${PREFIX}-dukuhwaluh-ump.png` },
+      ...targets.map((preset) => {
+        const [, name, x, z] = preset.split(':');
+        return { preset, file: `${PREFIX}-${name}.png`, target: [+x, +z, 105, 'obliqueSE'] };
+      }),
     ];
 
     let captured = 0;

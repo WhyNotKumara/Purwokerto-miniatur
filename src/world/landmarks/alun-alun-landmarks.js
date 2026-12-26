@@ -3,6 +3,7 @@ import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import ritaTypeface from 'three/examples/fonts/optimer_bold.typeface.json';
 import { hashString, mulberry32 } from '../../core/math.js';
+import { mosqueApronRing } from '../../core/road-profile.js';
 
 /**
  * Handcrafted Tier A city landmarks for PurwokertoSim v0.2.
@@ -821,8 +822,7 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
   // 2. MASJID AGUNG BAITUSSALAM (w193845415) — Verified 2-Dome Current State
   // =========================================================================
   {
-    const ring = getShapeRing(bespokeShapes, 'w193845415');
-    const b = ringBounds(ring);
+    const ring = mosqueApronRing(getShapeRing(bespokeShapes, 'w193845415'));
     const { minY, meanY } = minTerrainAlongRing(ring, sampler);
     const baseY = minY - 0.8;
     const apronTop = meanY + 0.45;
@@ -837,11 +837,11 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     // Low compound wall & ceremonial east gate facing Alun-alun (Jl. Masjid)
     const wallRim = extrudePolygonRim(ring, apronTop, 1.15, 0.45, creamMat, 0.9, 8);
     if (wallRim) grp.add(wallRim);
-    // East entrance gate portal piers at x = -545.2, z = 42.5
-    addMesh(grp, new THREE.BoxGeometry(1.1, 4.2, 1.1), whiteMat, -545.2, apronTop + 2.1, 38.2);
-    addMesh(grp, new THREE.BoxGeometry(1.1, 4.2, 1.1), whiteMat, -545.2, apronTop + 2.1, 46.8);
-    addMesh(grp, new THREE.BoxGeometry(1.4, 0.9, 10.2), greenTrimMat, -545.2, apronTop + 4.5, 42.5);
-    addMesh(grp, new THREE.BoxGeometry(1.6, 0.35, 10.6), goldMat, -545.2, apronTop + 5.1, 42.5);
+    const gateX = Math.max(...ring.filter((_, i) => i % 2 === 0)) - 0.9;
+    addMesh(grp, new THREE.BoxGeometry(1.1, 4.2, 1.1), whiteMat, gateX, apronTop + 2.1, 38.2);
+    addMesh(grp, new THREE.BoxGeometry(1.1, 4.2, 1.1), whiteMat, gateX, apronTop + 2.1, 46.8);
+    addMesh(grp, new THREE.BoxGeometry(1.4, 0.9, 10.2), greenTrimMat, gateX, apronTop + 4.5, 42.5);
+    addMesh(grp, new THREE.BoxGeometry(1.6, 0.35, 10.6), goldMat, gateX, apronTop + 5.1, 42.5);
 
     // Symmetrical cream/white prayer hall strictly inside w193845415 (x: -600..-554, z: 24..64)
     const hallCx = -577.5;
@@ -1349,148 +1349,8 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     root.add(grp);
   }
 
-  // =========================================================================
-  // 6. STASIUN PURWOKERTO (w190400100, w867542859, w874773228, w1573340770)
-  // =========================================================================
-  {
-    const mainRing = getShapeRing(bespokeShapes, 'w190400100');
-    const hallRing = getShapeRing(bespokeShapes, 'w867542859');
-    const skyRing = getShapeRing(bespokeShapes, 'w874773228');
-    const westRing = getShapeRing(bespokeShapes, 'w1573340770');
-
-    const baseY = sampler.getTerrainHeight(-1377.2, -547.4);
-    const groundY = baseY + 0.38;
-    const railAng = 0.136; // exact OSM track alignment (~+7.8 deg)
-
-    const grp = new THREE.Group();
-    grp.name = 'landmark-stasiun-purwokerto';
-
-    // (A) Bangunan Utama (w190400100) — exact OSM footprint, modernized white/grey facade + recessed glazing
-    const mainBase = extrudePolygonMesh(mainRing, baseY - 0.8, 9.2, whiteMat, 0.6, 12);
-    if (mainBase) grp.add(mainBase);
-    const mainParapet = extrudePolygonRim(mainRing, groundY + 8.0, 1.15, 0.65, concreteMat, 0.55, 10);
-    if (mainParapet) grp.add(mainParapet);
-    const mainRoof = extrudePolygonMesh(mainRing, groundY + 7.9, 0.3, roofDeckMat, 1.15, 10);
-    if (mainRoof) grp.add(mainRoof);
-
-    // Recessed glazed facade bays + drop-off canopy along Bangunan Utama
-    const mainGrp = new THREE.Group();
-    mainGrp.position.set(-1376.8, groundY, -547.4);
-    mainGrp.rotation.y = railAng;
-    addMesh(mainGrp, new THREE.BoxGeometry(0.8, 5.2, 74.0), darkRecessMat, -5.2, 4.0, 0);
-    addMesh(mainGrp, new THREE.BoxGeometry(0.4, 4.8, 72.0), blueGlassMat, -5.3, 4.0, 0);
-    addMesh(mainGrp, new THREE.BoxGeometry(6.5, 0.45, 34.0), whiteMat, -9.2, 5.4, 2.0);
-    for (let z = -14; z <= 18; z += 8) {
-      addMesh(mainGrp, new THREE.CylinderGeometry(0.22, 0.25, 5.4, 6), slateMat, -12.0, 2.7, z);
-    }
-    // 3D "STASIUN PURWOKERTO" channel-letter signage on main building parapet
-    const stSign = make3DChannelSign('STASIUN PURWOKERTO', 1.45, 0.38, signGlowWhiteMat, ritaBlueMat);
-    stSign.position.set(-5.8, 8.8, 0);
-    stSign.rotation.y = -Math.PI / 2;
-    mainGrp.add(stSign);
-    grp.add(mainGrp);
-
-    // (B) Extended 300 m Steel-Framed Overcapping Platform Canopies (2024–Dec 2025 upgrade!)
-    // Spans tracks 1-5 (~300 m long × ~30 m wide) with real raised platforms, H-columns & steel roof bays
-    const ovGrp = new THREE.Group();
-    ovGrp.position.set(-1358.5, groundY, -536.0);
-    ovGrp.rotation.y = railAng;
-    const canopyLen = 300.0;
-    const canopyRoofMat = new THREE.MeshStandardMaterial({ color: '#586673', roughness: 0.56, metalness: 0.38 });
-    const bayOffsets = [-11.5, 0.0, 11.5];
-    for (const bx of bayOffsets) {
-      // Raised passenger platform (2024-2025 elevated peron)
-      addMesh(ovGrp, new THREE.BoxGeometry(4.4, 0.95, canopyLen), concreteMat, bx, 0.48, 0);
-      // Yellow safety tactile edge lines
-      addMesh(ovGrp, new THREE.BoxGeometry(0.24, 0.06, canopyLen), goldMat, bx - 2.0, 0.98, 0);
-      addMesh(ovGrp, new THREE.BoxGeometry(0.24, 0.06, canopyLen), goldMat, bx + 2.0, 0.98, 0);
-      // Pitched steel-framed overcapping canopy bay
-      addMesh(ovGrp, new THREE.BoxGeometry(11.4, 0.38, canopyLen), canopyRoofMat, bx, 7.6, 0);
-      addMesh(ovGrp, new THREE.BoxGeometry(3.2, 0.45, canopyLen - 4.0), spiderGlassMat, bx, 7.95, 0);
-      // Real structural steel columns spaced every 20 m along the 300 m platform
-      for (let pz = -140; pz <= 140; pz += 20) {
-        addMesh(ovGrp, new THREE.BoxGeometry(0.45, 7.2, 0.45), slateMat, bx, 4.1, pz);
-        addMesh(ovGrp, new THREE.BoxGeometry(9.8, 0.35, 0.32), slateMat, bx, 7.3, pz);
-      }
-    }
-    grp.add(ovGrp);
-
-    // (C) Hall Timur / Zone 2 (w867542859) — Minimalist white/glass transparent waiting hall + Jl. Stasiun plaza
-    const hallB = ringBounds(hallRing);
-    const hallApron = extrudePolygonMesh(hallRing, baseY - 0.8, 1.2, pavingMat, -1.8, 10);
-    if (hallApron) grp.add(hallApron);
-    // Recessed transparent blue glass hall (inset 1.2 m)
-    const hallGlass = extrudePolygonMesh(hallRing, groundY, 10.6, spiderGlassMat, 1.2, 14);
-    if (hallGlass) grp.add(hallGlass);
-    // Crisp white steel roof slab & parapet overhanging by 0.6 m (creating >= 0.6 m glass recess)
-    const hallRoofRim = extrudePolygonRim(hallRing, groundY + 10.2, 1.45, 1.0, brightWhiteMat, 0.6, 10);
-    if (hallRoofRim) grp.add(hallRoofRim);
-    const hallRoofDeck = extrudePolygonMesh(hallRing, groundY + 10.4, 0.35, roofDeckMat, 1.5, 10);
-    if (hallRoofDeck) grp.add(hallRoofDeck);
-    // Vertical steel mullions around Hall Timur perimeter
-    const hallPts = insetPolygonRing(hallRing, 0.85);
-    for (let i = 0; i < hallPts.length; i++) {
-      const p0 = hallPts[i];
-      const p1 = hallPts[(i + 1) % hallPts.length];
-      const dx = p1[0] - p0[0], dz = p1[1] - p0[1];
-      const len = Math.hypot(dx, dz);
-      if (len < 3) continue;
-      const cnt = Math.max(2, Math.floor(len / 5.5));
-      for (let k = 0; k <= cnt; k++) {
-        addMesh(grp, new THREE.BoxGeometry(0.42, 10.6, 0.42), brightWhiteMat, p0[0] + dx * (k / cnt), groundY + 5.3, p0[1] + dz * (k / cnt));
-      }
-    }
-    // Jl. Stasiun east drop-off canopy + 3D signage facing east
-    const hallSign = make3DChannelSign('STASIUN PURWOKERTO', 1.25, 0.35, signGlowWhiteMat, ritaBlueMat);
-    hallSign.position.set(hallB.maxX + 0.4, groundY + 10.5, hallB.cz);
-    hallSign.rotation.y = Math.PI / 2 - railAng;
-    grp.add(hallSign);
-
-    // (D) 36 × 6 m Elevated Glass Skybridge (w874773228) anchored by vertical lift/escalator cores at BOTH ends!
-    const skyB = ringBounds(skyRing);
-    const skyDeck = extrudePolygonMesh(skyRing, groundY + 8.6, 0.7, concreteMat, 0.3, 10);
-    if (skyDeck) grp.add(skyDeck);
-    const skyGlass = extrudePolygonMesh(skyRing, groundY + 9.3, 3.6, spiderGlassMat, 0.65, 10);
-    if (skyGlass) grp.add(skyGlass);
-    const skyRoof = extrudePolygonMesh(skyRing, groundY + 12.9, 0.75, brightWhiteMat, 0.25, 10);
-    if (skyRoof) grp.add(skyRoof);
-    // Vertical Lift & Escalator Core Towers anchoring West end (-1382, -616) and East end (-1349.5, -620)
-    for (const [tx, tz] of [[-1381.8, -616.5], [-1349.6, -620.2]]) {
-      addMesh(grp, new THREE.BoxGeometry(7.2, 14.2, 8.6), whiteMat, tx, groundY + 7.1, tz, 0, railAng, 0);
-      addMesh(grp, new THREE.BoxGeometry(5.6, 11.4, 8.8), blueGlassMat, tx, groundY + 6.8, tz, 0, railAng, 0);
-      addMesh(grp, new THREE.BoxGeometry(7.6, 0.9, 9.0), ritaBlueMat, tx, groundY + 14.2, tz, 0, railAng, 0);
-    }
-    // Skybridge structural steel truss frames
-    for (let s = 0; s <= 5; s++) {
-      const t = s / 5;
-      const sx = -1381.5 + t * 32.0;
-      const sz = -616.2 - t * 4.0;
-      addMesh(grp, new THREE.BoxGeometry(0.4, 4.4, 6.4), brightWhiteMat, sx, groundY + 11.1, sz, 0, railAng, 0);
-    }
-
-    // (E) Pintu Barat (w1573340770) — Jl. Kober access + Trans Banyumas bus integration bay
-    const westBase = extrudePolygonMesh(westRing, baseY - 0.8, 8.2, whiteMat, 0.6, 12);
-    if (westBase) grp.add(westBase);
-    const westParapet = extrudePolygonRim(westRing, groundY + 7.0, 1.0, 0.6, concreteMat, 0.55, 10);
-    if (westParapet) grp.add(westParapet);
-    const westRoof = extrudePolygonMesh(westRing, groundY + 6.9, 0.28, roofDeckMat, 1.1, 10);
-    if (westRoof) grp.add(westRoof);
-    const westB = ringBounds(westRing);
-    // Jl. Kober drop-off & Trans Banyumas bus bay plaza west of Pintu Barat
-    addMesh(grp, new THREE.BoxGeometry(16.0, 0.35, 52.0), pavingMat, westB.cx - 11.5, groundY + 0.15, westB.cz, 0, railAng, 0);
-    // Trans Banyumas passenger shelter canopy
-    addMesh(grp, new THREE.BoxGeometry(4.2, 0.32, 16.0), ritaBlueMat, westB.cx - 15.0, groundY + 3.6, westB.cz - 8.0, 0, railAng, 0);
-    addMesh(grp, new THREE.BoxGeometry(0.35, 3.5, 0.35), brightWhiteMat, westB.cx - 15.0, groundY + 1.8, westB.cz - 14.0);
-    addMesh(grp, new THREE.BoxGeometry(0.35, 3.5, 0.35), brightWhiteMat, westB.cx - 15.0, groundY + 1.8, westB.cz - 2.0);
-    // Recessed glazing strip on Pintu Barat
-    addMesh(grp, new THREE.BoxGeometry(0.65, 4.2, 42.0), blueGlassMat, westB.minX + 0.4, groundY + 3.6, westB.cz, 0, railAng, 0);
-    addMesh(grp, new THREE.BoxGeometry(5.5, 0.42, 24.0), brightWhiteMat, westB.minX - 2.2, groundY + 4.8, westB.cz, 0, railAng, 0);
-
-    // Silence unused variable warning cleanly
-    void skyB;
-
-    root.add(grp);
-  }
+  // Section 6 (Stasiun Purwokerto) moved to dedicated Bagian 2 owner:
+  // src/world/landmarks/purwokerto-barat-landmarks.js (zero duplicate owner).
 
   // =========================================================================
   // 7. GOR SATRIA PURWOKERTO (w194870438) + GERBANG UTAMA JL. PROF. DR. SUHARSO

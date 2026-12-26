@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { cutTerrainChannels } from './river-channels.js';
 import { PALETTE } from '../config.js';
 import { clamp, lerp, smoothstep } from '../core/math.js';
+import { roadSurfaceWidth } from '../core/road-profile.js';
+import { buildUnderpassTerrainCuts } from '../core/underpass-jenderal-soedirman.js';
 
 /**
  * Copernicus DEM architectural diorama terrain with baked deterministic
@@ -16,9 +18,9 @@ import { clamp, lerp, smoothstep } from '../core/math.js';
  * summit pin). ZERO Math.random, ZERO shader-patch hooks.
  */
 
-// Urban core detail canvas bounds (8.6 km x 6.4 km covering all 4 Purwokerto
-// kecamatans + Dukuhwaluh at crisp ~3.5-4.2 m/px ground detail).
-const URBAN_BOUNDS = Object.freeze([-3200, -3200, 5400, 3200]);
+// Urban core detail canvas bounds (10.25 km x 6.4 km covering 100% of all 4
+// Purwokerto kecamatans — west to Karanglewas/Patimura — + Dukuhwaluh).
+const URBAN_BOUNDS = Object.freeze([-4850, -3200, 5400, 3200]);
 
 function hash2D(ix, iy) {
   let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263);
@@ -222,6 +224,24 @@ function bakeElevationBase(targetCtx, targetSize, bounds, sampler, addParcelGrai
             g = clamp(Math.round(lerp(g, isBund ? 70 : sg, blend)), 0, 255);
             b = clamp(Math.round(lerp(b, isBund ? 38 : sb, blend)), 0, 255);
           }
+
+          // Western Purwokerto Barat (Pasir Kidul / Karanglewas / Bantarsoka) sawah & kebun parcels
+          if (wx < -3350 && wz > -1750 && wz < 1400) {
+            const sx = Math.floor(wx / 52);
+            const sz = Math.floor(wz / 36);
+            const sHash = hash2D(sx - 211, sz + 73);
+            const sFx = (wx - sx * 52) / 52;
+            const sFz = (wz - sz * 36) / 36;
+            const isBund = sFx < 0.05 || sFz < 0.06;
+            const sr = sHash > 0.62 ? 96 : sHash > 0.32 ? 78 : 66;
+            const sg = sHash > 0.62 ? 136 : sHash > 0.32 ? 122 : 108;
+            const sb = sHash > 0.62 ? 48 : sHash > 0.32 ? 46 : 52;
+            const westFade = smoothstep(-3350, -3720, wx);
+            const blend = 0.56 * edgeFade * westFade;
+            r = clamp(Math.round(lerp(r, isBund ? 54 : sr, blend)), 0, 255);
+            g = clamp(Math.round(lerp(g, isBund ? 68 : sg, blend)), 0, 255);
+            b = clamp(Math.round(lerp(b, isBund ? 38 : sb, blend)), 0, 255);
+          }
         }
       }
 
@@ -358,6 +378,59 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
     ctx.restore();
   }
 
+  // 0b. Purwokerto Barat ground aprons: Stasiun Purwokerto railway ballast yard,
+  //     station parking aprons, Tugu Gada Rujak Polo concrete roundabout pad,
+  //     and Pasar Pon commercial market paving (zero empty cream voids).
+  if (districtData.slug === 'purwokerto-barat') {
+    ctx.save();
+    // Stasiun Purwokerto angled crushed-stone railway ballast yard apron (aligned +7.8 deg)
+    const yardPoly = [
+      -1495, -792, -1382, -776, -1344, -270, -1424, -264, -1495, -792,
+    ];
+    ctx.fillStyle = '#5c5852';
+    ctx.shadowColor = '#5c5852';
+    ctx.shadowBlur = isUrbanDetail ? 6 : 3;
+    ctx.globalAlpha = 0.90;
+    if (traceFlatRing(ctx, yardPoly, bx0, bz0, sx, sz)) ctx.fill();
+
+    // East station parking lot & entrance forecourt (inside Jl. Pemuda / Jl. Kober fence)
+    const eastParkPoly = [
+      -1378, -666, -1315, -662, -1318, -406, -1366, -408, -1378, -666,
+    ];
+    ctx.fillStyle = '#555b61';
+    ctx.shadowBlur = isUrbanDetail ? 4 : 2;
+    ctx.globalAlpha = 0.92;
+    if (traceFlatRing(ctx, eastParkPoly, bx0, bz0, sx, sz)) ctx.fill();
+
+    // Pintu Barat / SW Grab drop-off asphalt apron
+    const westDropPoly = [
+      -1444, -418, -1404, -412, -1408, -342, -1446, -348, -1444, -418,
+    ];
+    ctx.fillStyle = '#585e64';
+    ctx.globalAlpha = 0.90;
+    if (traceFlatRing(ctx, westDropPoly, bx0, bz0, sx, sz)) ctx.fill();
+
+    // Tugu Gada Rujak Polo light-concrete roundabout paving apron (matches photo #01 & #02)
+    ctx.shadowBlur = isUrbanDetail ? 5 : 2;
+    ctx.shadowColor = '#8f9390';
+    ctx.fillStyle = '#929693';
+    ctx.globalAlpha = 0.92;
+    ctx.beginPath();
+    ctx.ellipse((-1214.5 - bx0) * sx, (-22.3 - bz0) * sz, 27 * sx, 27 * sz, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pasar Pon commercial market concrete/slate apron
+    const pasarPonPoly = [
+      -1518, -124, -1426, -120, -1424, -40, -1518, -44, -1518, -124,
+    ];
+    ctx.fillStyle = '#686e75';
+    ctx.shadowBlur = isUrbanDetail ? 4 : 2;
+    ctx.shadowColor = '#686e75';
+    ctx.globalAlpha = 0.86;
+    if (traceFlatRing(ctx, pasarPonPoly, bx0, bz0, sx, sz)) ctx.fill();
+    ctx.restore();
+  }
+
   // 1. OSM landuse polygons (sorted largest -> smallest; feather forest/park/green edges)
   const polys = (districtData.landPolys || []).slice().sort((a, b) => (b.a || 0) - (a.a || 0));
   for (let i = 0; i < polys.length; i++) {
@@ -399,6 +472,22 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
     ctx.restore();
   }
 
+  // 2b. Crushed-stone gravel ballast corridor embankment under active surface railway tracks
+  const rails = districtData.rails || [];
+  if (rails.length > 0) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(84, 79, 73, 0.84)';
+    for (let i = 0; i < rails.length; i++) {
+      const rl = rails[i];
+      if (rl.underground || !rl.p || rl.p.length < 4) continue;
+      ctx.lineWidth = Math.max(2.0, 8.2 * pxPerM);
+      strokeFlatPolyline(ctx, rl.p, bx0, bz0, sx, sz);
+    }
+    ctx.restore();
+  }
+
   // 3. Muted dark-charcoal asphalt parking/courtyard pads under service roads & crisp verge under local roads
   const roads = districtData.roads || [];
   if (roads.length > 0) {
@@ -410,7 +499,7 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
     for (let i = 0; i < roads.length; i++) {
       const r = roads[i];
       if (r.underground || r.c !== 'service' || !r.p || r.p.length < 4) continue;
-      ctx.lineWidth = Math.max(2.0, 9.5 * pxPerM);
+      ctx.lineWidth = roadSurfaceWidth(r) * pxPerM;
       strokeFlatPolyline(ctx, r.p, bx0, bz0, sx, sz);
     }
     // Crisp road shoulder darkening on urban detail map
@@ -419,8 +508,7 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
       for (let i = 0; i < roads.length; i++) {
         const r = roads[i];
         if (r.underground || r.c === 'service' || !r.p || r.p.length < 4) continue;
-        const w = r.c === 'trunk' ? 17 : r.c === 'primary' ? 14 : r.c === 'secondary' ? 11.5 : r.c === 'tertiary' ? 9 : 6.8;
-        ctx.lineWidth = Math.max(1.5, w * pxPerM);
+        ctx.lineWidth = roadSurfaceWidth(r) * pxPerM;
         strokeFlatPolyline(ctx, r.p, bx0, bz0, sx, sz);
       }
     }
@@ -566,7 +654,7 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
   urbanTex.anisotropy = aniso;
   urbanTex.needsUpdate = true;
 
-  const uSegX = 112;
+  const uSegX = 136;
   const uSegZ = 84;
   const urbanGeom = new THREE.PlaneGeometry(uW, uD, uSegX, uSegZ);
   urbanGeom.rotateX(-Math.PI / 2);
@@ -637,8 +725,13 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
     );
   }
 
-  cutTerrainChannels(geom, riverCuts, terrainData.bounds, segX, segZ);
-  cutTerrainChannels(urbanGeom, riverCuts, URBAN_BOUNDS, uSegX, uSegZ);
+  // Append Underpass Jenderal Soedirman sunken trench cuts when terrain covers Purwokerto Barat
+  const hasUnderpass =
+    x0 <= -1370 && x1 >= -1240 && z0 <= 140 && z1 >= 200;
+  const allCuts = hasUnderpass ? [...riverCuts, ...buildUnderpassTerrainCuts()] : riverCuts;
+
+  cutTerrainChannels(geom, allCuts, terrainData.bounds, segX, segZ);
+  cutTerrainChannels(urbanGeom, allCuts, URBAN_BOUNDS, uSegX, uSegZ);
 
   const skirtGeom = new THREE.BufferGeometry();
   skirtGeom.setAttribute('position', new THREE.Float32BufferAttribute(skirtVerts, 3));

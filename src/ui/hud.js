@@ -50,6 +50,16 @@ const PRESET_META = Object.freeze({
     coord: '-7.41913°, 109.22199°',
     scale: '100 m',
   },
+  tugu: {
+    label: 'Purwokerto Barat › Tugu Gada Rujak Polo & Kali Banjaran',
+    coord: '-7.42392°, 109.22332°',
+    scale: '100 m',
+  },
+  underpass: {
+    label: 'Purwokerto Barat › Underpass Jenderal Soedirman',
+    coord: '-7.42581°, 109.22238°',
+    scale: '100 m',
+  },
   gor: {
     label: 'Purwokerto Timur › GOR Satria Purwokerto',
     coord: '-7.41598°, 109.25075°',
@@ -186,6 +196,7 @@ export function createHud(rootEl, labelLayerEl, options) {
         <button class="pill-btn" data-preset="rita">Rita Mall</button>
         <button class="pill-btn" data-preset="teratai">Teratai</button>
         <button class="pill-btn" data-preset="stasiun">Stasiun</button>
+        <button class="pill-btn" data-preset="tugu">Tugu</button>
         <button class="pill-btn" data-preset="gor">GOR</button>
         <button class="pill-btn" data-preset="dukuhwaluh">UMP</button>
         <button class="pill-btn" data-preset="unsoed">Unsoed</button>
@@ -392,6 +403,17 @@ export function createHud(rootEl, labelLayerEl, options) {
   addLabel('Stasiun Purwokerto', 'Skybridge', -1361, -560, 30, 'pilot', {
     basePriority: 82,
     primaryFor: 'stasiun',
+  });
+  addLabel('Tugu Gada Rujak Polo', '', -1214.5, -22.3, 22, 'pilot', {
+    basePriority: 82,
+    primaryFor: 'tugu',
+  });
+  addLabel('Jembatan Kali Banjaran', '', -1123.0, -25.4, 16, 'pilot', {
+    basePriority: 78,
+  });
+  addLabel('Underpass Jend. Soedirman', '', -1318.3, 186.3, 18, 'pilot', {
+    basePriority: 81,
+    primaryFor: 'underpass',
   });
   addLabel('GOR Satria', '', 1792.3, -898.2, 30, 'pilot', {
     basePriority: 80,

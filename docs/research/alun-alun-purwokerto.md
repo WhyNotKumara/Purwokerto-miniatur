@@ -30,6 +30,8 @@ Provenance: `verified` (OSM lokal + arsip berita/publikasi resmi 2021–2026; ri
   - Terdapat **tiang bendera utama** untuk upacara kenegaraan serta **huruf timbul / signage 3D identitas "PURWOKERTO" / "ALUN-ALUN PURWOKERTO"** sebagai penanda publik (`travelspromo.com`, `disway.id`, `indonesiana.id`).
 
 ### 2. Masjid Agung Baitussalam Purwokerto (Kondisi 2024–2026)
+
+- **Peletakan April 2026** — foto primer `bahan/alun-alun-rita/01-satelit-alun-alun-masjid-agung.jpg` (atas) dan `04-masjid-agung-baitussalam.jpg` (Street View dari timur) memperlihatkan massa di barat Jalan Mesjid, pagar di belakang trotoar, dan dua lajur satu arah. Arah dan jumlah lajur juga tercatat di OSM `w188861358`. Lebar model 6,5 m adalah kalibrasi kelas dua lajur, bukan ukuran survei. Tapak OSM asli dipertahankan. Penyesuaian apron/pagar hanya pada tepi jalan.
 - **Sejarah & wujud eksterior permanen**: Berdiri sejak 1910 di atas tanah wakaf, direhab serambi 1970, dan dibangun/dipugar total tahun **1994** membentuk wujud eksterior ikonik saat ini; interior direnovasi berkala (2020) dan kompleks diperluas dengan peresmian **Gedung Baitussalam Al-Qur'an Center (BAC)** (`perpusnas.go.id`, `ump.ac.id`, `kompasiana.com`, `banyumaskab.go.id`, `indiebanyumas.com`).
 - **Disambiguasi penting**: Masjid Agung Baitussalam (barat Alun-alun, Jl. Masjid No. 1) **berbeda** dengan Masjid Agung Purwokerto / Masjid Seribu Bulan Sabit rancangan Ridwan Kamil yang berada di koridor Jl. Dr. Ir. Soekarno / Jl. Bung Karno (`jatengprov.go.id`).
 - **Dua (2) Kubah Utama — BUKAN 1+4 kubah sudut**:
