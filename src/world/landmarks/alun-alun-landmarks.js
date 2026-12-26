@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
-import ritaTypeface from 'three/examples/fonts/optimer_bold.typeface.json';
+import ritaTypeface from 'three/examples/fonts/optimer_bold.typeface.json' with { type: 'json' };
 import { hashString, mulberry32 } from '../../core/math.js';
 import { mosqueApronRing } from '../../core/road-profile.js';
 import { tombCenter } from '../../core/makam-ragasemangsang.js';

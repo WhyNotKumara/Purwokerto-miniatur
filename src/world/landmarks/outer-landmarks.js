@@ -30,6 +30,12 @@ export const OUTER_LANDMARK_IDS = Object.freeze([
   'w916796106',  // Kebun Raya Baturraden
 ]);
 
+export const UMP_UPGRADED_IDS = new Set([
+  'w863177424', 'w876309916', 'w863181569', 'w863177436', 'w879040002',
+  'ov_84b931fe95', // The island is a fountain in photos 08–09.
+  'ov_b97fdc9171', // Photos 15–17 show an open frontage along this strip.
+]);
+
 // Verified OSM footprint fallback for Masjid K.H. Ahmad Dahlan UMP (from dukuhwaluh.json)
 const MASJID_UMP_FALLBACK = [
   4222.3, -1268.7,
@@ -416,13 +422,168 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
   {
     const umpGrp = new THREE.Group();
     umpGrp.name = 'landmark-ump-dukuhwaluh';
+    const place = (name, x, z, angle = Math.PI / 2) => {
+      const group = new THREE.Group();
+      group.name = name;
+      group.position.set(x, sampler.getTerrainHeight(x, z), z);
+      group.rotation.y = angle;
+      umpGrp.add(group);
+      return group;
+    };
+    const box = (group, mat, w, h, d, x, y, z, rz = 0) =>
+      addMesh(group, new THREE.BoxGeometry(w, h, d), mat, x, y, z, 0, 0, rz);
+    const sign = (group, label, height, mat, x, y, z) => {
+      const letters = make3DChannelSign(label, height, 0.12, mat);
+      letters.position.set(x, y, z);
+      group.add(letters);
+    };
+    const hipRoof = (group, w, d, h, x, y, z) => {
+      const geometry = new THREE.CylinderGeometry(Math.SQRT1_2 * 0.19, Math.SQRT1_2, h, 4).rotateY(Math.PI / 4);
+      addMesh(group, geometry, tileMat, x, y + h / 2, z).scale.set(w, 1, d);
+    };
+
+    // Roof lettering visible behind Serbaguna in the May 2026 courtyard view.
+    {
+      const building = place('atap-we-are-ump', 4232.5, -1283.4, -Math.PI / 2);
+      box(building, creamMat, 17.8, 9.65, 24.5, 0, 3.97, 0);
+      hipRoof(building, 19.0, 27.1, 4.48, 0, 8.8, 0);
+      for (const y of [1.64, 4.72, 7.8]) {
+        for (const x of [-5.5, 0, 5.5]) {
+          box(building, glassBlueMat, 2.62, 1.36, 0.64, x, y, 12.34);
+          box(building, glassBlueMat, 2.62, 1.36, 0.64, x, y, -12.34);
+        }
+        for (const x of [-8.98, 8.98]) {
+          box(building, glassBlueMat, 0.64, 1.36, 18.3, x, y, 0);
+        }
+      }
+      const letters = make3DChannelSign('WE ARE UMP', 1.08, 0.09, whiteMat);
+      letters.name = 'huruf-atap-we-are-ump';
+      letters.position.set(0, 10.48, 9.66);
+      letters.rotation.x = -Math.atan2(27.1 * 0.405, 4.48);
+      building.add(letters);
+    }
+
+    // Photo 05, 06 and 14: set-back glazing between the two stone wings.
+    {
+      const office = place('kantor-pusat-ump', 4119, -1297, 2.34);
+      const wall = new THREE.MeshStandardMaterial({ color: '#e3d2b0', roughness: 0.89 });
+      box(office, stoneDarkMat, 34, 1.3, 17.8, 0, -0.1, -1);
+      box(office, wall, 31, 3.4, 15.3, 0, 2.17, -0.8);
+      box(office, wall, 13.1, 9.6, 17.4, -10.1, 8.12, -0.6);
+      box(office, wall, 11.4, 8.4, 16.0, 10.1, 7.55, -1.0);
+      box(office, wall, 12.3, 12.5, 12.2, 4.9, 6.75, -3.4);
+      box(office, glassBlueMat, 9.1, 10.1, 0.6, 0.25, 6.08, 6.37);
+      for (const x of [-4.1, -1.29, 1.59, 4.53]) box(office, darkIronMat, 0.18, 10.4, 0.24, x, 6.08, 6.74);
+      for (const y of [3.65, 6.45, 9.21]) box(office, darkIronMat, 8.9, 0.15, 0.27, 0.23, y, 6.75);
+      for (const [w, y, z] of [[9.4, 0.35, 9.4], [8.8, 0.65, 8.8], [8.2, 0.95, 8.3]]) {
+        box(office, stoneMat, w, 0.38, 4, 0.3, y, z);
+      }
+      box(office, whiteMat, 9.8, 0.54, 5.3, 0.25, 3.86, 8.4);
+      for (const x of [-3.55, 3.95]) addMesh(office, new THREE.CylinderGeometry(0.32, 0.39, 3.35, 12), whiteMat, x, 2.1, 10.4);
+
+      const fascia = new THREE.CylinderGeometry(13.1, 13.1, 2.15, 20, 1, true, -0.37, 0.74);
+      addMesh(office, fascia, darkRecessMat, 0.16, 11.9, -4.4);
+      sign(office, 'KANTOR PUSAT', 0.57, umpYellowMat, 0.13, 11.9, 8.78);
+      sign(office, 'UMP', 0.56, umpYellowMat, 0.13, 11.21, 8.78);
+      hipRoof(office, 15, 15.8, 4.0, 5.0, 12.84, -3.2);
+      box(office, slateMat, 14.8, 0.32, 12.6, -9.9, 14.18, -2.5);
+      for (const x of [-16, -4]) for (const z of [-8, 3]) box(office, darkIronMat, 0.24, 1.62, 0.24, x, 13.38, z);
+      for (const y of [1.97, 5.47, 9.2]) {
+        for (const [x, front] of [[-12.9, 8.2], [-7.8, 8.2], [8.9, 7.05], [13.0, 7.05]]) {
+          box(office, darkRecessMat, 3.3, 2.0, 0.54, x, y, y < 3 ? 7.0 : front);
+          box(office, glassBlueMat, 2.8, 1.63, 0.14, x, y, y < 3 ? 7.29 : front + 0.29);
+          box(office, creamMat, 0.13, 1.69, 0.25, x, y, y < 3 ? 7.38 : front + 0.37);
+          box(office, glassBlueMat, 2.9, 1.44, 0.55, x, y, -9.22);
+        }
+        for (const x of [-16.72, 15.94]) for (const z of [-6.0, -1, 4]) box(office, glassBlueMat, 0.62, 1.54, 2.2, x, y, z);
+      }
+      box(office, pavingMat, 30.5, 1.18, 12.2, 0, -0.05, 12.2);
+      for (const radius of [2.2, 4, 6]) {
+        addMesh(office, new THREE.RingGeometry(radius - 0.12, radius, 36), stoneDarkMat, 0.3, 0.55, 12.0, -Math.PI / 2);
+      }
+      box(office, stoneMat, 11.2, 0.58, 2.85, 12.3, 0.72, 13.4);
+      box(office, grassMat, 10.9, 0.18, 2.59, 12.3, 1.06, 13.4);
+      for (let i = 0; i < 14; i++) box(office, i % 2 ? whiteMat : darkIronMat, 0.8, 0.22, 0.33, 7.1 + i * 0.8, 0.65, 15.0);
+      addBroadleafTree(office, 13.0, 1.15, 13.45, 0.74, woodMat, treeLeafMid);
+    }
+
+    // Both approach ways from Jl. KH Ahmad Dahlan straddle the guard post.
+    {
+      const gate = place('gerbang-utama-ump', 4127.8, -1357.6, -2.65);
+      const blue = new THREE.MeshStandardMaterial({ color: '#267ac2', roughness: 0.68 });
+      box(gate, pavingMat, 23.5, 0.32, 8.6, 0, -0.11, 0);
+      box(gate, blue, 23.8, 1.08, 1.22, 0, 8.65, 0);
+      box(gate, whiteMat, 23.9, 0.18, 1.32, 0, 9.23, 0);
+      sign(gate, 'UNIVERSITAS MUHAMMADIYAH PURWOKERTO', 0.56, umpYellowMat, 0, 8.37, 0.62);
+      for (const side of [-1, 1]) {
+        const x = side * 5.7;
+        const arch = new THREE.Shape();
+        arch.moveTo(-5.05, 4.5);
+        arch.quadraticCurveTo(-3.8, 7.2, 0, 8.35);
+        arch.quadraticCurveTo(3.8, 7.2, 5.05, 4.5);
+        arch.lineTo(4.46, 4.5);
+        arch.quadraticCurveTo(3.25, 6.76, 0, 7.7);
+        arch.quadraticCurveTo(-3.25, 6.76, -4.46, 4.5);
+        arch.closePath();
+        addMesh(gate, new THREE.ExtrudeGeometry(arch, { depth: 0.64, bevelEnabled: false }), blue, x, 0, -0.32);
+        box(gate, blue, 1.16, 8.2, 1.24, side * 11.24, 4.1, 0);
+        box(gate, blue, 0.64, 4.55, 0.66, side * 1.0, 2.275, 0);
+        box(gate, whiteMat, 1.6, 0.65, 1.7, side * 11.24, 0.325, 0);
+      }
+      box(gate, blue, 1.25, 8.2, 1.38, 0, 4.1, 0);
+      box(gate, blue, 4.18, 4.27, 0.58, 0, 5.91, 0.72);
+      for (let i = 0; i < 7; i++) box(gate, whiteMat, 4.13, 0.19, 0.14, 0, 4.22 + 0.53 * i, 1.06);
+      box(gate, whiteMat, 2.85, 2.45, 3.4, 0, 1.23, -1.35);
+      box(gate, blue, 3.15, 0.35, 3.91, 0, 2.65, -1.35);
+      box(gate, glassBlueMat, 2.2, 0.91, 0.55, 0, 1.71, 0.33);
+      for (const side of [-1, 1]) box(gate, glassBlueMat, 0.53, 0.91, 1.55, side * 1.4, 1.71, -1.35);
+
+      // Relief based on the institutional crest and the circular gate mounting in photo 03.
+      const crest = new THREE.Group();
+      crest.position.z = 0.45;
+      gate.add(crest);
+      addMesh(crest, new THREE.CylinderGeometry(1.25, 1.25, 0.22, 32), whiteMat, 0, 6.3, 0.75, Math.PI / 2);
+      addMesh(crest, new THREE.CylinderGeometry(0.91, 0.91, 0.17, 5), umpBlueMat, 0, 6.33, 0.89, Math.PI / 2);
+      for (let i = 0; i < 12; i++) {
+        const a = i * Math.PI / 6;
+        box(crest, umpYellowMat, 0.11, 0.37, 0.13, 0.32 * Math.sin(a), 6.34 + 0.32 * Math.cos(a), 1, -a);
+      }
+      for (const side of [-1, 1]) {
+        const count = side < 0 ? 19 : 12;
+        for (let i = 0; i < count; i++) {
+          const a = 0.24 + 2.01 * i / count;
+          addMesh(crest, new THREE.SphereGeometry(side < 0 ? 0.059 : 0.074, 6, 4),
+            side < 0 ? umpYellowMat : whiteMat, side * Math.sin(a) * 0.71, 6.13 - 0.68 * Math.cos(a), 1);
+        }
+      }
+
+      const displayX = -21.2, displayZ = 9.8;
+      box(gate, stoneDarkMat, 7.0, 0.56, 2.8, displayX, 0.28, displayZ);
+      box(gate, concreteMat, 6.3, 4.9, 1.15, displayX, 2.65, displayZ, 0.04);
+      box(gate, darkRecessMat, 6.2, 3.5, 0.56, displayX, 3.55, displayZ + 0.74);
+      const screen = new THREE.MeshStandardMaterial({ color: '#873b36', emissive: '#6b1e15', emissiveIntensity: 0.25 });
+      box(gate, screen, 5.74, 3.04, 0.15, displayX, 3.55, displayZ + 1.05);
+
+      box(gate, stoneDarkMat, 10.6, 2.04, 1.3, 17.3, 1.02, -3.2);
+      sign(gate, 'UNIVERSITAS MUHAMMADIYAH', 0.42, umpYellowMat, 17.3, 1.13, -2.53);
+      sign(gate, 'PURWOKERTO', 0.46, umpYellowMat, 17.3, 0.53, -2.53);
+      box(gate, grassMat, 10.8, 0.42, 4.6, 17.3, 0.21, -3.5);
+      box(gate, whiteMat, 2.25, 8.8, 1.3, 24, 4.4, -3.1, -0.09);
+      box(gate, umpBlueMat, 1.67, 6.8, 0.45, 24.02, 3.72, -2.38, -0.09);
+      for (const [i, letter] of [...'UMP'].entries()) sign(gate, letter, 1.0, umpYellowMat, 24, 5.45 - i * 1.5, -2.13);
+      addMesh(gate, new THREE.CylinderGeometry(0.057, 0.11, 10.7, 9), whiteMat, 16.5, 5.47, -5.7);
+      box(gate, whiteMat, 1.55, 0.48, 0.055, 17.29, 9.75, -5.7);
+      const flagRed = new THREE.MeshStandardMaterial({ color: '#b8262f', roughness: 0.78 });
+      box(gate, flagRed, 1.55, 0.48, 0.055, 17.29, 10.23, -5.7);
+    }
 
     // (A) Campus Green Courtyards, Central Plazas, Twin N-S Boulevard & Roundabout Islands
     // Grounded cleanly to local terrain elevation (closing Dukuhwaluh landPolys: 0 gap!)
     const lawnZones = [
       [4212.0, -1220.0, 44.0, 26.0], // central fountain courtyard between Masjid & entry
       [4142.0, -1228.0, 56.0, 42.0], // west-south green quad
-      [4142.0, -1120.0, 56.0, 44.0], // west-north campus park
+      [4142.0, -1130.5, 56.0, 21.0], // west park north of w661367010
+      [4142.0, -1106.0, 56.0, 13.0], // west park south of w661367010
       [4216.0, -1158.0, 52.0, 62.0], // east tower & rectorate landscaped precinct
     ];
     for (const [lx, lz, lw, ld] of lawnZones) {
@@ -432,29 +593,136 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
 
     // Twin N-S boulevard median green strip (x = 4180, z = -1240..-1112)
     for (let bz = -1236; bz <= -1114; bz += 14) {
-      const by = sampler.getTerrainHeight(4180, bz);
-      addMesh(umpGrp, new THREE.BoxGeometry(2.6, 0.38, 12.5), grassMat, 4180, by + 0.24, bz);
-      addBroadleafTree(umpGrp, 4180, by + 0.35, bz, 0.72, woodMat, bz % 28 === 0 ? treeLeafDark : treeLeafMid);
+      const z = bz === -1194 ? -1191 : bz;
+      const span = bz === -1194 ? 7 : bz === -1166 || bz === -1152 ? 8.5 : 12.5;
+      const by = sampler.getTerrainHeight(4180, z);
+      addMesh(umpGrp, new THREE.BoxGeometry(2.6, 0.38, span), grassMat, 4180, by + 0.24, z);
+      addBroadleafTree(umpGrp, 4180, by + 0.35, z, 0.72, woodMat, bz % 28 === 0 ? treeLeafDark : treeLeafMid);
     }
 
-    // Northern roundabout island (w193632679: center [4186, -1093])
+    // Tower-side roundabout island (w193632679: center [4186, -1093])
     {
       const rx = 4186.0, rz = -1093.0;
       const ry = sampler.getTerrainHeight(rx, rz);
-      addMesh(umpGrp, new THREE.CylinderGeometry(8.5, 9.0, 0.5, 20), concreteMat, rx, ry + 0.25, rz);
-      addMesh(umpGrp, new THREE.CylinderGeometry(7.6, 7.6, 0.32, 20), grassMat, rx, ry + 0.45, rz);
-      addBroadleafTree(umpGrp, rx, ry + 0.55, rz, 0.92, woodMat, treeLeafDark);
+      // The OSM through lane w193632716 runs south of this half-island.
+      const rim = [];
+      for (let i = 0; i <= 16; i++) {
+        const a = Math.PI * i / 16;
+        rim.push(rx + 8.8 * Math.cos(a), rz - 8.8 * Math.sin(a));
+      }
+      umpGrp.add(extrudePolygonMesh(rim, ry - 0.36, 0.69, concreteMat, 0));
+      umpGrp.add(extrudePolygonMesh(rim, ry + 0.3, 0.25, grassMat, 0.72));
+      addBroadleafTree(umpGrp, rx, ry + 0.55, rz - 4.2, 0.92, woodMat, treeLeafDark);
     }
 
-    // Southern roundabout island (w193632738: center [4182.5, -1259.8])
+    // Photo 08/09: Serbaguna looks onto the w193632738 fountain island.
     {
-      const rx = 4182.5, rz = -1259.8;
-      const ry = sampler.getTerrainHeight(rx, rz);
-      addMesh(umpGrp, new THREE.CylinderGeometry(9.2, 9.8, 0.5, 20), concreteMat, rx, ry + 0.25, rz);
-      addMesh(umpGrp, new THREE.CylinderGeometry(8.2, 8.2, 0.32, 20), grassMat, rx, ry + 0.45, rz);
-      addMesh(umpGrp, new THREE.CylinderGeometry(4.2, 4.5, 0.65, 16), whiteMat, rx, ry + 0.78, rz);
-      addMesh(umpGrp, new THREE.CylinderGeometry(3.5, 3.5, 0.25, 16), waterPoolMat, rx, ry + 1.05, rz);
-      addMesh(umpGrp, new THREE.ConeGeometry(0.45, 2.2, 8), waterfallMat, rx, ry + 2.2, rz);
+      const hall = place('gedung-serbaguna-ump', 4209.4, -1284.8, -0.83);
+      const salmon = new THREE.MeshStandardMaterial({ color: '#cfaa94', roughness: 0.81 });
+      box(hall, stoneDarkMat, 23, 1.7, 12.0, 0, -0.5, 0.7);
+      box(hall, creamMat, 22, 10.9, 11.4, 0, 5.48, 0.15);
+      box(hall, salmon, 11, 12.65, 10.8, -5.8, 6.35, -0.1);
+      hipRoof(hall, 12.25, 15.0, 2.55, 5.3, 10.93, -1.3);
+      const drumX = -4.8, drumZ = 5.08, drumR = 4.97;
+      addMesh(hall, new THREE.CylinderGeometry(drumR, drumR, 12.7, 32), glassBlueMat, drumX, 6.45, drumZ);
+      addMesh(hall, new THREE.CylinderGeometry(4.43, 5.19, 0.85, 32), tileMat, drumX, 13.17, drumZ);
+      for (const y of [0.33, 3.03, 5.88, 8.7, 11.53, 12.78]) {
+        addMesh(hall, new THREE.CylinderGeometry(drumR + 0.045, drumR + 0.045, 0.13, 32), slateMat, drumX, y, drumZ);
+      }
+      for (let i = -5; i <= 5; i++) {
+        const a = i * Math.PI / 12;
+        box(hall, slateMat, 0.14, 12.53, 0.13, drumX + Math.sin(a) * drumR, 6.46, drumZ + Math.cos(a) * drumR);
+      }
+      for (const y of [1.7, 4.67, 7.9]) {
+        box(hall, glassBlueMat, 3.7, 1.88, 0.65, 2.65, y, 5.94);
+        box(hall, glassBlueMat, 3.65, 1.65, 0.6, 4.9, y, -5.69);
+        box(hall, creamMat, 4.15, 0.25, 1.8, 2.65, y - 1.0, 6.25);
+      }
+      sign(hall, 'GEDUNG SERBAGUNA', 0.44, darkRecessMat, 7.9, 8.26, 5.93);
+      box(hall, pavingMat, 23.8, 0.82, 5, 0, -0.1, 9.2);
+
+      const basin = place('kolam-serbaguna-ump', 4182.5, -1259.8, 0);
+      addMesh(basin, new THREE.CylinderGeometry(10.8, 10.8, 0.66, 48), pavingMat, 0, 0.03, 0);
+      addMesh(basin, new THREE.CylinderGeometry(9.72, 9.72, 0.56, 48), grassMat, 0, 0.42, 0);
+      addMesh(basin, new THREE.CylinderGeometry(7.53, 7.63, 0.21, 48), whiteMat, 0, 0.73, 0);
+      addMesh(basin, new THREE.CylinderGeometry(7.34, 7.34, 0.11, 48), waterPoolMat, 0, 0.815, 0);
+      for (let i = 0; i < 48; i++) {
+        const a = i * Math.PI / 24;
+        addMesh(basin, new THREE.BoxGeometry(1.28, 0.47, 0.39), i % 2 ? whiteMat : darkIronMat,
+          9.74 * Math.sin(a), 0.44, 9.74 * Math.cos(a), 0, a);
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = i * Math.PI / 6;
+        const sx = Math.cos(a), sz = Math.sin(a);
+        const arc = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(6.78 * sx, 0.89, 6.78 * sz),
+          new THREE.Vector3(5.18 * sx, 4.8, 5.18 * sz),
+          new THREE.Vector3(2.83 * sx, 0.88, 2.83 * sz),
+        );
+        addMesh(basin, new THREE.TubeGeometry(arc, 9, 0.043, 4, false), waterfallMat, 0, 0, 0);
+      }
+      for (const [x, z, h] of [[0, 0, 4.1], [0.2, -0.13, 3.4], [-0.23, 0.12, 3.05]]) {
+        addMesh(basin, new THREE.CylinderGeometry(0.023, 0.105, h, 7), waterfallMat, x, 0.87 + h / 2, z);
+      }
+      const blossoms = new THREE.MeshStandardMaterial({ color: '#c95770', roughness: 0.8 });
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4 + 0.22;
+        const x = Math.cos(a) * 8.57, z = Math.sin(a) * 8.57;
+        addMesh(basin, new THREE.IcosahedronGeometry(0.81, 1), i % 2 ? treeLeafMid : treeLeafDark, x, 1.04, z).scale.y = 0.63;
+        if (i % 2 === 0) for (const off of [-0.46, 0, 0.41]) {
+          addMesh(basin, new THREE.IcosahedronGeometry(0.25, 1), blossoms, x + off, 1.44 - Math.abs(off) * 0.35, z + off * 0.45);
+        }
+      }
+    }
+
+    // Photo 15–17: three floors, paired curved screens and a four-post entrance.
+    {
+      const hall = place('gedung-prof-baedhowi', 4230.8, -1161.7);
+      const screen = new THREE.MeshStandardMaterial({ color: '#676972', roughness: 0.72 });
+      box(hall, concreteMat, 36.8, 1.9, 14, 0, -0.37, -0.48);
+      box(hall, creamMat, 36.5, 11.0, 13.3, 0, 5.45, -0.65);
+      box(hall, glassBlueMat, 5.35, 3.28, 0.56, 0, 2.15, 6.17);
+      box(hall, umpGreenMat, 4.25, 10.9, 0.62, 0, 8.1, 6.24);
+      box(hall, whiteMat, 0.19, 10.7, 0.23, 0, 8.1, 6.62);
+      hipRoof(hall, 15.1, 12.8, 3.43, 0, 10.92, -2.0);
+      for (const side of [-1, 1]) {
+        const panel = new THREE.Shape();
+        panel.moveTo(side * 2.1, 1.1);
+        panel.lineTo(side * 2.3, 10.36);
+        panel.lineTo(side * 6.13, 15.13);
+        panel.bezierCurveTo(side * 10.9, 12, side * 10.55, 4.3, side * 7.73, 1.1);
+        panel.closePath();
+        addMesh(hall, new THREE.ExtrudeGeometry(panel, { depth: 0.6, bevelEnabled: false }), screen, 0, 0, 6.03);
+        const ornament = [[3.2, 2.1], [4.34, 6.4], [8.6, 6.0], [4.9, 8.5], [8.99, 9.45], [5.6, 10.57], [8.3, 12.9], [6.2, 13.35]];
+        for (let i = 1; i < ornament.length; i++) {
+          const [x0, y0] = ornament[i - 1], [x1, y1] = ornament[i];
+          box(hall, umpYellowMat, Math.hypot(x1 - x0, y1 - y0), 0.19, 0.19,
+            side * (x0 + x1) / 2, (y0 + y1) / 2, 6.78, Math.atan2(y1 - y0, side * (x1 - x0)));
+        }
+        for (const y of [2.17, 5.48, 8.78]) {
+          box(hall, whiteMat, 9.9, 0.42, 1.05, side * 13.35, y - 1.02, 6.13);
+          for (const x of [10.9, 13.8, 16.6]) {
+            box(hall, slateMat, 2.37, 1.23, 0.56, side * x, y, 6.07);
+            box(hall, whiteMat, 0.12, 1.23, 0.17, side * x, y, 6.41);
+            box(hall, glassBlueMat, 2.37, 1.22, 0.58, side * x, y, -7.52);
+          }
+        }
+        for (const x of [10.48, 14.29, 17.2]) {
+          const rib = new THREE.CatmullRomCurve3([[1.18, 6.2], [5.3, 7.18], [9.2, 7.04], [12.04, 6.12]]
+            .map(([y, z]) => new THREE.Vector3(side * x, y, z)));
+          addMesh(hall, new THREE.TubeGeometry(rib, 11, 0.27, 5, false), whiteMat, 0, 0, 0);
+        }
+      }
+      box(hall, pavingMat, 29.0, 0.9, 5.4, 0, -0.03, 7.75);
+      box(hall, slateMat, 15.5, 0.48, 3.45, 0, 4.75, 7.75);
+      for (const x of [-6.0, -2.1, 2.1, 6.0]) box(hall, whiteMat, 0.39, 4.15, 0.44, x, 2.47, 8.78);
+      sign(hall, 'GEDUNG PROF. BAEDHOWI', 0.58, umpYellowMat, 0, 5.03, 9.27);
+      for (const x of [-11.2, 11.2]) {
+        box(hall, stoneDarkMat, 5.0, 0.35, 1.65, x, 0.5, 9.28);
+        box(hall, grassMat, 4.86, 0.17, 1.53, x, 0.73, 9.28);
+      }
+      box(hall, pavingMat, 28.4, 0.85, 5.8, -5.4, -0.1, 16.1);
+      for (let i = 0; i < 7; i++) box(hall, whiteMat, 0.11, 0.025, 4, -18.3 + i * 4.1, 0.34, 16.1);
     }
 
     // (B) MASJID K.H. AHMAD DAHLAN UMP (w211424676, XZ [4228.5, -1253.0])
@@ -463,44 +731,76 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
       const mb = ringBounds(mRing);
       const my = sampler.getTerrainHeight(mb.cx, mb.cz);
       const mGround = my + 0.38;
-
-      // Courtyard apron & fountain garden west of Masjid
+      const mosque = new THREE.Group();
+      mosque.name = 'masjid-ahmad-dahlan-ump';
+      umpGrp.add(mosque);
+      const blue = new THREE.MeshStandardMaterial({ color: '#3784bd', roughness: 0.68 });
       const mApron = extrudePolygonMesh(mRing, my - 0.9, 1.28, pavingMat, -2.5, 10);
-      if (mApron) umpGrp.add(mApron);
-      addMesh(umpGrp, new THREE.BoxGeometry(16.0, 0.35, 18.0), pavingMat, 4206.0, my + 0.28, -1246.0);
-      addMesh(umpGrp, new THREE.CylinderGeometry(3.6, 3.9, 0.65, 16), creamMat, 4206.0, my + 0.62, -1246.0);
-      addMesh(umpGrp, new THREE.CylinderGeometry(3.0, 3.0, 0.22, 16), waterPoolMat, 4206.0, my + 0.9, -1246.0);
+      mosque.add(mApron);
 
-      // 2-story Middle-Eastern style prayer hall extruded from exact OSM polygon w211424676 (inset 0.6 m)
-      const hallH = 9.4;
-      const hall = extrudePolygonMesh(mRing, mGround, hallH, creamMat, 0.6, 12);
-      if (hall) umpGrp.add(hall);
-      const hallParapet = extrudePolygonRim(mRing, mGround + hallH, 1.05, 0.65, whiteMat, 0.55, 10);
-      if (hallParapet) umpGrp.add(hallParapet);
-      const hallRoof = extrudePolygonMesh(mRing, mGround + hallH - 0.1, 0.25, roofDeckMat, 1.1, 10);
-      if (hallRoof) umpGrp.add(hallRoof);
+      const hallH = 8.8;
+      const hall = extrudePolygonMesh(mRing, mGround - 0.8, hallH + 0.8, blue, 0, 12);
+      hall.name = 'w211424676';
+      mosque.add(hall, extrudePolygonRim(mRing, mGround + hallH, 0.75, 0.57, whiteMat, 0.08, 10));
+      mosque.add(extrudePolygonMesh(mRing, mGround + hallH - 0.08, 0.24, roofDeckMat, 0.9, 10));
 
-      // Recessed arched windows around all 4 facades (rotated to match polygon's +23 deg angle)
       const mDetail = new THREE.Group();
       mDetail.position.set(mb.cx, mGround, mb.cz);
-      mDetail.rotation.y = 0.4;
+      mDetail.rotation.y = -0.4;
+      mosque.add(mDetail);
+      const opening = new THREE.Shape();
+      opening.moveTo(-1.65, 0);
+      opening.lineTo(1.65, 0);
+      opening.lineTo(1.65, 3.03);
+      opening.quadraticCurveTo(1.65, 4.34, 0, 4.87);
+      opening.quadraticCurveTo(-1.65, 4.34, -1.65, 3.03);
+      opening.closePath();
+      const frame = new THREE.ExtrudeGeometry(opening, { depth: 0.7, bevelEnabled: false });
       for (const side of [-1, 1]) {
-        for (const off of [-6.0, 0, 6.0]) {
-          addMesh(mDetail, new THREE.BoxGeometry(2.8, 5.4, 0.65), darkRecessMat, off, 4.7, side * 11.1);
-          addMesh(mDetail, new THREE.BoxGeometry(0.65, 5.4, 2.8), darkRecessMat, side * 11.1, 4.7, off);
+        for (const off of [-6, 0, 6]) {
+          for (const [x, z, rot] of [[off, side * 11.8, side === 1 ? 0 : Math.PI], [side * 11.84, off, side * Math.PI / 2]]) {
+            addMesh(mDetail, frame, whiteMat, x, 1.56, z, 0, rot);
+            addMesh(mDetail, frame, glassBlueMat, x + Math.sin(rot) * 0.61, 1.79,
+              z + Math.cos(rot) * 0.61, 0, rot).scale.set(0.82, 0.87, 0.18);
+          }
         }
       }
-      // Middle-Eastern multi-dome composition (central main dome + 4 smaller corner domes; exact count marked UNKNOWN)
-      addMesh(mDetail, new THREE.CylinderGeometry(5.2, 5.5, 2.1, 20), whiteMat, 0, hallH + 1.05, 0);
-      addMesh(mDetail, new THREE.SphereGeometry(5.1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), umpGreenMat, 0, hallH + 2.0, 0);
-      addMesh(mDetail, new THREE.CylinderGeometry(0.14, 0.22, 2.4, 8), umpYellowMat, 0, hallH + 8.1, 0);
-      for (const sx of [-7.0, 7.0]) {
-        for (const sz of [-7.0, 7.0]) {
-          addMesh(mDetail, new THREE.SphereGeometry(2.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), creamMat, sx, hallH + 0.6, sz);
-          addMesh(mDetail, new THREE.CylinderGeometry(0.08, 0.14, 1.3, 6), umpYellowMat, sx, hallH + 3.4, sz);
+      const porch = new THREE.Group();
+      porch.position.set(11.25, 0, 0);
+      porch.rotation.y = Math.PI / 2;
+      mDetail.add(porch);
+      box(porch, whiteMat, 8.8, 0.42, 2.78, 0, 5.18, 1.15);
+      box(porch, umpBlueMat, 8.8, 0.84, 0.44, 0, 5.63, 2.27);
+      for (const x of [-4, 4]) box(porch, whiteMat, 0.48, 4.9, 0.52, x, 2.51, 2.02);
+      sign(porch, 'MASJID K.H. AHMAD DAHLAN', 0.31, whiteMat, 0, 5.49, 2.51);
+
+      addMesh(mDetail, new THREE.CylinderGeometry(5.5, 5.84, 1.34, 26), umpBlueMat, 0, hallH + 0.77, 0);
+      addMesh(mDetail, new THREE.SphereGeometry(5.5, 24, 12, 0, 2 * Math.PI, 0, Math.PI / 2), whiteMat, 0, hallH + 1.43, 0).scale.y = 0.83;
+      addMesh(mDetail, new THREE.CylinderGeometry(0.09, 0.19, 1.45, 8), umpYellowMat, 0, hallH + 6.63, 0);
+      for (const z of [-8.9, 8.9]) {
+        const tower = new THREE.Group();
+        tower.name = 'menara-masjid-ump';
+        tower.position.set(9.1, 0, z);
+        mDetail.add(tower);
+        box(tower, blue, 3.4, 8.85, 3.4, 0, 4.43, 0);
+        for (const [r, h, y] of [[2.08, 0.55, 9.17], [1.64, 0.42, 13.66], [1.31, 0.34, 17.9]]) {
+          addMesh(tower, new THREE.CylinderGeometry(r, r, h, 8), whiteMat, 0, y, 0);
+          addMesh(tower, new THREE.CylinderGeometry(r * 0.97, r * 0.97, 0.36, 8), blue, 0, y + h * 0.78, 0);
+        }
+        addMesh(tower, new THREE.CylinderGeometry(1.27, 1.44, 4.1, 8), blue, 0, 11.37, 0);
+        addMesh(tower, new THREE.CylinderGeometry(0.98, 1.15, 3.96, 12), whiteMat, 0, 15.65, 0);
+        addMesh(tower, new THREE.SphereGeometry(1.04, 16, 8, 0, 2 * Math.PI, 0, Math.PI / 2), blue, 0, 18.22, 0);
+        addMesh(tower, new THREE.CylinderGeometry(0.056, 0.12, 1.3, 7), umpYellowMat, 0, 19.75, 0);
+      }
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 9; i++) {
+          const z = side * (4.75 + i * 0.88);
+          box(mDetail, whiteMat, 0.34, 0.59, 0.81, 14.6, 0.27, z);
+          box(mDetail, stoneDarkMat, 0.14, 0.86, 0.14, 14.6, 0.83, z);
+          addMesh(mDetail, new THREE.TorusGeometry(0.29, 0.047, 5, 10, Math.PI),
+            umpBlueMat, 14.62, 0.94, z, 0, Math.PI / 2);
         }
       }
-      umpGrp.add(mDetail);
     }
 
     // (C) UMP Tower, just west of the sports field in the 2025 aerial photo.
@@ -509,25 +809,32 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
       const b = ringBounds(towerRing);
       const ty = sampler.getTerrainHeight(b.cx, b.cz);
       const span = b.d, depth = b.w;
+      const tower = new THREE.Group();
+      tower.name = 'landmark-ump-tower';
+      umpGrp.add(tower);
       const tGrp = new THREE.Group();
-      tGrp.name = 'landmark-ump-tower';
       tGrp.position.set(b.cx, ty, b.cz);
       tGrp.rotation.y = Math.PI * 0.5;
-      const base = extrudePolygonMesh(towerRing, ty - 1.1, 42.0, whiteMat, 0.3, 10);
-      if (base) umpGrp.add(base);
+      const base = extrudePolygonMesh(towerRing, ty - 1.1, 42.2, whiteMat, 0, 10);
+      base.name = 'w863181568';
+      tower.add(base, tGrp);
       const front = depth * 0.5 - 0.26;
-      addMesh(tGrp, new THREE.BoxGeometry(span + 0.8, 0.75, depth + 0.3), roofDeckMat, 0, 41.05, 0);
+      box(tGrp, roofDeckMat, span + 0.3, 0.55, depth + 0.2, 0, 40.82, 0);
       addMesh(tGrp, new THREE.BoxGeometry(span * 0.28, 30.0, 0.86), slateMat, -span * 0.32, 20.5, front);
       addMesh(tGrp, new THREE.BoxGeometry(span * 0.32, 30.0, 0.86), slateMat, span * 0.20, 20.5, front);
       addMesh(tGrp, new THREE.BoxGeometry(2.9, 34.6, 0.52), glassBlueMat, -span * 0.13, 21.7, front + 0.1);
       addMesh(tGrp, new THREE.BoxGeometry(span * 0.53, 2.6, 0.58), glassBlueMat, span * 0.14, 36.9, front + 0.2);
+      box(tGrp, glassBlueMat, 3.8, 32.3, 0.65, span * 0.38, 20.8, front + 0.27);
+      box(tGrp, whiteMat, 0.36, 33.4, 0.73, span * 0.43, 20.7, front + 0.22);
       for (let f = 1; f <= 9; f++) {
         const fy = f * 3.82 + 0.55;
         addMesh(tGrp, new THREE.BoxGeometry(2.85, 0.9, 0.55), glassBlueMat, span * 0.045, fy, front + 0.17);
         for (const side of [-1, 1]) {
           addMesh(tGrp, new THREE.BoxGeometry(0.54, 1.67, depth * 0.41), glassBlueMat,
-            (span * 0.49) * side, fy, -depth * 0.09);
+            (span * 0.5 + 0.19) * side, fy, -depth * 0.09);
         }
+        box(tGrp, slateMat, 3.7, 0.17, 0.25, span * 0.38, fy, front + 0.61);
+        box(tGrp, glassBlueMat, span * 0.59, 1.22, 0.5, 0, fy, -front - 0.31);
       }
       addMesh(tGrp, new THREE.BoxGeometry(17.6, 3.5, 0.52), glassBlueMat, -span * 0.17, 2.1, front + 0.24);
       addMesh(tGrp, new THREE.BoxGeometry(18.8, 0.30, 5.2), pavingMat, -span * 0.17, 0.12, front + 2.2);
@@ -539,17 +846,110 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
       const signBottom = make3DChannelSign('A.R. FACHRUDDIN', 1.03, 0.23, umpYellowMat);
       signBottom.position.set(-span * 0.17, 4.47, front + 3.59);
       tGrp.add(signBottom);
-      addMesh(tGrp, new THREE.BoxGeometry(3.7, 10.5, 3.2), slateMat, -span * 0.25, 46.1, 0);
+      box(tGrp, slateMat, 3.7, 9.7, 3.2, -span * 0.25, 45.92, 0);
+      box(tGrp, whiteMat, 1.06, 7.65, 0.33, -span * 0.21, 45.27, 1.73);
       const crescent = new THREE.Shape();
       crescent.moveTo(0, 0);
       crescent.bezierCurveTo(8.0, 1.9, 8.0, 10.6, 0, 12.2);
       crescent.bezierCurveTo(6.45, 10.30, 6.45, 2.43, 0, 0);
       addMesh(tGrp, new THREE.ExtrudeGeometry(crescent, { depth: 0.70, bevelEnabled: false }),
         umpYellowMat, -span * 0.21, 41.1, 0.25);
-      umpGrp.add(tGrp);
     }
 
-    // Perimeter campus shade trees (3-layer tropical foliage closing Dukuhwaluh green gap)
+    // The sports field and auditorium extend east of the compiled village, as one campus block.
+    {
+      const field = place('lapangan-timur-ump', 4330, -1178, 0);
+      const turf = new THREE.PlaneGeometry(94, 140, 18, 26).rotateX(-Math.PI / 2);
+      const coords = turf.getAttribute('position');
+      for (let i = 0; i < coords.count; i++) {
+        const x = field.position.x + coords.getX(i), z = field.position.z + coords.getZ(i);
+        coords.setY(i, sampler.getTerrainHeight(x, z) - field.position.y + 0.19);
+      }
+      turf.computeVertexNormals();
+      addMesh(field, turf, grassMat, 0, 0, 0).castShadow = false;
+
+      const hall = place('auditorium-ukhuwah-islamiyah', 4421, -1145, -Math.PI / 2);
+      box(hall, stoneDarkMat, 54, 2.5, 60, 0, -0.75, 0);
+      box(hall, concreteMat, 53, 13.7, 47.6, 0, 6.62, -6.9);
+      box(hall, roofDeckMat, 53.8, 0.46, 48.1, 0, 13.63, -6.9);
+      const drum = new THREE.CylinderGeometry(30.0, 30.0, 9.95, 28, 1, true, -0.56, 1.12);
+      addMesh(hall, drum, glassBlueMat, -4.2, 5.58, -6.3);
+      for (const y of [0.67, 3.65, 6.82, 10.08]) {
+        const band = new THREE.CylinderGeometry(30.1, 30.1, 0.22, 28, 1, true, -0.56, 1.12);
+        addMesh(hall, band, slateMat, -4.2, y, -6.3);
+      }
+      for (let i = -4; i <= 4; i++) {
+        const a = i * 0.125;
+        box(hall, slateMat, 0.23, 9.49, 0.26, -4.2 + 30.03 * Math.sin(a), 5.51, -6.3 + 30.03 * Math.cos(a));
+      }
+      const cap = new THREE.CylinderGeometry(30.51, 31.3, 1.18, 28, 1, false, -0.57, 1.14);
+      addMesh(hall, cap, tileDarkMat, -4.2, 10.94, -6.3);
+      const angled = new THREE.Shape();
+      angled.moveTo(9.4, 0);
+      angled.lineTo(24.8, 0);
+      angled.lineTo(24.8, 13.9);
+      angled.lineTo(13.68, 13.9);
+      angled.closePath();
+      addMesh(hall, new THREE.ExtrudeGeometry(angled, { depth: 1.18, bevelEnabled: false }), stoneMat, 0, 0, 22.9);
+      box(hall, glassBlueMat, 3.13, 5.62, 0.55, 21.6, 4.11, 24.18);
+      sign(hall, 'AUDITORIUM', 0.76, umpYellowMat, 18.8, 10.26, 24.13);
+      sign(hall, 'UKHUWAH ISLAMIYAH', 0.65, umpYellowMat, 18.25, 9.29, 24.13);
+      box(hall, pavingMat, 53.4, 1.56, 9.56, 0, 0.05, 27.8);
+      box(hall, concreteMat, 25.4, 0.36, 1.44, -3.3, 0.21, 32.56);
+      for (const y of [2.64, 6.39, 10.3]) {
+        for (const side of [-1, 1]) box(hall, glassBlueMat, 0.62, 1.39, 28, side * 26.5, y, -4);
+        for (const x of [-16, 0, 16]) box(hall, glassBlueMat, 4.6, 1.54, 0.56, x, y, -30.96);
+      }
+      for (let i = 0; i < 10; i++) {
+        const x = 4287 + (i % 5) * 20.6, z = i < 5 ? -1253 : -1102;
+        addBroadleafTree(umpGrp, x, sampler.getTerrainHeight(x, z), z,
+          0.77 + (i % 4) * 0.23, woodMat, i % 2 ? treeLeafMid : treeLeafDark);
+      }
+    }
+
+    // The 2026 aerial pin and the official FTS frontage photo agree on the west lot.
+    {
+      const fts = place('fakultas-teknik-dan-sains-ump', 4137.9, -1137.4, 0);
+      box(fts, slateMat, 51.7, 1.6, 34.2, 0, -0.45, 0);
+      box(fts, whiteMat, 50.6, 17.3, 33.1, 0, 8.42, -0.32);
+      hipRoof(fts, 51.9, 34.8, 4.25, 0, 17.0, -0.25);
+      const panel = new THREE.Shape();
+      panel.moveTo(-2.4, 0);
+      panel.lineTo(2.4, 0);
+      panel.lineTo(2.4, 2.45);
+      panel.lineTo(-2.4, 2.45);
+      panel.closePath();
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 8; col++) {
+        const hole = new THREE.Path();
+        hole.absarc(-2.04 + col * 0.58, 0.37 + row * 0.56, 0.15, 0, 2 * Math.PI, true);
+        panel.holes.push(hole);
+      }
+      const roster = new THREE.ExtrudeGeometry(panel, { depth: 0.29, bevelEnabled: false, curveSegments: 4 });
+      for (let floor = 0; floor < 5; floor++) {
+        const y = 1.44 + floor * 3.23;
+        box(fts, concreteMat, 50.9, 0.24, 0.81, 0, y - 1.23, 16.6);
+        for (const x of [-20.8, -14, -6.9, 6.9, 14, 20.8]) {
+          box(fts, glassBlueMat, 4.9, 1.81, 0.58, x, y, 16.42);
+          box(fts, glassBlueMat, 4.9, 1.81, 0.58, x, y, -17.07);
+        }
+        for (const x of [-25.45, 25.45]) for (const z of [-11.4, -4.9, 1.6, 8.1]) {
+          box(fts, glassBlueMat, 0.6, 1.7, 4.15, x, y, z);
+        }
+        if (floor > 0) for (const x of [-17.5, 17.5]) {
+          box(fts, slateMat, 4.84, 2.45, 0.55, x, y + 0.14, 16.41);
+          addMesh(fts, roster, whiteMat, x, y - 1.09, 17.01, 0, 0, 0, 'roster-fts');
+        }
+      }
+      box(fts, slateMat, 23.3, 1.6, 0.71, 0, 4.22, 16.81);
+      sign(fts, 'FAKULTAS TEKNIK DAN SAINS', 0.83, umpYellowMat, 0, 3.82, 17.24);
+      box(fts, pavingMat, 49.8, 0.91, 4.16, 0, -0.03, 18.62);
+      for (const x of [-20.1, 19.1]) {
+        box(fts, grassMat, 9, 0.28, 1.41, x, 0.48, 19.52);
+        addBroadleafTree(fts, x, 0.62, 18.38, 0.73, woodMat, treeLeafMid);
+      }
+    }
+
+    // Perimeter campus shade trees (layered tropical foliage closing Dukuhwaluh green gap)
     const umpTrees = [
       [4242, -1230], [4240, -1180],
       [4198, -1232], [4198, -1186], [4198, -1140], [4198, -1105],

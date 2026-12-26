@@ -66,7 +66,6 @@ async function main() {
       headless: true,
       args: [
         '--use-gl=angle',
-        '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader',
         '--ignore-gpu-blocklist',
         '--no-sandbox',
@@ -75,6 +74,16 @@ async function main() {
 
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const capture = await page.context().newCDPSession(page);
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      let draw;
+      window.requestAnimationFrame = (callback) => {
+        if (callback.name !== 'animate') return raf(callback);
+        draw = callback;
+        return 0;
+      };
+      window.__drawVerificationFrame = () => draw?.(performance.now());
+    });
     page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
@@ -139,6 +148,20 @@ async function main() {
       { preset: 'teratai', file: `${PREFIX}-menara-teratai.png` },
       { preset: 'unsoed', file: `${PREFIX}-rektorat-unsoed.png` },
       { preset: 'dukuhwaluh', file: `${PREFIX}-dukuhwaluh-ump.png` },
+      { preset: 'ump-gerbang', file: `${PREFIX}-gerbang-ump.png`, target: [4128, -1358, 38, 'obliqueNW'] },
+      { preset: 'ump-kantor', file: `${PREFIX}-kantor-pusat.png`, target: [4124, -1304, 43, 'obliqueNE'] },
+      { preset: 'ump-serbaguna', file: `${PREFIX}-serbaguna-kolam.png`, target: [4197, -1273, 46, 'obliqueSW'] },
+      { preset: 'ump-baedhowi', file: `${PREFIX}-gedung-baedhowi.png`, target: [4234, -1161, 38, 'grazingE'] },
+      { preset: 'ump-masjid', file: `${PREFIX}-masjid-ahmad-dahlan.png`, target: [4231, -1253, 41, 'obliqueSE'] },
+      { preset: 'ump-tower', file: `${PREFIX}-ump-tower.png`, target: [4232, -1116, 61, 'obliqueSE'] },
+      { preset: 'ump-auditorium', file: `${PREFIX}-auditorium-lapangan.png`, target: [4404, -1148, 63, 'obliqueSW'], hour: 15.25 },
+      { preset: 'ump-fts', file: `${PREFIX}-fakultas-teknik-sains.png`, target: [4137, -1134, 43, 'obliqueSE'] },
+      { preset: 'ump-atap', file: `${PREFIX}-atap-we-are-ump.png`, target: [4223, -1284, 40, 'obliqueSW'], hour: 15.0 },
+      { preset: 'ump-kantor-kolam', file: `${PREFIX}-kantor-serbaguna-kolam.png`, target: [4170, -1304, 107, 'obliqueNE'] },
+      { preset: 'ump-masjid-tower', file: `${PREFIX}-masjid-dan-tower.png`, target: [4239, -1185, 115, 'obliqueSE'] },
+      { preset: 'ump-dekat', file: `${PREFIX}-dukuhwaluh-dekat.png`, target: [4246, -1220, 216, 'obliqueSE'] },
+      { preset: 'ump-denah', file: `${PREFIX}-denah-kampus.png`, target: [4272, -1220, 205, 'plan'] },
+      { preset: 'ump-jauh', file: `${PREFIX}-dukuhwaluh-jauh.png`, target: [3850, -1460, 795, 'obliqueSE'] },
       ...targets.map((preset) => {
         const [, name, x, z, view = 'obliqueSE', radius = 105] = preset.split(':');
         return { preset, file: `${PREFIX}-${name}.png`, target: [+x, +z, +radius, view] };
@@ -150,11 +173,14 @@ async function main() {
     let captured = 0;
     for (const cap of captures) {
       if (SELECTED.size && !SELECTED.has(cap.preset)) continue;
-      const contextPreset = SELECTED.has('dukuhwaluh') ? 'dukuhwaluh' : SELECTED.has('unsoed') ? 'unsoed' : 'alun';
-      await page.evaluate(async ({ preset, target, bridge, contextPreset }) => {
+      if (!SELECTED.size && cap.preset.startsWith('ump-')) continue;
+      const contextPreset = SELECTED.has('dukuhwaluh') || cap.preset.startsWith('ump-')
+        ? 'dukuhwaluh' : SELECTED.has('unsoed') ? 'unsoed' : 'alun';
+      console.log(`[verify] Framing ${cap.preset}`);
+      await page.evaluate(async ({ preset, target, bridge, contextPreset, hour = 9.25 }) => {
         const api = window.__PURWOKERTOSIM_API;
         api.setWeather('cerah');
-        api.setTimeHour(9.25);
+        api.setTimeHour(hour);
         if (bridge) {
           const world = await (await fetch('/data/world-index.json')).json();
           const { p } = world.spine.bridges.find((b) => b.id === bridge);
@@ -166,28 +192,13 @@ async function main() {
         } else {
           api.setPreset(preset);
         }
+        window.__drawVerificationFrame();
       }, { ...cap, contextPreset });
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await page.evaluate(() => {
-        // Park the continuous software WebGL redraw while the settled frame is encoded.
-        const raf = window.requestAnimationFrame.bind(window);
-        let draw;
-        window.requestAnimationFrame = (fn) => {
-          if (fn.name !== 'animate') return raf(fn);
-          draw = fn;
-          return 0;
-        };
-        window.__resumeVerificationFrames = () => {
-          window.requestAnimationFrame = raf;
-          if (draw) raf(draw);
-        };
-      });
       const out = path.join(OUT_DIR, cap.file);
       const { data } = await capture.send('Page.captureScreenshot', {
         format: 'png', captureBeyondViewport: false, optimizeForSpeed: true,
       });
       fs.writeFileSync(out, Buffer.from(data, 'base64'));
-      await page.evaluate(() => window.__resumeVerificationFrames());
       captured++;
       console.log(`[verify] Saved ${out}`);
     }

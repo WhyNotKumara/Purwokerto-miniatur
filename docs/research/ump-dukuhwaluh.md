@@ -103,3 +103,45 @@ Foto 2025 memperlihatkan panel abu-abu tua, bidang putih, pita jendela biru, dua
 - [Operasi UMP Tower, September 2026](https://rri.co.id/purwokerto/regional/2702765/94-mahasiswa-ump-masuki-tahap-praktik-profesi-bidan)
 - [Identitas lambang resmi UMP](https://ump.ac.id/profil-4-Makna.Logo.UMP.html)
 - [Foto lambang pada tiang tengah gerbang, terbit November 2024](https://cilacap.pikiran-rakyat.com/jawa-tengah/pr-2398761684/mau-kuliah-di-ump-cek-daftar-fakultas-dan-program-studinya-di-sini)
+
+## Bukti foto primer 2026 / acuan terbatas 2017
+
+Foto primer `bahan/kampus-ump-unsoed/ump-dukuhwaluh/` telah dibaca seluruhnya. `#03` dan `#07` memverifikasi portal biru dua lengkung runcing, tulisan emas `UNIVERSITAS MUHAMMADIYAH PURWOKERTO`, pos satpam, videotron kiri, taman nama dan totem kanan. `#05`, `#06`, dan `#14` memverifikasi Kantor Pusat 3 lantai batu krem, kaca biru, lengkung hitam, atap genteng cokelat, kanopi, taman nama dan paving. `#08` dan `#09` memverifikasi Gedung Serbaguna, kolam bundar, kerb hitam-putih dan menara masjid biru-putih. `#15` dan `#16` memverifikasi Tower, Baedhowi dan lapangan hijau timur. `#17` memverifikasi ornamen kuning, kaca hijau tengah, sayap krem dan kanopi `GEDUNG PROF. BAEDHOWI`.
+
+Foto `#10`–`#13` dan `#18` Mei 2017 hanya digunakan untuk nama dan bentuk dasar. Nama gedung `#13` tetap `UNKNOWN`; warna dan keadaan 2026 Fakultas Teknik, Gedung Q dan Auditorium tidak dipromosikan sebagai bukti 2026 tanpa citra tambahan.
+
+## Pemetaan tapak tahapan 4
+
+- Gerbang utama: portal di XZ `[4127.8, -1357.6]`, pada pasangan jalan masuk `w193632713` dan `w193632714` di utara-barat kampus. Foto satelit `#01` dan dua portal dari sisi luar/dalam `#03`/`#07` mendukung penyelarasan ini. `w658318456` adalah akses timur yang berbeda. Model berada beberapa meter ke dalam persil untuk membuka kedua jalur dan menghindari massa di tepi ekstrak; datum portal sentimeter dan geometri jalan depan yang hilang tetap `UNKNOWN`.
+- Masjid: tapak OSM `w211424676`, pusat `[4228.5, -1253.0]`, bentuk 24,2 × 23,9 m.
+- Tower: tapak OSM `w863181568`, pusat `[4231.9, -1115.3]`, bentuk 24 × 45 m.
+- Bundaran sisi Tower: `w193632679`, pusat kira-kira `[4186, -1093]`.
+- Bundaran kolam: `w193632738`, pusat kira-kira `[4182.5, -1259.8]`. Foto `#08`/`#09` menguatkan kolam dan kerb belang di dalam cincin jalan.
+- Lapangan hijau Timur: bbox `X=4283..4377, Z=-1248..-1108`. Poligon rumput mengikuti elevasi DEM. Posisi dan sisi terbuka lapangan diperiksa dari foto `#01`, `#02`, `#15`, dan `#16`.
+- Auditorium: pusat perkiraan `[4421, -1145]` di timur lapangan, menghadap barat. Foto `#01` menguatkan posisi dan massa atap utama yang terang. Foto `#18` Mei 2017 memberi nama dan bentuk dinding miring, kaca melengkung, serta lengkung tepi atap. Bentuk dan tulisan disederhanakan sebagai geometri 3D. Kegiatan 28 April 2026 menguatkan pemakaian gedung. [International Culinary Festival, April 2026](https://indiebanyumas.com/sukses-ump-gelar-international-culinary-festival-22-negara-unjuk-gigi-di-auditorium-kampus/)
+
+### Penempatan dan batas bukti
+
+- Kantor Pusat menggunakan persil `w863177424` di sisi persil gerbang, dengan massa tiga lantai dan kanopi mengikuti foto `#05`, `#06`, dan `#14` Mei 2026. Gedung Serbaguna memakai `w876309916` di seberang kolam, mengikuti drum kaca dan sayap dari `#08`/`#09`. Penempatan keduanya adalah hasil pencocokan bentuk massa dan hubungan persil di atlas, dengan ukuran komponen fasad sebagai perkiraan. [Identitas Gedung Serbaguna 2026](https://kemahasiswaan.ump.ac.id/)
+- Baedhowi memakai `w863181569`, di utara Tower dengan fasad ke timur. Foto `#15`–`#17` dan foto frontal terbit Februari 2024 menguatkan panel lengkung, kaca hijau dan ornamen kuning. `ov_b97fdc9171` membentang persis di atas strip depan yang terbuka pada foto. Pada render, strip itu menjadi pelataran parkir. `ov_84b931fe95` berimpit dengan kolam pada foto `#09`, sehingga digambarkan sebagai bagian kolam. Kedua rekaman Overture masih masuk hitungan inventaris; berkas kompilasi dan data mentah tetap utuh. [Foto frontal Baedhowi, Februari 2024](https://suaramuhammadiyah.id/read/kontes-cerita-digital-dan-video-fibk-ump-raih-4-5-juta-biaya-pembangunan)
+- Masjid mengikuti poligon `w211424676` secara persis. Struktur putih berlobi/berbentuk bunga pada citra satelit `#01` tampak bergeser kira-kira 30–40 m terhadap tapak OSM. Registrasi citra dan padanan struktur itu **UNKNOWN**. Dua menara dan kubah utama terlihat dari `#09` dan `#16`. Kolam Serbaguna berada di bundaran terpisah.
+- UMP Tower memakai `w863181568`, atap 41,1 m dan puncak mahkota 53,3 m. Foto `#15` dan `#16` serta foto kampus 2023 menguatkan garis vertikal kaca biru, panel abu-abu/putih, dan huruf identitas di dasar. [Foto Tower dari sisi lapangan, 2023](https://ump.ac.id/Berita-2994-UMP.Siap.Sambut.Warga.Muhammadiyah.dan.Aisyiyah.Se-Banyumas.html)
+- Lapangan dan Auditorium berada dalam takik di luar poligon Desa Dukuhwaluh pada data kompilasi. Poligon atau tapak OSM untuk keduanya tidak ada di ekstrak lokal. Statusnya **UNKNOWN** untuk cakupan data, dengan objek prosedural yang menyatu sebagai landmark UMP. Data wilayah aktif Dukuhwaluh tetap 3.363 bangunan, 182 segmen jalan/gang, satu alur air dan satu jembatan bertag OSM. Total aktif 92.062 bangunan.
+- Review sampel jalan dan geometri menggeser dudukan videotron di sisi kiri gerbang dan memendekkan sayap belakang Serbaguna agar ruas `w193632685` terbuka. Poligon rumput dan median diberi ruang di perpotongan `w661367010`, `w193632716`, `w193632648`, dan `w193632733`. Uji geometri `tests/purwokerto-dukuhwaluh.test.mjs` mengunci titik sampel tersebut.
+- Fakultas Teknik dan Sains dicocokkan dengan `w863177436`, tapak besar di barat boulevard dan Tower. Foto atas `#01` Mei 2026 menguatkan letak dan atap, foto `#11` Mei 2017 memberi struktur dasar roster, dan foto resmi 28 Juli 2023 menguatkan fasad terang serta roster. Nama pada signage mengikuti nama fakultas setelah 2018. [Foto resmi Teknik, Juli 2023](https://ump.ac.id/Berita-3097-Aktif.Ikuti.Program.Dikti..Teknik.Sipil.UMP.Borong.Hibah.Penelitian.Hinga.Pengabdian.Masyarakat.html) · [Riwayat nama fakultas](https://baa.ump.ac.id/file/panduan_akademik/SXUxeUVGYUxhNXN4dzVVTWdzaFk2Zz09/Panduan%2520Akademik%2520Fakultas%2520Teknik%2520dan%2520Sains#page=3)
+- Tulisan putih `WE ARE UMP` terbaca di bidang atap belakang Serbaguna pada foto `#08` Mei 2026. Hubungan arah pandang kolam, Serbaguna dan masjid menunjuk ke `w879040002` sebagai padanan terbaik. Model memakai huruf timbul mengikuti kemiringan atap; identitas gedung dan dudukan persisnya tetap **UNKNOWN**.
+
+## UNKNOWN tahap 4
+
+- Nama gedung `bahan/.../13-gedung-atap-limasan-parkir-motor-2017.jpg` tetap `UNKNOWN`.
+- Sisi belakang dan atap persis gedung kampus yang tidak terlihat dari foto 2026 tetap `UNKNOWN`.
+- `Jl. KH Ahmad Dahlan`, `Gang Masjid`, jalan internal `Anggrek/Kenanga/Cempaka/Yudhistira` tidak dipetakan pada ekstrak OSM lokal dan tidak dikarang sebagai jalan baru.
+- Pemetaan satu-ke-satu bangunan 2017 selain fasad yang terlihat dan tanpa tapak OSM tetap `UNKNOWN`; tidak ada signage penyewa tambahan yang dikarang.
+- Gedung Q dan nama gedung `#13` belum punya padanan tapak dan bukti fasad terkini. Foto `#04` Mei 2026 menguatkan fasad dan identitas Gedung Pendaftaran Mahasiswa Baru di sekitar Jl. Nangka, tetapi tapak OSM satu-ke-satu masih `UNKNOWN`. Bangunan-bangunan ini memakai massa generik yang sudah ada. [Brosur PMB 2025/2026](https://pmb.ump.ac.id/assets/files/brosur_pmb_2025_2026.pdf#page=6)
+- Warna tepi atap persis, detail panel dan tampak belakang Auditorium saat ini belum terlihat jelas dalam dokumentasi publik 2026. Nama dan operasi terkonfirmasi; ukurannya merupakan pendekatan foto atas.
+
+## Bukti render Tahap 4
+
+- [Gerbang](../screenshots/b5-gerbang-ump.png), [Kantor Pusat](../screenshots/b5-kantor-pusat.png), [Serbaguna dan kolam](../screenshots/b5-serbaguna-kolam.png), [atap WE ARE UMP](../screenshots/b5-atap-we-are-ump.png), dan [hubungan Kantor Pusat–Serbaguna](../screenshots/b5-kantor-serbaguna-kolam.png).
+- [Gedung Prof. Baedhowi dari lapangan](../screenshots/b5-gedung-baedhowi.png), [Masjid](../screenshots/b5-masjid-ahmad-dahlan.png), [UMP Tower](../screenshots/b5-ump-tower.png), [masjid dan Tower](../screenshots/b5-masjid-dan-tower.png), [Auditorium dan lapangan](../screenshots/b5-auditorium-lapangan.png), dan [Fakultas Teknik dan Sains](../screenshots/b5-fakultas-teknik-sains.png).
+- [Dukuhwaluh dekat](../screenshots/b5-dukuhwaluh-dekat.png), [denah kampus](../screenshots/b5-denah-kampus.png), dan [Dukuhwaluh jauh](../screenshots/b5-dukuhwaluh-jauh.png).

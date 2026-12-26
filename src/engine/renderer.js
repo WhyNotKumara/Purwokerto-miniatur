@@ -629,7 +629,7 @@ export function createEngine(canvas) {
     window.__inspectTarget = (x, z, radius = 320, view = 'obliqueSE') => {
       const sampler = getSampler();
       const y = sampler ? sampler.getTerrainHeight(x, z) : 0;
-      const halfH = Math.max(70, radius * 0.85);
+      const halfH = Math.max(22, radius * 0.85);
       const dist = Math.max(320, halfH / PERSP_TAN_HALF_FOV);
       // 48 deg elevation tilt above horizontal (polar angle 42 deg from zenith) for oblique diorama inspection
       const obliqueElevRad = (48 * Math.PI) / 180;

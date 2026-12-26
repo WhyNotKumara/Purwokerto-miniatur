@@ -424,6 +424,11 @@ export function createHud(rootEl, labelLayerEl, options) {
     basePriority: 82,
     primaryFor: 'dukuhwaluh',
   });
+  addLabel('Gerbang Utama UMP', '', 4127.8, -1357.6, 13, 'pilot', { basePriority: 77 });
+  addLabel('Kantor Pusat UMP', '', 4119, -1297, 19, 'pilot', { basePriority: 75 });
+  addLabel('Gedung Serbaguna', '', 4209.4, -1284.8, 17, 'pilot', { basePriority: 75 });
+  addLabel('Gedung Prof. Baedhowi', '', 4230.8, -1161.7, 18, 'pilot', { basePriority: 76 });
+  addLabel('Auditorium Ukhuwah Islamiyah', '', 4421, -1145, 18, 'pilot', { basePriority: 77 });
   addLabel('Rektorat Unsoed', '', 1244.2, -2117.6, 22, 'pilot', {
     basePriority: 82,
     primaryFor: 'unsoed',

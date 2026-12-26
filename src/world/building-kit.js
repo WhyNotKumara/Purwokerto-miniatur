@@ -3,6 +3,7 @@ import { HARDWARE_PROFILE } from '../config.js';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
 import { GRAHA_WIDYATAMA_ID } from '../core/unsoed-grendeng.js';
 import { PURWOKERTO_TIMUR_UPGRADED_IDS } from './landmarks/alun-alun-landmarks.js';
+import { UMP_UPGRADED_IDS } from './landmarks/outer-landmarks.js';
 
 /**
  * Procedural texture & spatially chunked volumetric building extrusion engine
@@ -2052,7 +2053,8 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       if (
         (upgradedPwtTimurIds && upgradedPwtTimurIds.has(b.id)) ||
         (upgradedPwtBaratIds && upgradedPwtBaratIds.has(b.id)) ||
-        (isPwtUtara && b.id === GRAHA_WIDYATAMA_ID)
+        (isPwtUtara && b.id === GRAHA_WIDYATAMA_ID) ||
+        (slug === 'dukuhwaluh' && UMP_UPGRADED_IDS.has(b.id))
       ) {
         renderedBuildings++;
         continue;
