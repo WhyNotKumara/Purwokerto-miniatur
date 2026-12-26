@@ -3,7 +3,7 @@ tags:
   - proyek
   - purwokertosim
   - handoff
-diperbarui: 2026-12-26
+diperbarui: 2026-12-27
 ---
 
 # HANDOFF PurwokertoSim
@@ -92,6 +92,8 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 
 31. **Tahap 3 / Bagian 4 — Purwokerto Selatan** (26 Desember 2026). Delapan foto primer Alun-alun/Rita diperiksa. Rumput terbuka dan plaza bendera, pos biru, videotron, signage, pagar Pendopo/BKAD, rangka belakang Rita dan jalan servis ditata. Makam Ragasemangsang tetap tepat pada simpul `w189170975 × w189196128` dengan dua sisi jalan terbuka; kisah asal-usul tetap legenda warga. Sambungan aspal ujung barat Kranji menutup celah tanpa mengubah dek. Menara Teratai memakai foto siang 2023–2026; struktur atas dan rusuk merah podium ditata. Riset foto underpass diperbarui dengan satu owner Barat; tampak portal pascapembersihan dan batas kolam retensi Teratai tetap UNKNOWN. Check lulus 25 tes, audit dan build; Chrome 0 page/console error, 5/5 wilayah, 92.062 bangunan. Lima `b4-pwt-selatan-*.png` diinspeksi. Selatan tetap 30.154 bangunan, 1.795 segmen jalan/gang, delapan fitur air dan 14 jembatan.
 
+32. **Tahap 4 / Bagian 5 — Dukuhwaluh & UMP** (27 Desember 2026, commit `11915bb`, meneruskan Tahap 3 `9138e5e`). Inspeksi 18 foto primer dan `00-readme.md` menghasilkan Gerbang Utama, Kantor Pusat, Gedung Serbaguna dengan kolam bundar dan tulisan atap `WE ARE UMP`, Gedung Prof. Baedhowi, Masjid K.H. Ahmad Dahlan pada `w211424676`, UMP Tower pada `w863181568`, Fakultas Teknik dan Sains, serta Auditorium Ukhuwah Islamiyah dan lapangan timur. Auditorium dan lapangan mengisi gap data di luar poligon Dukuhwaluh sebagai landmark kampus. Review membuka ruang pada jalan OSM di sekitar gerbang, Serbaguna, lorong kampus dan bundaran. `npm.cmd run check` keluar 0 dengan 38/38 tes, audit performa, audit geometri, dan build. Manifest SHA-256 cocok untuk 16 berkas mentah. Chrome WebGL2 memuat lima wilayah berurutan, 92.062 bangunan dalam hitungan runtime, dan mencatat 0 page error serta 0 console error. Dukuhwaluh mencatat 3.363 bangunan, 182 segmen jalan/gang, satu alur air, dan satu jembatan OSM. Empat belas tangkapan `docs/screenshots/b5-*.png` diperiksa, termasuk close-up, denah, Cerah miring dekat/jauh, dan pelataran antargedung. Indeks bukti dan sumber ada di `docs/research/ump-dukuhwaluh.md`. Tahap 3 menyimpan lima bukti `docs/screenshots/b4-pwt-selatan-*.png`, terindeks di `docs/research/alun-alun-purwokerto.md`.
+
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
 | Status | Wilayah | Luas (km²) | Bangunan OSM | Overture Enriched | Overture Added | Total Bangunan | Segmen Jalan OSM | Rel Aktif | Fitur Air | Jembatan OSM | Penyeberangan `UNKNOWN` | Disaring (Bgn / Jln / Rel / Ovt) |
@@ -109,16 +111,23 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 
 ## Sedang dikerjakan
 
-Tahap 3 Purwokerto Selatan ditutup di branch `audit-peletakan-detailing-v01`. Berikutnya Tahap 4 / Bagian 5 Dukuhwaluh & UMP, tahap terakhir dalam perintah berurutan ini.
+Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 4 ditutup pada branch `audit-peletakan-detailing-v01` dan menunggu persetujuan Paduka Raja.
 
 ## Belum dikerjakan
 
-1. **Detailing v0.1 — tersisa Tahap 4 / Bagian 5:**
-   - **Tahap 4 / Bagian 5 — Dukuhwaluh & UMP:** UMP Kampus I (`bahan/kampus-ump-unsoed/ump-dukuhwaluh/00-readme.md` + 18 foto; gerbang utama biru dua lengkung runcing Jl. KH Ahmad Dahlan 202 huruf emas + videotron kiri + totem UMP kanan, Kantor Pusat batu alam krem + kaca biru + lengkung hitam huruf emas + taman nama `UNIVERSITAS MUHAMMADIYAH PURWOKERTO`, Gedung Serbaguna + kolam air mancur bundar, Masjid K.H. Ahmad Dahlan kubah bundar & dua menara biru-putih bertingkat, UMP Tower A.R. Fachruddin tertinggi, Gedung Prof. Baedhowi, Auditorium Ukhuwah Islamiyah + lapangan besar timur, Fakultas Teknik 5 lantai roster berlubang, Gedung Q Fakultas Kedokteran, paving kampus, kerb hitam-putih, signage UMP 3D; 5 foto Mei 2017 `#10`–`#13` & `#18` hanya acuan bentuk dasar & nama, warna/keadaan sekarang wajib diverifikasi; gedung `#13` tetap `UNKNOWN`).
+1. **Persetujuan detailing v0.1** menunggu Paduka Raja pada hasil Tahap 4 `11915bb`. Sakelar layer distrik masih mengatur layer geografis secara terpisah dari grup landmark UMP. Kinerja FPS perangkat belum diukur di Tahap 4.
 2. **Bukti primer Purwokerto Barat sudah lengkap.** Folder `bahan/stasiun-tugu/` sudah dibaca untuk Tahap 1; catatan menunggu salinan di riwayat menggambarkan status sebelum foto disalin.
 3. Item `UNKNOWN` terverifikasi jujur: `5` perpotongan air tanpa tag jembatan di 5 wilayah aktif (tidak dikarang jembatannya), profil kedalaman sungai terukur, sisi belakang/atap/signage tak terverifikasi yang tercatat di `docs/research/gor-satria.md` & `docs/research/purwokerto-timur.md` (a.l. signage Sasana Krida Raga, 3 hall GOR tanpa nama, tenant Living Plaza, warna/signage Pasar Wage 2026, celah gang kecil OSM), gedung tanpa nama pada `bahan/kampus-ump-unsoed/ump-dukuhwaluh/13-gedung-atap-limasan-parkir-motor-2017.jpg`, dan logo SVG resmi `Trans Banyumas` / `UMP` / `Unsoed` / `KAI`.
 4. Pengaktifan kembali **Baturraden** (46,10 km²) sebagai update versi berikutnya, perluasan kecamatan baru (`Sokaraja` termasuk Kampus II UMP, `Karanglewas`, `Sumbang`, dll.), serta mode perang Defilade — **hanya atas perintah eksplisit Paduka Raja** setelah 5 wilayah v0.1 selesai dan diterima.
 5. Nama proyek final, sementara PurwokertoSim (folder kerja `D:\PurwokertoMiniatur`).
+
+### UNKNOWN per bagian
+
+- **Bagian 1 / Timur** — signage Sasana Krida Raga, identitas tiga hall GOR, detail tenant Living Plaza dan Pasar Wage, warna atau sisi tertutup, lokasi halte dan gang yang tidak tercakup atlas. Rincian di `docs/research/gor-satria.md` dan `docs/research/purwokerto-timur.md`.
+- **Bagian 2 / Barat** — penyeberangan Gang Rambutan tanpa tag jembatan, detail bentang/pilar Kali Banjaran, portal underpass, sisi stasiun dan fasad/tenant yang belum didukung foto. Rincian di `docs/research/purwokerto-barat.md`.
+- **Bagian 3 / Utara** — tapak pasti UMCC, pahatan crest kecil, detail belakang dan atap tertutup, serta empat penyeberangan tanpa tag jembatan. Rincian di `docs/research/unsoed.md`.
+- **Bagian 4 / Selatan** — identitas penghuni Makam Ragasemangsang, batas kolam retensi Menara Teratai, tampak portal underpass setelah pembersihan, isi mural/videotron, ukuran rinci serta sisi tertutup kawasan Alun-alun. Rincian di `docs/research/alun-alun-purwokerto.md`.
+- **Bagian 5 / Dukuhwaluh** — padanan tapak Gedung Q, Gedung Pendaftaran Mahasiswa Baru, dan gedung foto `#13`, nama gedung `#13`, pergeseran sekitar 30–40 m pada citra masjid, warna/material Auditorium yang tak terlihat, dudukan persis huruf atap, serta ruas/gang dan tapak Auditorium/lapangan yang hilang dari ekstrak lokal. Rincian di `docs/research/ump-dukuhwaluh.md`.
 
 ## Keputusan yang sudah diambil
 
@@ -154,7 +163,7 @@ Tahap 3 Purwokerto Selatan ditutup di branch `audit-peletakan-detailing-v01`. Be
 
 ## Langkah berikutnya yang persis
 
-1. **Tahap 4 / Bagian 5 — Dukuhwaluh & UMP.** Baca 18 foto dan README, cek ulang keadaan lima foto 2017. Verifikasi screenshot Cerah miring, `npm run check`, commit bersih dan sinkronisasi tiga handoff. Berhenti dan rekam status bila check gagal. Setelah Tahap 4, laporkan ringkasan akhir tanpa masuk tahap poles Astra.
+1. **Tunggu persetujuan Paduka Raja pada Tahap 4 / Bagian 5** dengan melihat bukti `docs/screenshots/b5-*.png` dan riset `docs/research/ump-dukuhwaluh.md`. Tahap poles HD Astra 6.3 dimulai hanya setelah ada arahan baru.
 
 ## Aturan memperbarui file ini
 
