@@ -1,14 +1,14 @@
 import { APP_VERSION, DISTRICT_STYLE, isDistrictActive } from '../config.js';
 
 /**
- * Sleek dark-glass HUD for PurwokertoSim v0.1:
- *   - Top-left: PURWOKERTOSIM badge, active zone breadcrumb, target lat/lon
- *   - Top-right: Scale bar & North compass (U -> Gunung Slamet)
- *   - Bottom-left: Clock + time slider + LIVE play, Weather (Cerah/Berawan/Hujan),
- *                  Ortho/Persp toggle, Ilustrasi/Realism toggle, 9 Camera presets,
- *                  and collapsible 6-region layer drawer toggle
- *   - Bottom-right: ODbL / Copernicus / HDX / JakSim MIT attributions
- *   - Collision-rejected 3D map labels with priority & distance culling
+ * Refined floating diorama HUD for PurwokertoSim v0.1:
+ *   - Top-left: Floating PURWOKERTOSIM emblem pill + crisp breadcrumb & coordinates
+ *   - Top-right: Floating minimalist scale bar (SKALA) & circular North compass (U · Slamet)
+ *   - Bottom-left: Compact dark-glass control dock (clock + time slider + LIVE + collapse,
+ *                  Weather Cerah/Berawan/Hujan, Ortho/Persp & Ilustrasi/Realism toggles,
+ *                  compact camera presets, collapsible active-region layer drawer)
+ *   - Bottom-right: Unobtrusive floating ODbL / Copernicus / HDX / MIT attributions
+ *   - Crisp collision-rejected 3D HTML landmark pills with HUD exclusion zones
  */
 
 function formatClock(hourFloat) {
@@ -31,7 +31,7 @@ function formatClock(hourFloat) {
 
 const PRESET_META = Object.freeze({
   alun: {
-    label: 'Kawasan Purwokerto Timur › Alun-alun Purwokerto',
+    label: 'Purwokerto Timur › Alun-alun Purwokerto',
     coord: '-7.42449°, 109.23011°',
     scale: '100 m',
   },
@@ -78,14 +78,15 @@ const PRESET_META = Object.freeze({
 });
 
 const CLOSE_LABEL_MAX_DIST = 1750;
-const LABEL_MARGIN_X = 8;
-const LABEL_MARGIN_Y = 8;
+const LABEL_MARGIN_X = 7;
+const LABEL_MARGIN_Y = 6;
 
 export function createHud(rootEl, labelLayerEl, options) {
   const {
     worldIndex,
-    initialMode,
-    initialHour,
+    initialMode = 'ilustrasi',
+    initialHour = 9.75,
+    initialProjection = 'ortho',
     onModeChange,
     onProjectionChange,
     onTimeChange,
@@ -97,41 +98,66 @@ export function createHud(rootEl, labelLayerEl, options) {
     onToggleBoundaries,
   } = options;
 
+  const activeDistricts = (worldIndex.districts || []).filter((d) => isDistrictActive(d.slug));
+  const activeCount = activeDistricts.length;
+  const baturradenActive = isDistrictActive('baturraden');
+
   let labelsVisible = true;
   let boundariesVisible = true;
   let livePlaying = false;
-  let projMode = 'persp';
+  let dockCollapsed = false;
+  let projMode = initialProjection === 'persp' ? 'persp' : 'ortho';
+  let curMode = initialMode === 'realism' ? 'realism' : 'ilustrasi';
   const statusEls = new Map();
 
-  // Top-left brand bar
+  // Top-left floating emblem pill + transparent breadcrumb & coordinates
   const brand = document.createElement('div');
-  brand.className = 'hud-glass hud-brand-bar';
+  brand.className = 'hud-brand-bar';
   brand.innerHTML = `
-    <div class="brand-badge">PURWOKERTO<span>SIM</span></div>
+    <div class="brand-badge" aria-label="PurwokertoSim">
+      <svg class="brand-emblem" viewBox="0 0 20 16" aria-hidden="true">
+        <path d="M1.5 14L7.1 5.4L10.3 9.6L13.1 2.2L18.5 14H1.5Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+        <path d="M11.6 6.2L13.1 2.2L14.6 6.2Z" fill="#c4f552"/>
+      </svg>
+      <span class="brand-word">PURWOKERTO <em>SIM</em></span>
+    </div>
     <div class="brand-meta">
       <div class="brand-title">Purwokerto · Diorama 3D v${APP_VERSION.slice(0, 3)}</div>
-      <div class="brand-sub" id="hud-zone-label">${PRESET_META.alun.label}</div>
-      <div class="brand-coord" id="hud-coord-label">PUSAT ${PRESET_META.alun.coord}</div>
+      <div class="brand-row">
+        <span class="brand-kicker">KAWASAN</span>
+        <span class="brand-sub" id="hud-zone-label">${PRESET_META.alun.label}</span>
+      </div>
+      <div class="brand-row">
+        <span class="brand-kicker">PUSAT</span>
+        <span class="brand-coord" id="hud-coord-label">${PRESET_META.alun.coord}</span>
+      </div>
     </div>
   `;
   rootEl.appendChild(brand);
 
-  // Top-right scale + compass
+  // Top-right floating minimalist scale bar + circular north compass (U · Slamet)
   const topRight = document.createElement('div');
-  topRight.className = 'hud-glass hud-topright';
+  topRight.className = 'hud-topright';
   topRight.innerHTML = `
     <div class="scale-box">
+      <span class="scale-kicker">SKALA</span>
       <div class="scale-line"></div>
-      <span id="hud-scale-label">${PRESET_META.alun.scale}</span>
+      <span class="scale-value" id="hud-scale-label">${PRESET_META.alun.scale}</span>
     </div>
-    <div class="compass-dial" title="Utara ke Gunung Slamet">U<small>Slamet</small></div>
+    <div class="compass-wrap" title="Utara ke Gunung Slamet">
+      <div class="compass-dial" aria-hidden="true">
+        <svg class="compass-needle" viewBox="0 0 24 24">
+          <polygon points="12,3 14.8,12 12,10.2 9.2,12" fill="#c4f552"/>
+          <polygon points="12,21 14.8,12 12,13.8 9.2,12" fill="rgba(255,255,255,0.45)"/>
+          <circle cx="12" cy="12" r="1.4" fill="#f4f7f5"/>
+        </svg>
+      </div>
+      <span class="compass-caption"><em>U</em> · Slamet</span>
+    </div>
   `;
   rootEl.appendChild(topRight);
 
-  const activeCount = worldIndex.districts.length;
-  const baturradenActive = isDistrictActive('baturraden');
-
-  // Bottom-left compact dock
+  // Bottom-left sleek dark-glass control dock
   const clk0 = formatClock(initialHour);
   const dock = document.createElement('div');
   dock.className = 'hud-glass hud-dock';
@@ -142,7 +168,8 @@ export function createHud(rootEl, labelLayerEl, options) {
         <span class="clock-phase" id="hud-phase">${clk0.phase}</span>
       </div>
       <input type="range" min="5" max="21" step="0.25" value="${initialHour}" class="time-slider" id="hud-time-slider" aria-label="Waktu hari" />
-      <button class="pill-btn" id="btn-live" title="Putar waktu otomatis">LIVE</button>
+      <button class="pill-btn live-btn" id="btn-live" title="Putar waktu otomatis">LIVE</button>
+      <button class="pill-btn collapse-btn" id="btn-dock-collapse" title="Lipat / buka daftar preset" aria-expanded="true" aria-label="Lipat preset">▾</button>
     </div>
     <div class="seg-3">
       <button class="pill-btn active" data-weather="cerah">☀ Cerah</button>
@@ -150,31 +177,33 @@ export function createHud(rootEl, labelLayerEl, options) {
       <button class="pill-btn" data-weather="hujan">☂ Hujan</button>
     </div>
     <div class="seg-2">
-      <button class="pill-btn" id="btn-proj">⬡ Persp</button>
-      <button class="pill-btn lime" id="btn-mode">${initialMode === 'ilustrasi' ? '✦ Ilustrasi' : '✦ Realism'}</button>
+      <button class="pill-btn${projMode === 'ortho' ? ' active' : ''}" id="btn-proj" aria-pressed="${projMode === 'ortho'}">${projMode === 'ortho' ? '⬡ Ortho' : '⬡ Persp'}</button>
+      <button class="pill-btn${curMode === 'ilustrasi' ? ' mode-ilus' : ' active'}" id="btn-mode" aria-pressed="${curMode === 'ilustrasi'}">${curMode === 'ilustrasi' ? '✦ Ilustrasi' : '✦ Realism'}</button>
     </div>
-    <div class="preset-strip">
-      <button class="pill-btn active" data-preset="alun">Alun-alun</button>
-      <button class="pill-btn" data-preset="rita">Rita Mall</button>
-      <button class="pill-btn" data-preset="teratai">Teratai</button>
-      <button class="pill-btn" data-preset="stasiun">Stasiun</button>
-      <button class="pill-btn" data-preset="gor">GOR</button>
-      <button class="pill-btn" data-preset="dukuhwaluh">UMP</button>
-      <button class="pill-btn" data-preset="unsoed">Unsoed</button>
-      ${baturradenActive ? '<button class="pill-btn" data-preset="baturraden">Baturraden</button>' : ''}
-      <button class="pill-btn" data-preset="alun-slamet">+ Slamet</button>
-      <button class="pill-btn" data-preset="overview">${activeCount} Wilayah</button>
-      <button class="pill-btn" id="btn-drawer" title="Daftar lapisan ${activeCount} wilayah">☰ Layer</button>
+    <div class="dock-collapsible" id="hud-dock-presets">
+      <div class="preset-strip">
+        <button class="pill-btn active" data-preset="alun">Alun-alun</button>
+        <button class="pill-btn" data-preset="rita">Rita Mall</button>
+        <button class="pill-btn" data-preset="teratai">Teratai</button>
+        <button class="pill-btn" data-preset="stasiun">Stasiun</button>
+        <button class="pill-btn" data-preset="gor">GOR</button>
+        <button class="pill-btn" data-preset="dukuhwaluh">UMP</button>
+        <button class="pill-btn" data-preset="unsoed">Unsoed</button>
+        ${baturradenActive ? '<button class="pill-btn" data-preset="baturraden">Baturraden</button>' : ''}
+        <button class="pill-btn" data-preset="alun-slamet">+ Slamet</button>
+        <button class="pill-btn" data-preset="overview">${activeCount} Wilayah</button>
+        <button class="pill-btn" id="btn-drawer" title="Daftar lapisan ${activeCount} wilayah">☰ Layer</button>
+      </div>
     </div>
   `;
   rootEl.appendChild(dock);
 
-  // Collapsible active-region drawer
+  // Collapsible active-region layer drawer
   const drawer = document.createElement('div');
   drawer.className = 'hud-glass drawer-panel';
   drawer.innerHTML = `<div class="drawer-title">Lapisan ${activeCount} Wilayah</div><div id="district-list"></div>`;
   const listEl = drawer.querySelector('#district-list');
-  for (const d of worldIndex.districts) {
+  for (const d of activeDistricts) {
     const st = DISTRICT_STYLE[d.slug] || { border: '#444' };
     const row = document.createElement('div');
     row.className = 'district-row';
@@ -188,10 +217,7 @@ export function createHud(rootEl, labelLayerEl, options) {
     statusEls.set(d.slug, row.querySelector('[data-status]'));
   }
   const extraRow = document.createElement('div');
-  extraRow.className = 'district-row';
-  extraRow.style.marginTop = '6px';
-  extraRow.style.paddingTop = '6px';
-  extraRow.style.borderTop = '1px solid rgba(255,255,255,0.12)';
+  extraRow.className = 'district-row drawer-footer';
   extraRow.innerHTML = `
     <label><input type="checkbox" id="chk-labels" checked /><span>Label</span></label>
     <label><input type="checkbox" id="chk-boundaries" checked /><span>Batas</span></label>
@@ -199,9 +225,9 @@ export function createHud(rootEl, labelLayerEl, options) {
   drawer.appendChild(extraRow);
   rootEl.appendChild(drawer);
 
-  // Bottom-right attributions
+  // Bottom-right subtle floating attribution
   const attr = document.createElement('div');
-  attr.className = 'hud-glass hud-bottomright';
+  attr.className = 'hud-bottomright';
   attr.textContent =
     '© OpenStreetMap & Overture Maps Foundation (ODbL) · Copernicus DEM GLO-30 · HDX/BPS (CC BY-IGO) · Ref. JakSim (MIT)';
   rootEl.appendChild(attr);
@@ -229,6 +255,15 @@ export function createHud(rootEl, labelLayerEl, options) {
     onLiveToggle(livePlaying);
   });
 
+  const collapseBtn = dock.querySelector('#btn-dock-collapse');
+  const presetWrap = dock.querySelector('#hud-dock-presets');
+  collapseBtn.addEventListener('click', () => {
+    dockCollapsed = !dockCollapsed;
+    presetWrap.classList.toggle('collapsed', dockCollapsed);
+    collapseBtn.textContent = dockCollapsed ? '▴' : '▾';
+    collapseBtn.setAttribute('aria-expanded', String(!dockCollapsed));
+  });
+
   const weatherBtns = dock.querySelectorAll('[data-weather]');
   weatherBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -238,18 +273,27 @@ export function createHud(rootEl, labelLayerEl, options) {
   });
 
   const projBtn = dock.querySelector('#btn-proj');
-  projBtn.addEventListener('click', () => {
-    projMode = projMode === 'persp' ? 'ortho' : 'persp';
+  const syncProjUi = () => {
     projBtn.textContent = projMode === 'ortho' ? '⬡ Ortho' : '⬡ Persp';
     projBtn.classList.toggle('active', projMode === 'ortho');
+    projBtn.setAttribute('aria-pressed', String(projMode === 'ortho'));
+  };
+  projBtn.addEventListener('click', () => {
+    projMode = projMode === 'ortho' ? 'persp' : 'ortho';
+    syncProjUi();
     onProjectionChange(projMode);
   });
 
   const modeBtn = dock.querySelector('#btn-mode');
-  let curMode = initialMode;
+  const syncModeUi = () => {
+    modeBtn.textContent = curMode === 'ilustrasi' ? '✦ Ilustrasi' : '✦ Realism';
+    modeBtn.classList.toggle('mode-ilus', curMode === 'ilustrasi');
+    modeBtn.classList.toggle('active', curMode !== 'ilustrasi');
+    modeBtn.setAttribute('aria-pressed', String(curMode === 'ilustrasi'));
+  };
   modeBtn.addEventListener('click', () => {
     curMode = curMode === 'ilustrasi' ? 'realism' : 'ilustrasi';
-    modeBtn.textContent = curMode === 'ilustrasi' ? '✦ Ilustrasi' : '✦ Realism';
+    syncModeUi();
     onModeChange(curMode);
   });
 
@@ -262,8 +306,11 @@ export function createHud(rootEl, labelLayerEl, options) {
   function setPresetUi(id) {
     activePreset = PRESET_META[id] ? id : 'alun';
     const meta = PRESET_META[activePreset];
-    zoneLabelEl.textContent = meta.label;
-    coordLabelEl.textContent = `PUSAT ${meta.coord}`;
+    zoneLabelEl.textContent =
+      activePreset === 'overview'
+        ? `Ikhtisar ${activeCount} Wilayah + Gunung Slamet (Utara)`
+        : meta.label;
+    coordLabelEl.textContent = meta.coord;
     scaleLabelEl.textContent = meta.scale;
     presetBtns.forEach((b) => b.classList.toggle('active', b.dataset.preset === activePreset));
   }
@@ -276,8 +323,10 @@ export function createHud(rootEl, labelLayerEl, options) {
     });
   });
 
-  dock.querySelector('#btn-drawer').addEventListener('click', () => {
-    drawer.classList.toggle('open');
+  const drawerBtn = dock.querySelector('#btn-drawer');
+  drawerBtn.addEventListener('click', () => {
+    const isOpen = drawer.classList.toggle('open');
+    drawerBtn.classList.toggle('lime', isOpen);
   });
 
   drawer.querySelector('#chk-labels').addEventListener('change', (e) => {
@@ -290,7 +339,7 @@ export function createHud(rootEl, labelLayerEl, options) {
     onToggleBoundaries(boundariesVisible);
   });
 
-  // Projected 3D Labels with priority & 2D screen-space AABB collision rejection
+  // Projected 3D HTML landmark pills with priority & 2D screen-space AABB collision rejection
   const labelItems = [];
   const addLabel = (
     text,
@@ -306,8 +355,10 @@ export function createHud(rootEl, labelLayerEl, options) {
     el.innerHTML = `${text}${sub ? `<span class="sub">${sub}</span>` : ''}`;
     el.style.display = 'none';
     labelLayerEl.appendChild(el);
-    const estWidth = Math.ceil((text.length + (sub ? sub.length + 1 : 0)) * (isSlamet ? 7.0 : 6.5) + (isSlamet ? 28 : 24));
-    const estHeight = isSlamet ? 28 : 24;
+    const estWidth = Math.ceil(
+      (text.length + (sub ? sub.length + 1 : 0)) * (isSlamet ? 6.4 : 5.9) + (isSlamet ? 22 : 18)
+    );
+    const estHeight = isSlamet ? 22 : 20;
     labelItems.push({
       el,
       x,
@@ -350,18 +401,23 @@ export function createHud(rootEl, labelLayerEl, options) {
     basePriority: 82,
     primaryFor: 'dukuhwaluh',
   });
-  addLabel('Rektorat Unsoed', '', 1244.2, -2117.6, 22, 'pilot', { basePriority: 82, primaryFor: 'unsoed' });
+  addLabel('Rektorat Unsoed', '', 1244.2, -2117.6, 22, 'pilot', {
+    basePriority: 82,
+    primaryFor: 'unsoed',
+  });
   addLabel('Masjid K.H. Ahmad Dahlan', '', 4228.5, -1253.0, 28, 'pilot', { basePriority: 78 });
   if (baturradenActive) {
     addLabel('Lokawisata Baturraden', '664 mdpl', -735.4, -12361.7, 58, 'pilot', {
       basePriority: 82,
       primaryFor: 'baturraden',
     });
-    addLabel('Kebun Raya Baturraden', '796 mdpl', -362.4, -13108.5, 52, 'pilot', { basePriority: 80 });
+    addLabel('Kebun Raya Baturraden', '796 mdpl', -362.4, -13108.5, 52, 'pilot', {
+      basePriority: 80,
+    });
   }
 
   // Active region labels in macro overview
-  for (const d of worldIndex.districts) {
+  for (const d of activeDistricts) {
     addLabel(d.name, `${Math.round(d.elevation.meanM)}m`, d.centroid[0], d.centroid[1], 340, 'macro', {
       basePriority: 70,
     });
@@ -384,6 +440,16 @@ export function createHud(rootEl, labelLayerEl, options) {
     const isMacro = activePreset === 'overview';
     const tgtX = targetPos ? targetPos.x : camera.position.x;
     const tgtZ = targetPos ? targetPos.z : camera.position.z;
+    const dockClearH = dockCollapsed ? 124 : 188;
+    const hudRects = [
+      { left: 0, right: 410, top: 0, bottom: 68 },
+      { left: w - 176, right: w, top: 0, bottom: 72 },
+      { left: 0, right: 344, top: h - dockClearH, bottom: h },
+      { left: w - 455, right: w, top: h - 24, bottom: h },
+    ];
+    if (drawer.classList.contains('open')) {
+      hudRects.push({ left: 0, right: 252, top: 68, bottom: 320 });
+    }
 
     const candidates = [];
     for (const item of labelItems) {
@@ -408,13 +474,8 @@ export function createHud(rootEl, labelLayerEl, options) {
         item.el.style.display = 'none';
         continue;
       }
-      const px = (v.x * 0.5 + 0.5) * w;
-      const py = (-v.y * 0.5 + 0.5) * h;
-      // Avoid clipping labels behind top-left brand bar or bottom-left control dock
-      if ((px < 400 && py < 95) || (px < 405 && py > h - 225)) {
-        item.el.style.display = 'none';
-        continue;
-      }
+      const px = Math.round((v.x * 0.5 + 0.5) * w);
+      const py = Math.round((-v.y * 0.5 + 0.5) * h);
       const priority = item.isSlamet
         ? 100
         : item.primaryFor === activePreset || (activePreset === 'alun-slamet' && item.primaryFor === 'alun')
@@ -434,28 +495,35 @@ export function createHud(rootEl, labelLayerEl, options) {
       return a.item.order - b.item.order;
     });
 
-    // Screen-space AABB collision pass (8 px margin on both axes)
+    // Screen-space AABB collision pass against HUD bounds & placed labels
     const placed = [];
     for (const c of candidates) {
       const halfW = c.item.estWidth * 0.5;
       const halfH = c.item.estHeight * 0.5;
       const left = c.px - halfW;
       const right = c.px + halfW;
-      const shifts = isMacro && c.item.scope === 'macro' ? [0, -29, 29, -58, 58] : [0];
+      const shifts = isMacro && c.item.scope === 'macro' ? [0, -24, 24, -48, 48] : [0];
       const offset = shifts.find((shift) => {
         const top = c.py + shift - halfH;
         const bottom = c.py + shift + halfH;
-        return top > 0 && bottom < h && !placed.some((p) =>
-          left < p.right + LABEL_MARGIN_X &&
-          right > p.left - LABEL_MARGIN_X &&
-          top < p.bottom + LABEL_MARGIN_Y &&
-          bottom > p.top - LABEL_MARGIN_Y);
+        if (top <= 10 || bottom >= h - 10) return false;
+        const hitsHud = hudRects.some(
+          (r) => left < r.right + 4 && right > r.left - 4 && top < r.bottom + 4 && bottom > r.top - 4
+        );
+        if (hitsHud) return false;
+        return !placed.some(
+          (p) =>
+            left < p.right + LABEL_MARGIN_X &&
+            right > p.left - LABEL_MARGIN_X &&
+            top < p.bottom + LABEL_MARGIN_Y &&
+            bottom > p.top - LABEL_MARGIN_Y
+        );
       });
 
       if (offset === undefined) {
         c.item.el.style.display = 'none';
       } else {
-        const py = c.py + offset;
+        const py = Math.round(c.py + offset);
         placed.push({ left, right, top: py - halfH, bottom: py + halfH });
         c.item.el.style.display = 'inline-flex';
         c.item.el.style.left = `${c.px}px`;
@@ -473,16 +541,15 @@ export function createHud(rootEl, labelLayerEl, options) {
       if (el) el.textContent = text;
     },
     setModeUi: (mode) => {
-      curMode = mode;
-      modeBtn.textContent = mode === 'ilustrasi' ? '✦ Ilustrasi' : '✦ Realism';
+      curMode = mode === 'realism' ? 'realism' : 'ilustrasi';
+      syncModeUi();
     },
     setWeatherUi: (w) => {
       weatherBtns.forEach((b) => b.classList.toggle('active', b.dataset.weather === w));
     },
     setProjectionUi: (p) => {
-      projMode = p;
-      projBtn.textContent = p === 'ortho' ? '⬡ Ortho' : '⬡ Persp';
-      projBtn.classList.toggle('active', p === 'ortho');
+      projMode = p === 'persp' ? 'persp' : 'ortho';
+      syncProjUi();
     },
     isBoundariesVisible: () => boundariesVisible,
   };

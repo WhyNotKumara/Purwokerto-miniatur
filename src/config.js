@@ -154,7 +154,7 @@ export const PALETTE = Object.freeze({
 
 export const HARDWARE_PROFILE = Object.freeze({
   targetDevice: 'ASUS Vivobook Go 14 (8 GB RAM, integrated graphics)',
-  maxPixelRatio: 1.5,
+  maxPixelRatio: 2,
   chunkSizeM: 1000,
   detailRadiusM: 1500,
   shadowRadiusM: 1450,

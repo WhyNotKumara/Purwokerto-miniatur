@@ -103,11 +103,31 @@ function pushTexturedRibbon(pos, uv, ptsFlat, width, yLift, sampler, uvScale = 2
   }
 }
 
-function pushDashedCenterline(pos, ptsFlat, dashLen, gapLen, lineW, yLift, sampler) {
+function ensureCrispTexture(tex, maxAnisotropy = 16) {
+  if (!tex) return null;
+  const val = Number(maxAnisotropy);
+  const aniso = Number.isFinite(val) ? Math.max(1, val) : 16;
+  if (
+    tex.anisotropy !== aniso ||
+    tex.minFilter !== THREE.LinearMipmapLinearFilter ||
+    tex.magFilter !== THREE.LinearFilter ||
+    !tex.generateMipmaps
+  ) {
+    tex.anisotropy = aniso;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+  }
+  return tex;
+}
+
+function pushDashedCenterline(pos, uv, ptsFlat, dashLen, gapLen, lineW, yLift, sampler) {
   const n = Math.floor(ptsFlat.length / 2);
   if (n < 2) return;
   const hw = lineW * 0.5;
   const period = dashLen + gapLen;
+  if (!(period > 0 && dashLen > 0)) return;
   let acc = 0;
 
   for (let i = 0; i < n - 1; i++) {
@@ -124,28 +144,31 @@ function pushDashedCenterline(pos, ptsFlat, dashLen, gapLen, lineW, yLift, sampl
     const nx = -uz * hw;
     const nz = ux * hw;
 
-    let d = 0;
-    while (d < len) {
-      const mod = (acc + d) % period;
-      if (mod < dashLen) {
-        const sLen = Math.min(dashLen - mod, len - d);
-        if (sLen >= 0.6) {
-          const sx = x0 + ux * d;
-          const sz = z0 + uz * d;
-          const ex = sx + ux * sLen;
-          const ez = sz + uz * sLen;
-          if (aboveTerrain(sx, sz, sampler.bounds, hw) && aboveTerrain(ex, ez, sampler.bounds, hw)) {
-            const y0 = sampler.getTerrainHeight(sx, sz) + yLift;
-            const y1 = sampler.getTerrainHeight(ex, ez) + yLift;
-            pos.push(
-              sx + nx, y0, sz + nz, sx - nx, y0, sz - nz, ex - nx, y1, ez - nz,
-              sx + nx, y0, sz + nz, ex - nx, y1, ez - nz, ex + nx, y1, ez + nz
-            );
+    const kStart = Math.floor(acc / period);
+    const kEnd = Math.ceil((acc + len) / period);
+    for (let k = kStart; k <= kEnd; k++) {
+      const segStart = k * period - acc;
+      if (segStart >= len) break;
+      const s0 = Math.max(0, segStart);
+      const s1 = Math.min(len, segStart + dashLen);
+      const sLen = s1 - s0;
+      if (sLen >= 0.6) {
+        const sx = x0 + ux * s0;
+        const sz = z0 + uz * s0;
+        const ex = x0 + ux * s1;
+        const ez = z0 + uz * s1;
+        if (aboveTerrain(sx, sz, sampler.bounds, hw) && aboveTerrain(ex, ez, sampler.bounds, hw)) {
+          const y0 = sampler.getTerrainHeight(sx, sz) + yLift;
+          const y1 = sampler.getTerrainHeight(ex, ez) + yLift;
+          pos.push(
+            sx + nx, y0, sz + nz, sx - nx, y0, sz - nz, ex - nx, y1, ez - nz,
+            sx + nx, y0, sz + nz, ex - nx, y1, ez - nz, ex + nx, y1, ez + nz
+          );
+          if (uv) {
+            const v1 = sLen / 3.0;
+            uv.push(0, 0, 1, 0, 1, v1, 0, 0, 1, v1, 0, v1);
           }
         }
-        d += sLen;
-      } else {
-        d += Math.min(period - mod, len - d);
       }
     }
     acc += len;
@@ -454,6 +477,10 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
   }
   group.add(boundaryGroup);
 
+  const maxAniso = textures?.maxAnisotropy || 16;
+  const isIlus = mode === 'ilustrasi';
+  const arterialTex = ensureCrispTexture(textures?.roadMajor || textures?.asphalt || null, maxAniso);
+
   // Flush spine arterial roads (trunk, primary, secondary)
   const arterialPos = [];
   const arterialUv = [];
@@ -463,10 +490,10 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
     pushTexturedRibbon(arterialPos, arterialUv, r.p, rw, 0.42, sampler, 18, clip, 34);
   }
   const arterialMat = new THREE.MeshStandardMaterial({
-    map: textures?.asphalt || null,
-    color: textures?.asphalt ? '#c6cbd0' : pal.roadPrimary,
-    roughness: 0.88,
-    metalness: 0.04,
+    map: arterialTex,
+    color: arterialTex ? (isIlus ? '#eceff2' : '#d2d7dc') : pal.roadPrimary,
+    roughness: 0.87,
+    metalness: 0.03,
     polygonOffset: true,
     polygonOffsetFactor: 0,
     polygonOffsetUnits: -6,
@@ -505,7 +532,7 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
 
   function applyMode(nextMode) {
     const p = PALETTE[nextMode] || PALETTE.ilustrasi;
-    arterialMat.color.set(textures?.asphalt ? (nextMode === 'ilustrasi' ? '#c6cbd0' : '#aeb4ba') : p.roadPrimary);
+    arterialMat.color.set(arterialTex ? (nextMode === 'ilustrasi' ? '#eceff2' : '#d2d7dc') : p.roadPrimary);
     railMat.color.set(p.rail);
   }
 
@@ -522,14 +549,16 @@ export function buildBaseSpineGroup(worldIndex, sampler, textures, mode = 'ilust
 
 // --- Public API 2: Full-Detail Per-District Layer ---
 
-const PINE_PALETTE = ['#1f4f32', '#29633d', '#347548', '#3f8452'];
+const PINE_PALETTE = ['#1b482c', '#245b36', '#2e6c40', '#387b4a'];
 const BROADLEAF_PALETTE = [
-  '#265f27', '#2f722c', '#3c8532', '#4a9836',
-  '#5aa63c', '#376f3b', '#69ae3e', '#2c6835',
+  '#1f5422', '#276427', '#31742c', '#3d8431',
+  '#498e35', '#2c6232', '#539438', '#225b2d',
 ];
 
 export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilustrasi') {
   const pal = PALETTE[mode] || PALETTE.ilustrasi;
+  const isIlus = mode === 'ilustrasi';
+  const maxAniso = textures?.maxAnisotropy || 16;
   const slug = districtData.slug || 'district';
   const rng = mulberry32(hashString(`district-layer-v2:${slug}`));
   const group = new THREE.Group();
@@ -539,7 +568,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const bldgRig = buildDistrictChunks(districtData, sampler, textures, mode);
   group.add(bldgRig.group);
 
-  // 2. Flush layered local roads: sidewalks -> asphalt -> dashed centerlines
+  // 2. Flush layered local roads: sidewalks -> crisp dark-charcoal asphalt -> crisp white centerlines
   const sidewalkPos = [];
   const sidewalkUv = [];
   const majorRoadPos = [];
@@ -547,6 +576,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const localRoadPos = [];
   const localRoadUv = [];
   const dashPos = [];
+  const dashUv = [];
 
   for (const r of districtData.roads || []) {
     if (r.underground || !r.p || r.p.length < 4) continue;
@@ -559,10 +589,13 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
         Math.max(r.w || 6, 6.6);
       // Raised sidewalks (trotoar)
       pushTexturedRibbon(sidewalkPos, sidewalkUv, r.p, rw + 3.2, 0.22, sampler, 14, null, 34);
-      // Dark asphalt carriageway
+      // Crisp dark-charcoal asphalt carriageway with shoulder lines
       pushTexturedRibbon(majorRoadPos, majorRoadUv, r.p, rw, 0.34, sampler, 18, null, 34);
-      // Dashed white centerlines
-      pushDashedCenterline(dashPos, r.p, 5.5, 6.5, c === 'tertiary' ? 0.22 : 0.28, 0.44, sampler);
+      // Crisp dashed white centerlines calibrated by road hierarchy
+      const lineW = c === 'trunk' || c === 'primary' ? 0.32 : c === 'secondary' ? 0.28 : 0.24;
+      const dashLen = c === 'tertiary' ? 4.8 : 5.0;
+      const gapLen = c === 'trunk' || c === 'primary' ? 5.6 : c === 'secondary' ? 5.8 : 6.0;
+      pushDashedCenterline(dashPos, dashUv, r.p, dashLen, gapLen, lineW, 0.44, sampler);
     } else if (c === 'residential') {
       pushTexturedRibbon(localRoadPos, localRoadUv, r.p, Math.max(r.w || 4.5, 4.6), 0.30, sampler, 16, null, 34);
     } else if (c === 'service' || c === 'path') {
@@ -571,10 +604,15 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     }
   }
 
+  const sidewalkTex = ensureCrispTexture(textures?.sidewalk || textures?.paving || null, maxAniso);
+  const majorRoadTex = ensureCrispTexture(textures?.roadMajor || textures?.asphalt || null, maxAniso);
+  const localRoadTex = ensureCrispTexture(textures?.asphalt || null, maxAniso);
+  const markingTex = ensureCrispTexture(textures?.roadMarking || null, maxAniso);
+
   const sidewalkMat = new THREE.MeshStandardMaterial({
-    map: textures?.paving || null,
-    color: pal.sidewalk,
-    roughness: 0.92,
+    map: sidewalkTex,
+    color: sidewalkTex ? (isIlus ? '#dcd9d0' : '#c4c1b8') : pal.sidewalk,
+    roughness: 0.91,
     metalness: 0.02,
     polygonOffset: true,
     polygonOffsetFactor: 0,
@@ -582,29 +620,30 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     side: THREE.DoubleSide,
   });
   const majorAsphaltMat = new THREE.MeshStandardMaterial({
-    map: textures?.asphalt || null,
-    color: textures?.asphalt ? '#c6cbd0' : pal.roadPrimary,
-    roughness: 0.88,
-    metalness: 0.04,
+    map: majorRoadTex,
+    color: majorRoadTex ? (isIlus ? '#eceff2' : '#d2d7dc') : pal.roadPrimary,
+    roughness: 0.87,
+    metalness: 0.03,
     polygonOffset: true,
     polygonOffsetFactor: 0,
     polygonOffsetUnits: -5,
     side: THREE.DoubleSide,
   });
   const localAsphaltMat = new THREE.MeshStandardMaterial({
-    map: textures?.asphalt || null,
-    color: textures?.asphalt ? '#dfe3e7' : pal.roadResidential,
-    roughness: 0.92,
-    metalness: 0.03,
+    map: localRoadTex,
+    color: localRoadTex ? (isIlus ? '#d8dde2' : '#c0c5ca') : pal.roadResidential,
+    roughness: 0.90,
+    metalness: 0.02,
     polygonOffset: true,
     polygonOffsetFactor: 0,
     polygonOffsetUnits: -4,
     side: THREE.DoubleSide,
   });
   const dashMat = new THREE.MeshStandardMaterial({
-    color: '#ece9e0',
+    map: markingTex,
+    color: markingTex ? '#f5f3ec' : '#ebe9e1',
     roughness: 0.78,
-    metalness: 0.02,
+    metalness: 0.01,
     polygonOffset: true,
     polygonOffsetFactor: 0,
     polygonOffsetUnits: -8,
@@ -614,7 +653,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const swMesh = makeRibbonMesh(sidewalkPos, sidewalkUv, sidewalkMat, `sidewalks-${slug}`, true);
   const mrMesh = makeRibbonMesh(majorRoadPos, majorRoadUv, majorAsphaltMat, `roads-major-${slug}`, true);
   const lrMesh = makeRibbonMesh(localRoadPos, localRoadUv, localAsphaltMat, `roads-local-${slug}`, true);
-  const dsMesh = makeRibbonMesh(dashPos, null, dashMat, `roads-dashes-${slug}`, false);
+  const dsMesh = makeRibbonMesh(dashPos, dashUv, dashMat, `roads-dashes-${slug}`, true);
   if (swMesh) group.add(swMesh);
   if (mrMesh) group.add(mrMesh);
   if (lrMesh) group.add(lrMesh);
@@ -952,8 +991,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     const canMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       vertexColors: true,
-      roughness: 0.87,
-      metalness: 0.02,
+      roughness: 0.90,
+      metalness: 0.01,
     });
     trunkMat = new THREE.MeshStandardMaterial({
       color: pal.treeTrunk,
@@ -1029,7 +1068,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     const shMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       vertexColors: true,
-      roughness: 0.88,
+      roughness: 0.91,
       metalness: 0.01,
     });
     const shInst = new THREE.InstancedMesh(shGeo, shMat, shrubList.length);
@@ -1078,9 +1117,10 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     const p = PALETTE[nextMode] || PALETTE.ilustrasi;
     const ilus = nextMode === 'ilustrasi';
     bldgRig.applyMode(nextMode);
-    sidewalkMat.color.set(p.sidewalk);
-    majorAsphaltMat.color.set(textures?.asphalt ? (ilus ? '#c6cbd0' : '#aeb4ba') : p.roadPrimary);
-    localAsphaltMat.color.set(textures?.asphalt ? (ilus ? '#dfe3e7' : '#c4c9ce') : p.roadResidential);
+    sidewalkMat.color.set(sidewalkTex ? (ilus ? '#dcd9d0' : '#c4c1b8') : p.sidewalk);
+    majorAsphaltMat.color.set(majorRoadTex ? (ilus ? '#eceff2' : '#d2d7dc') : p.roadPrimary);
+    localAsphaltMat.color.set(localRoadTex ? (ilus ? '#d8dde2' : '#c0c5ca') : p.roadResidential);
+    dashMat.color.set(markingTex ? (ilus ? '#f5f3ec' : '#e4e2da') : '#ebe9e1');
     ballastMat.color.set(p.railBallast);
     railTrackMat.color.set(p.rail);
     if (trunkMat) trunkMat.color.set(p.treeTrunk);

@@ -10,6 +10,7 @@ import {
   ACTIVE_DISTRICT_SLUGS,
   DEFAULT_VISUAL_MODE,
   DISABLED_DISTRICT_SLUGS,
+  HARDWARE_PROFILE,
   isDistrictActive,
 } from '../src/config.js';
 import { buildRiverChannels, cutTerrainChannels } from '../src/world/river-channels.js';
@@ -19,6 +20,10 @@ const ROOT = process.cwd();
 
 test('default visual mode is ilustrasi', () => {
   assert.equal(DEFAULT_VISUAL_MODE, 'ilustrasi');
+});
+
+test('hardware profile caps pixel ratio at 2 for HD sharpness', () => {
+  assert.equal(HARDWARE_PROFILE.maxPixelRatio, 2);
 });
 
 test('v0.1 active region config enables 5 districts and disables Baturraden without deleting its data', () => {

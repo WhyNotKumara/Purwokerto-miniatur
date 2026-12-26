@@ -36,39 +36,50 @@ function makeCanvas(size = 256) {
   return { canvas, ctx: canvas.getContext('2d') };
 }
 
-function finalizeTexture(canvas, repeatX = 1, repeatY = 1, isSRGB = true) {
+function sanitizeAnisotropy(maxAnisotropy = 16) {
+  const val = Number(maxAnisotropy);
+  return Number.isFinite(val) ? Math.max(1, val) : 16;
+}
+
+function finalizeTexture(canvas, repeatX = 1, repeatY = 1, isSRGB = true, maxAnisotropy = 16) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 4;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = sanitizeAnisotropy(maxAnisotropy);
   if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 
-export function createProceduralTextures() {
-  // --- 1. Neutral greyscale/white textures for vertex-colored building chunks ---
+export function createProceduralTextures(maxAnisotropy = 16) {
+  const aniso = sanitizeAnisotropy(maxAnisotropy);
 
-  // Neutral residential stucco with 3 floors of high-contrast recessed windows & sills
+  // --- 1. Neutral greyscale/white HD textures for vertex-colored building chunks ---
+
+  // Neutral matte residential stucco with 3 floors of crisp recessed windows & sills
   const makeWallResNeutral = () => {
-    const rng = mulberry32(hashString('wall-res-neutral-v4'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#f8f7f3';
+    const rng = mulberry32(hashString('wall-res-neutral-v5'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
+    ctx.fillStyle = '#f2efe9';
     ctx.fillRect(0, 0, 256, 256);
     // Subtle plaster grain
-    for (let i = 0; i < 650; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(40,40,40,0.04)';
-      ctx.fillRect(rng() * 256, rng() * 256, 3 + rng() * 5, 3 + rng() * 5);
+    for (let i = 0; i < 850; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(32,32,30,0.05)';
+      ctx.fillRect(rng() * 256, rng() * 256, 2.5 + rng() * 4, 2.5 + rng() * 4);
     }
     const floors = 3;
     const fh = 256 / floors;
     for (let f = 0; f < floors; f++) {
       const y0 = f * fh;
       // Floor band ledge & crisp under-ledge drop shadow
-      ctx.fillStyle = '#e5e3dc';
+      ctx.fillStyle = '#d4d0c7';
       ctx.fillRect(0, y0, 256, 6);
-      ctx.fillStyle = 'rgba(22,26,32,0.18)';
+      ctx.fillStyle = 'rgba(18,22,28,0.22)';
       ctx.fillRect(0, y0 + 6, 256, 7);
 
       const bays = 4;
@@ -79,44 +90,45 @@ export function createProceduralTextures() {
         const ww = bw - 28;
         const wh = fh - 38;
         // Deep lintel drop-shadow reveal above window
-        ctx.fillStyle = '#1b2833';
+        ctx.fillStyle = '#16222c';
         ctx.fillRect(wx - 3, wy - 4, ww + 6, wh + 6);
         // Deep cerulean-navy reflective glazing
-        ctx.fillStyle = rng() > 0.65 ? '#315d7a' : '#24465e';
+        ctx.fillStyle = rng() > 0.65 ? '#2b526d' : '#1f3e54';
         ctx.fillRect(wx, wy, ww, wh);
-        // Diagonal sky specular glint
-        ctx.fillStyle = 'rgba(225,244,255,0.34)';
+        // Subtle diagonal sky specular glint (capped cleanly below bloom threshold)
+        ctx.fillStyle = 'rgba(208,230,246,0.28)';
         ctx.beginPath();
         ctx.moveTo(wx + 2, wy + wh - 2);
         ctx.lineTo(wx + ww * 0.42, wy + 2);
-        ctx.lineTo(wx + ww * 0.68, wy + 2);
+        ctx.lineTo(wx + ww * 0.66, wy + 2);
         ctx.lineTo(wx + ww * 0.24, wy + wh - 2);
         ctx.closePath();
         ctx.fill();
         // Crisp bright mullions & thick window sill
-        ctx.fillStyle = '#f5f3ee';
+        ctx.fillStyle = '#e2dfd7';
         ctx.fillRect(wx + ww * 0.5 - 1.5, wy, 3, wh);
         ctx.fillRect(wx, wy + wh * 0.46, ww, 2.2);
         ctx.fillRect(wx - 4, wy + wh, ww + 8, 5);
       }
     }
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   // Neutral commercial / ruko facade with crisp shophouse glazing & spandrel bands
   const makeWallCommNeutral = () => {
-    const rng = mulberry32(hashString('wall-comm-neutral-v4'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#f4f6f8';
+    const rng = mulberry32(hashString('wall-comm-neutral-v5'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
+    ctx.fillStyle = '#edf0f3';
     ctx.fillRect(0, 0, 256, 256);
     const floors = 4;
     const fh = 256 / floors;
     for (let f = 0; f < floors; f++) {
       const y0 = f * fh;
       // Crisp architectural spandrel & recessed shadow reveal
-      ctx.fillStyle = '#dfe4e9';
+      ctx.fillStyle = '#ccd3da';
       ctx.fillRect(0, y0, 256, 5);
-      ctx.fillStyle = 'rgba(18,26,36,0.24)';
+      ctx.fillStyle = 'rgba(16,22,32,0.28)';
       ctx.fillRect(0, y0 + 5, 256, 6);
       const cols = 6;
       const cw = 256 / cols;
@@ -126,79 +138,81 @@ export function createProceduralTextures() {
         const h = f === floors - 1 ? fh - 15 : fh - 20;
         const y = y0 + (f === floors - 1 ? 9 : 11);
         // Deep recessed reveal
-        ctx.fillStyle = '#152735';
+        ctx.fillStyle = '#12212d';
         ctx.fillRect(x - 1.5, y - 2.5, w + 3, h + 4);
         // Cerulean-navy reflective curtain glass
-        ctx.fillStyle = rng() > 0.45 ? '#2d5a78' : '#20425a';
+        ctx.fillStyle = rng() > 0.45 ? '#264e69' : '#1b3a50';
         ctx.fillRect(x, y, w, h);
         // Crisp diagonal sky reflection band
-        ctx.fillStyle = 'rgba(225,244,255,0.36)';
+        ctx.fillStyle = 'rgba(208,232,248,0.30)';
         ctx.beginPath();
         ctx.moveTo(x + 1, y + h - 1);
         ctx.lineTo(x + w * 0.48, y + 1);
-        ctx.lineTo(x + w * 0.78, y + 1);
+        ctx.lineTo(x + w * 0.76, y + 1);
         ctx.lineTo(x + w * 0.30, y + h - 1);
         ctx.closePath();
         ctx.fill();
       }
-      ctx.fillStyle = '#f5f4f0';
+      ctx.fillStyle = '#e0dfd9';
       ctx.fillRect(0, y0 + fh - 6, 256, 6);
     }
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   // Neutral civic / institutional facade with structured cornices & recessed horizontal glazing ribbons
   const makeWallCivicNeutral = () => {
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#f8f6f1';
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
+    ctx.fillStyle = '#f2efe8';
     ctx.fillRect(0, 0, 256, 256);
     const floors = 3;
     const fh = 256 / floors;
     for (let f = 0; f < floors; f++) {
       const y0 = f * fh;
       // Structured horizontal institutional cornice band & shadow line
-      ctx.fillStyle = '#e4e0d6';
+      ctx.fillStyle = '#d1ccc0';
       ctx.fillRect(0, y0, 256, 8);
-      ctx.fillStyle = 'rgba(22,26,32,0.20)';
+      ctx.fillStyle = 'rgba(18,22,28,0.24)';
       ctx.fillRect(0, y0 + 8, 256, 6);
 
       // Continuous recessed horizontal glazing ribbon broken by crisp pilasters
       const ry = y0 + 22;
       const rh = fh - 40;
-      ctx.fillStyle = '#192935';
+      ctx.fillStyle = '#152430';
       ctx.fillRect(0, ry - 4, 256, rh + 6);
-      ctx.fillStyle = '#29536e';
+      ctx.fillStyle = '#234962';
       ctx.fillRect(0, ry, 256, rh);
 
       // Soft horizontal sky glint along ribbon
-      ctx.fillStyle = 'rgba(222,242,255,0.28)';
-      ctx.fillRect(0, ry + 3, 256, rh * 0.34);
+      ctx.fillStyle = 'rgba(208,230,246,0.24)';
+      ctx.fillRect(0, ry + 3, 256, rh * 0.32);
 
       // Mullions and thick stone pilasters
       for (let c = 0; c < 4; c++) {
         const px = c * 64;
         // Stone pilaster separating ribbon bays
-        ctx.fillStyle = '#f2efe7';
+        ctx.fillStyle = '#dfd9cf';
         ctx.fillRect(px, y0 + 8, 12, fh - 14);
-        ctx.fillStyle = 'rgba(24,28,34,0.16)';
+        ctx.fillStyle = 'rgba(20,24,30,0.20)';
         ctx.fillRect(px + 12, ry - 2, 3, rh + 2);
         // Fine vertical window mullions inside bay
-        ctx.fillStyle = '#dfe3e6';
+        ctx.fillStyle = '#cfd4d8';
         ctx.fillRect(px + 30, ry, 2, rh);
         ctx.fillRect(px + 48, ry, 2, rh);
       }
       // Crisp continuous stone sill beneath glazing ribbon
-      ctx.fillStyle = '#f5f2ea';
+      ctx.fillStyle = '#e2ddd3';
       ctx.fillRect(0, ry + rh, 256, 6);
     }
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   // Neutral genteng clay/concrete tile texture (multiplies with roof vertex color)
   const makeRoofTileNeutral = () => {
-    const rng = mulberry32(hashString('roof-tile-neutral-v2'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#e6e6e6';
+    const rng = mulberry32(hashString('roof-tile-neutral-v3'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
+    ctx.fillStyle = '#e2e2e0';
     ctx.fillRect(0, 0, 256, 256);
     const rows = 16;
     const cols = 12;
@@ -206,155 +220,244 @@ export function createProceduralTextures() {
     const cw = 256 / cols;
     for (let r = 0; r < rows; r++) {
       const y = r * rh;
-      // Horizontal overlap shadow line under each genteng course
-      ctx.fillStyle = '#9e9e9e';
-      ctx.fillRect(0, y + rh - 3.5, 256, 3.5);
+      // Crisp horizontal overlap shadow line under each genteng course
+      ctx.fillStyle = '#848482';
+      ctx.fillRect(0, y + rh - 3.6, 256, 3.6);
       for (let c = 0; c < cols; c++) {
         const x = (c * cw + (r % 2 === 0 ? 0 : cw * 0.5)) % 256;
         const shade = rng();
-        ctx.fillStyle = shade > 0.65 ? '#ffffff' : shade < 0.28 ? '#b5b5b5' : '#e0e0e0';
-        ctx.globalAlpha = 0.34;
-        ctx.fillRect(x, y, cw - 1, rh - 2.5);
-        ctx.globalAlpha = 0.42;
-        ctx.fillStyle = '#929292';
-        ctx.fillRect(x, y, 1.8, rh);
+        ctx.fillStyle = shade > 0.65 ? '#ededeb' : shade < 0.28 ? '#a4a4a2' : '#d2d2d0';
+        ctx.globalAlpha = 0.38;
+        ctx.fillRect(x, y, cw - 1, rh - 2.6);
+        ctx.globalAlpha = 0.48;
+        ctx.fillStyle = '#7e7e7c';
+        ctx.fillRect(x, y, 1.9, rh);
       }
     }
     ctx.globalAlpha = 1;
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   // Neutral corrugated zinc / spandek / metal rib roof texture
   const makeRoofRibNeutral = () => {
-    const rng = mulberry32(hashString('roof-rib-neutral-v2'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#e2e2e2';
+    const rng = mulberry32(hashString('roof-rib-neutral-v3'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
+    ctx.fillStyle = '#d4d6d8';
     ctx.fillRect(0, 0, 256, 256);
     for (let x = 0; x < 256; x += 8) {
-      ctx.fillStyle = '#a4a4a4';
-      ctx.fillRect(x, 0, 2, 256);
-      ctx.fillStyle = '#f8f8f8';
-      ctx.fillRect(x + 3, 0, 2, 256);
+      ctx.fillStyle = '#8c9094';
+      ctx.fillRect(x, 0, 2.2, 256);
+      ctx.fillStyle = '#eaeced';
+      ctx.fillRect(x + 3, 0, 2.0, 256);
     }
-    // Subtle weathering seam & panel overlap
-    ctx.fillStyle = 'rgba(60,60,60,0.16)';
+    // Crisp panel overlap seam & subtle weathering
+    ctx.fillStyle = 'rgba(48,50,54,0.22)';
     ctx.fillRect(0, 126, 256, 3);
-    for (let i = 0; i < 400; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(30,30,30,0.06)';
+    for (let i = 0; i < 450; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(26,28,30,0.07)';
       ctx.fillRect(rng() * 256, rng() * 256, 4, 8);
     }
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   // Neutral weathered concrete flat roof deck texture
   const makeRoofDeckNeutral = () => {
-    const rng = mulberry32(hashString('roof-deck-neutral-v2'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#e0e0de';
+    const rng = mulberry32(hashString('roof-deck-neutral-v3'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
+    ctx.fillStyle = '#dadbd9';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = 'rgba(72,72,70,0.28)';
+    ctx.strokeStyle = 'rgba(56,58,56,0.34)';
     ctx.lineWidth = 2;
     for (let i = 0; i <= 256; i += 64) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
     }
-    for (let i = 0; i < 750; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(36,36,34,0.09)';
-      ctx.fillRect(rng() * 256, rng() * 256, 4 + rng() * 5, 4 + rng() * 5);
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(30,30,28,0.10)';
+      ctx.fillRect(rng() * 256, rng() * 256, 3 + rng() * 5, 3 + rng() * 5);
     }
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
-  // --- 2. Ground, paving, asphalt, and natural slate-teal river water ---
+  // --- 2. Ground, paving, sidewalks, asphalt, road markings & natural slate-teal river water ---
 
-  // Sunlit emerald tropical lawn texture (matches bright Mode Cerah parity)
+  // Rich natural emerald tropical lawn texture (calibrated Mode Cerah maquette green)
   const makeGrass = () => {
-    const rng = mulberry32(hashString('alun-grass-v3'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#529b34';
+    const rng = mulberry32(hashString('alun-grass-v4'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
+    ctx.fillStyle = '#46882d';
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1800; i++) {
+    for (let i = 0; i < 2200; i++) {
       const x = rng() * 256;
       const y = rng() * 256;
       const r = rng();
-      ctx.fillStyle = r > 0.62 ? '#62ad3f' : r < 0.32 ? '#42842a' : '#529b34';
-      ctx.globalAlpha = 0.36;
-      ctx.fillRect(x, y, 3 + rng() * 6, 3 + rng() * 6);
+      ctx.fillStyle = r > 0.62 ? '#549936' : r < 0.32 ? '#367223' : '#46882d';
+      ctx.globalAlpha = 0.38;
+      ctx.fillRect(x, y, 2.5 + rng() * 5.5, 2.5 + rng() * 5.5);
     }
     ctx.globalAlpha = 1;
-    return finalizeTexture(canvas, 6, 6);
+    return finalizeTexture(canvas, 6, 6, true, aniso);
   };
 
-  // Plaza paving block grid
+  // Plaza paving block grid (used by Tier A landmark plazas)
   const makePaving = () => {
-    const rng = mulberry32(hashString('paving-v2'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#bfb8a8';
+    const rng = mulberry32(hashString('paving-v3'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
+    ctx.fillStyle = '#b9b3a4';
     ctx.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 32) {
       for (let x = 0; x < 256; x += 32) {
-        ctx.fillStyle = rng() > 0.5 ? 'rgba(255,252,245,0.08)' : 'rgba(60,55,48,0.08)';
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(255,252,245,0.07)' : 'rgba(48,44,38,0.09)';
         ctx.fillRect(x, y, 32, 32);
       }
     }
-    ctx.strokeStyle = 'rgba(72,66,58,0.26)';
+    ctx.strokeStyle = 'rgba(56,52,46,0.34)';
     ctx.lineWidth = 2;
     for (let i = 0; i <= 256; i += 32) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
     }
-    return finalizeTexture(canvas, 8, 8);
+    return finalizeTexture(canvas, 8, 8, true, aniso);
   };
 
-  // Dark asphalt with fine aggregate noise
+  // Crisp concrete sidewalk / trotoar texture with curbstone bevel & 2 m slab expansion joints
+  const makeSidewalk = () => {
+    const rng = mulberry32(hashString('sidewalk-curb-v1'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.fillStyle = '#c8c5bc';
+    ctx.fillRect(0, 0, 512, 512);
+    // Fine concrete sand aggregate
+    for (let i = 0; i < 3600; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,252,0.07)' : 'rgba(38,40,42,0.08)';
+      ctx.fillRect(rng() * 512, rng() * 512, 2, 2);
+    }
+    // Crisp transverse concrete paving slab joints (~7 slabs per 14 m UV repeat)
+    const slabs = 7;
+    const slabH = 512 / slabs;
+    for (let s = 0; s < slabs; s++) {
+      const y = Math.round(s * slabH);
+      ctx.fillStyle = 'rgba(52,50,46,0.38)';
+      ctx.fillRect(0, y, 512, 3);
+      ctx.fillStyle = 'rgba(246,244,238,0.28)';
+      ctx.fillRect(0, y + 3, 512, 2);
+    }
+    // Outer sidewalk border & kerbstone longitudinal joints (left & right exposed trotoar edges)
+    const drawCurbStrip = (x0, innerX) => {
+      ctx.fillStyle = 'rgba(42,44,46,0.30)';
+      ctx.fillRect(x0, 0, 4, 512);
+      ctx.fillStyle = 'rgba(66,64,60,0.34)';
+      ctx.fillRect(innerX, 0, 3, 512);
+      ctx.fillStyle = 'rgba(246,244,238,0.24)';
+      ctx.fillRect(innerX + 3, 0, 2, 512);
+    };
+    drawCurbStrip(0, 36);
+    drawCurbStrip(508, 473);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
+  };
+
+  // Seamless dark-charcoal asphalt with crisp fine mineral aggregate (local roads & parking aprons)
   const makeAsphalt = () => {
-    const rng = mulberry32(hashString('asphalt-v2'));
-    const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#363b41';
-    ctx.fillRect(0, 0, 256, 256);
+    const rng = mulberry32(hashString('asphalt-v3'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.fillStyle = '#454b53';
+    ctx.fillRect(0, 0, 512, 512);
     // Subtle wheel track bands along V
-    ctx.fillStyle = 'rgba(18,20,24,0.16)';
-    ctx.fillRect(46, 0, 38, 256);
-    ctx.fillRect(172, 0, 38, 256);
-    for (let i = 0; i < 2200; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.13)';
+    ctx.fillStyle = 'rgba(20,23,28,0.18)';
+    ctx.fillRect(92, 0, 76, 512);
+    ctx.fillRect(344, 0, 76, 512);
+    for (let i = 0; i < 6200; i++) {
+      ctx.fillStyle = rng() > 0.52 ? 'rgba(235,240,245,0.065)' : 'rgba(10,12,16,0.16)';
+      ctx.fillRect(rng() * 512, rng() * 512, 2, 2);
+    }
+    return finalizeTexture(canvas, 1, 1, true, aniso);
+  };
+
+  // Crisp major-arterial asphalt with dark curb gutter shadows & continuous white shoulder edge lines
+  const makeRoadMajor = () => {
+    const rng = mulberry32(hashString('road-major-v1'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.fillStyle = '#40464e';
+    ctx.fillRect(0, 0, 512, 512);
+    // Dual-lane subtle tire wear tracks
+    ctx.fillStyle = 'rgba(18,21,26,0.20)';
+    ctx.fillRect(88, 0, 86, 512);
+    ctx.fillRect(338, 0, 86, 512);
+    // Fine crisp mineral asphalt aggregate
+    for (let i = 0; i < 6800; i++) {
+      ctx.fillStyle = rng() > 0.52 ? 'rgba(232,238,244,0.07)' : 'rgba(10,12,16,0.17)';
+      ctx.fillRect(rng() * 512, rng() * 512, 2, 2);
+    }
+    // Crisp dark curb-gutter depth shadow along both road edges
+    ctx.fillStyle = 'rgba(14,17,21,0.58)';
+    ctx.fillRect(0, 0, 14, 512);
+    ctx.fillRect(498, 0, 14, 512);
+    // Crisp painted white-ivory edge/shoulder lines (high-clarity architectural maket road)
+    ctx.fillStyle = 'rgba(242,240,232,0.88)';
+    ctx.fillRect(22, 0, 8, 512);
+    ctx.fillRect(482, 0, 8, 512);
+    // Subtle aggregate grit over shoulder lines so paint feels grounded in asphalt
+    for (let i = 0; i < 360; i++) {
+      ctx.fillStyle = 'rgba(46,50,56,0.20)';
+      const sx = rng() > 0.5 ? 22 + rng() * 8 : 482 + rng() * 8;
+      ctx.fillRect(sx, rng() * 512, 2, 2);
+    }
+    return finalizeTexture(canvas, 1, 1, true, aniso);
+  };
+
+  // Crisp thermoplastic matte white road-marking paint texture (centerlines & lane dashes)
+  const makeRoadMarking = () => {
+    const rng = mulberry32(hashString('road-marking-v1'));
+    const { canvas, ctx } = makeCanvas(256);
+    ctx.fillStyle = '#f0eee7';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1600; i++) {
+      ctx.fillStyle = rng() > 0.55 ? 'rgba(255,254,250,0.10)' : 'rgba(52,56,62,0.10)';
       ctx.fillRect(rng() * 256, rng() * 256, 2, 2);
     }
-    return finalizeTexture(canvas, 1, 1);
+    // Thin crisp anti-aliased bevel along paint sides
+    ctx.fillStyle = 'rgba(42,46,52,0.18)';
+    ctx.fillRect(0, 0, 4, 256);
+    ctx.fillRect(252, 0, 4, 256);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   // Natural dark slate-teal tropical river water with organic flow streaks
   const makeRiverWater = () => {
-    const rng = mulberry32(hashString('river-water-v2'));
-    const { canvas, ctx } = makeCanvas(256);
+    const rng = mulberry32(hashString('river-water-v3'));
+    const { canvas, ctx } = makeCanvas(512);
+    ctx.scale(2, 2);
     // Cross-channel gradient: slightly lighter olive-teal banks -> deep slate-teal center
     const grad = ctx.createLinearGradient(0, 0, 256, 0);
-    grad.addColorStop(0.0, '#2c524d');
-    grad.addColorStop(0.22, '#224646');
-    grad.addColorStop(0.5, '#1b3d40');
-    grad.addColorStop(0.78, '#224646');
-    grad.addColorStop(1.0, '#2c524d');
+    grad.addColorStop(0.0, '#274b46');
+    grad.addColorStop(0.22, '#1e4041');
+    grad.addColorStop(0.5, '#17363a');
+    grad.addColorStop(0.78, '#1e4041');
+    grad.addColorStop(1.0, '#274b46');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
 
     // Subtle longitudinal current streaks & soft ripples (seamless along V)
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 480; i++) {
       const x = rng() * 256;
       const y = rng() * 256;
       const w = 1.5 + rng() * 4.5;
       const h = 14 + rng() * 42;
       const bright = rng() > 0.52;
-      ctx.fillStyle = bright ? 'rgba(92, 134, 128, 0.14)' : 'rgba(14, 32, 34, 0.22)';
+      ctx.fillStyle = bright ? 'rgba(88, 130, 124, 0.14)' : 'rgba(12, 28, 30, 0.24)';
       ctx.fillRect(x, y, w, h);
       if (y + h > 256) {
         ctx.fillRect(x, y - 256, w, h);
       }
     }
     // Fine shore darkening edges
-    ctx.fillStyle = 'rgba(16, 30, 28, 0.34)';
+    ctx.fillStyle = 'rgba(14, 26, 24, 0.38)';
     ctx.fillRect(0, 0, 10, 256);
     ctx.fillRect(246, 0, 10, 256);
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   // --- 3. Backwards-compatible colored aliases for Tier A landmarks ---
@@ -383,25 +486,25 @@ export function createProceduralTextures() {
       }
     }
     ctx.globalAlpha = 1;
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   const makeConcreteFlatDeck = () => {
-    const rng = mulberry32(hashString('roof-flat-concrete-v2'));
+    const rng = mulberry32(hashString('roof-flat-concrete-v3'));
     const { canvas, ctx } = makeCanvas(256);
-    ctx.fillStyle = '#92948f';
+    ctx.fillStyle = '#898b86';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = 'rgba(54,54,50,0.28)';
+    ctx.strokeStyle = 'rgba(48,48,44,0.32)';
     ctx.lineWidth = 2;
     for (let i = 0; i <= 256; i += 64) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
     }
     for (let i = 0; i < 700; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(32,32,28,0.08)';
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(28,28,24,0.09)';
       ctx.fillRect(rng() * 256, rng() * 256, 5, 5);
     }
-    return finalizeTexture(canvas, 1, 1);
+    return finalizeTexture(canvas, 1, 1, true, aniso);
   };
 
   const wallResNeutral = makeWallResNeutral();
@@ -412,10 +515,14 @@ export function createProceduralTextures() {
   const roofDeckNeutral = makeRoofDeckNeutral();
   const grass = makeGrass();
   const paving = makePaving();
+  const sidewalk = makeSidewalk();
   const asphalt = makeAsphalt();
+  const roadMajor = makeRoadMajor();
+  const roadMarking = makeRoadMarking();
   const riverWater = makeRiverWater();
 
   return {
+    maxAnisotropy: aniso,
     // Primary neutral textures (for vertex-colored chunked buildings)
     wallResNeutral,
     wallCommNeutral,
@@ -423,10 +530,13 @@ export function createProceduralTextures() {
     roofTileNeutral,
     roofRibNeutral,
     roofDeckNeutral,
-    // Ground / street / water textures
+    // Ground / street / marking / water textures
     grass,
     paving,
+    sidewalk,
     asphalt,
+    roadMajor,
+    roadMarking,
     riverWater,
     // Backwards-compatible aliases used by handcrafted Tier A landmarks
     roofTerracotta: [
@@ -452,78 +562,78 @@ function toLinearRGB(hex) {
   return [_tmpCol.r, _tmpCol.g, _tmpCol.b];
 }
 
-// 10 sunlit Indonesian residential plaster/stucco tones (Mode Cerah lively variety)
+// 10 crisp sunlit Indonesian residential plaster/stucco tones (calibrated for AgX Mode Cerah, strictly below bloom 1.22)
 const WALL_PALETTE = [
-  toLinearRGB('#f4efe3'), // sunlit warm ivory
-  toLinearRGB('#efe6d2'), // soft cream
-  toLinearRGB('#e4d5bc'), // pale sandstone
-  toLinearRGB('#f2e5bd'), // buttercream
-  toLinearRGB('#d9dfe3'), // cool light concrete grey
-  toLinearRGB('#cfe0d2'), // soft sage-tinted plaster
-  toLinearRGB('#d3e1ea'), // pale sky plaster
-  toLinearRGB('#e5c3b0'), // muted dusty terracotta/peach accent
-  toLinearRGB('#e6dfd3'), // warm stone beige
-  toLinearRGB('#eaeae6'), // crisp off-white
+  toLinearRGB('#ede7d9'), // sunlit warm ivory
+  toLinearRGB('#e7ddc7'), // soft cream
+  toLinearRGB('#ddd0b6'), // pale sandstone
+  toLinearRGB('#eadcb6'), // buttercream
+  toLinearRGB('#d3dae0'), // cool light concrete grey
+  toLinearRGB('#cadbcc'), // soft sage-tinted plaster
+  toLinearRGB('#cedce6'), // pale sky plaster
+  toLinearRGB('#e1bfab'), // muted dusty terracotta/peach accent
+  toLinearRGB('#e0d9cc'), // warm stone beige
+  toLinearRGB('#e6e6e1'), // crisp architectural off-white
 ];
 
-// Crisp modern commercial / ruko corridor wall palette (clearly distinct from residential)
+// Crisp modern commercial / ruko corridor wall palette (clearly distinct from residential, zero blowout)
 const COMM_WALL_PALETTE = [
-  toLinearRGB('#eff3f6'), // crisp commercial white-grey
-  toLinearRGB('#cfd9e2'), // modern architectural cool grey
-  toLinearRGB('#f3efe6'), // bright commercial ivory
-  toLinearRGB('#b7cad8'), // steel-blue commercial facade
-  toLinearRGB('#e8e2d5'), // warm alabaster ruko
-  toLinearRGB('#c7cfd6'), // sleek light slate plaster
+  toLinearRGB('#e8edf2'), // crisp commercial white-grey
+  toLinearRGB('#cbd6e0'), // modern architectural cool grey
+  toLinearRGB('#ece7dc'), // bright commercial ivory
+  toLinearRGB('#b4c8d7'), // steel-blue commercial facade
+  toLinearRGB('#e2dcd0'), // warm alabaster ruko
+  toLinearRGB('#c3ccd4'), // sleek light slate plaster
 ];
 
 // Dignified institutional light-stone/concrete palettes for Gedung Besar / Civic
 const CIVIC_WALL_PALETTE = [
-  toLinearRGB('#f4f0e6'), // institutional limestone ivory
-  toLinearRGB('#ebe3cf'), // warm travertine cream
-  toLinearRGB('#dfe5e9'), // crisp institutional concrete
-  toLinearRGB('#e7dec9'), // pale heritage sand
+  toLinearRGB('#ece7dc'), // institutional limestone ivory
+  toLinearRGB('#e4dbc9'), // warm travertine cream
+  toLinearRGB('#d9e1e6'), // crisp institutional concrete
+  toLinearRGB('#e1d8c5'), // pale heritage sand
 ];
 
 // Rich non-uniform Indonesian roof palette (terracotta balanced with clay brown,
 // warm ochre, dark espresso, charcoal slate/beton, cool zinc grey-blue, and concrete)
 const ROOF_TERRACOTTA = [
-  toLinearRGB('#cf6b42'),
-  toLinearRGB('#c25c3a'),
-  toLinearRGB('#b35034'),
-  toLinearRGB('#d6784c'),
+  toLinearRGB('#c25c36'),
+  toLinearRGB('#b4502f'),
+  toLinearRGB('#a6462b'),
+  toLinearRGB('#ca6a40'),
 ];
 const ROOF_CLAY_BROWN = [
-  toLinearRGB('#945b3c'),
-  toLinearRGB('#855339'),
-  toLinearRGB('#9f6744'),
+  toLinearRGB('#865034'),
+  toLinearRGB('#784830'),
+  toLinearRGB('#935d3d'),
 ];
 const ROOF_OCHRE_CLAY = [
-  toLinearRGB('#a96d45'),
-  toLinearRGB('#b87b4d'),
+  toLinearRGB('#9e653e'),
+  toLinearRGB('#ab7145'),
 ];
 const ROOF_ESPRESSO = [
-  toLinearRGB('#5c3e32'),
-  toLinearRGB('#6a4838'),
+  toLinearRGB('#4f352a'),
+  toLinearRGB('#5d3f31'),
 ];
 const ROOF_CHARCOAL = [
-  toLinearRGB('#494e54'),
-  toLinearRGB('#5a5650'),
-  toLinearRGB('#535961'),
+  toLinearRGB('#3d434a'),
+  toLinearRGB('#4d4a45'),
+  toLinearRGB('#464d56'),
 ];
 const ROOF_ZINC = [
-  toLinearRGB('#5d6e78'),
-  toLinearRGB('#6e808c'),
-  toLinearRGB('#7d8e98'),
+  toLinearRGB('#51626d'),
+  toLinearRGB('#607380'),
+  toLinearRGB('#6e808b'),
 ];
 const ROOF_SAGE_METAL = [
-  toLinearRGB('#466d62'),
-  toLinearRGB('#496875'),
+  toLinearRGB('#385e52'),
+  toLinearRGB('#3b5868'),
 ];
 const ROOF_CONCRETE = [
-  toLinearRGB('#8f9498'),
-  toLinearRGB('#9ea2a4'),
-  toLinearRGB('#7e8388'),
-  toLinearRGB('#a6a49d'),
+  toLinearRGB('#7b8186'),
+  toLinearRGB('#8a8f93'),
+  toLinearRGB('#6c7278'),
+  toLinearRGB('#908f88'),
 ];
 
 // Curated muted Indonesian shophouse canopy / awning hex tints (zero brands/stickers)
@@ -536,9 +646,9 @@ const AWNING_HEX_PALETTE = [
   0xb8b2a4, // clean warm concrete-canvas
 ];
 
-const TURF_LIGHT_RGB = toLinearRGB('#59a43b');
-const TURF_DARK_RGB = toLinearRGB('#4b9031');
-const TURF_CURB_RGB = toLinearRGB('#3b6f28');
+const TURF_LIGHT_RGB = toLinearRGB('#4c9134');
+const TURF_DARK_RGB = toLinearRGB('#407e2b');
+const TURF_CURB_RGB = toLinearRGB('#316021');
 
 function packU8(v) {
   const n = Math.round(v * 255);
@@ -810,7 +920,7 @@ function offsetRing(ring, dist) {
   return out;
 }
 
-function pushExtrudedWalls(bucket, ring, sinkY, topY, tileW, tileH, rgb, botAO = 0.80, topAO = 1.06) {
+function pushExtrudedWalls(bucket, ring, sinkY, topY, tileW, tileH, rgb, botAO = 0.72, topAO = 1.00) {
   const n = Math.floor(ring.length / 2);
   const h = topY - sinkY;
   if (h <= 0.1) return;
@@ -877,8 +987,8 @@ function pushCorniceBand(bucket, ring, yMid, bandH, outDist, rgb) {
   const col = bucket.col;
   const uv = bucket.uv;
 
-  const tr = packU8(rgb[0] * 1.12), tg = packU8(rgb[1] * 1.12), tb = packU8(rgb[2] * 1.12);
-  const lr = packU8(rgb[0] * 0.98), lg = packU8(rgb[1] * 0.98), lb = packU8(rgb[2] * 0.98);
+  const tr = packU8(rgb[0] * 1.03), tg = packU8(rgb[1] * 1.03), tb = packU8(rgb[2] * 1.03);
+  const lr = packU8(rgb[0] * 0.94), lg = packU8(rgb[1] * 0.94), lb = packU8(rgb[2] * 0.94);
 
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
@@ -957,9 +1067,9 @@ function pushOverhangingGableRoof(roofBucket, wallBucket, ring4, eaveY, peakBoos
   const rm0x = (rv3[0] + rv0[0]) * 0.5, rm0z = (rv3[1] + rv0[1]) * 0.5;
   const rm1x = (rv1[0] + rv2[0]) * 0.5, rm1z = (rv1[1] + rv2[1]) * 0.5;
 
-  const pr = packU8(roofRgb[0] * 1.12), pg = packU8(roofRgb[1] * 1.12), pb = packU8(roofRgb[2] * 1.12);
-  const er = packU8(roofRgb[0] * 0.90), eg = packU8(roofRgb[1] * 0.90), eb = packU8(roofRgb[2] * 0.90);
-  const fr = packU8(roofRgb[0] * 0.74), fg = packU8(roofRgb[1] * 0.74), fb = packU8(roofRgb[2] * 0.74);
+  const pr = packU8(roofRgb[0] * 1.04), pg = packU8(roofRgb[1] * 1.04), pb = packU8(roofRgb[2] * 1.04);
+  const er = packU8(roofRgb[0] * 0.88), eg = packU8(roofRgb[1] * 0.88), eb = packU8(roofRgb[2] * 0.88);
+  const fr = packU8(roofRgb[0] * 0.72), fg = packU8(roofRgb[1] * 0.72), fb = packU8(roofRgb[2] * 0.72);
 
   const shortLen = Math.min(lenA, lenB);
   const longLen = Math.max(lenA, lenB);
@@ -995,8 +1105,8 @@ function pushOverhangingGableRoof(roofBucket, wallBucket, ring4, eaveY, peakBoos
   pushFasciaQuad(or0x, peakY - rakeDrop, or0z, ov0[0], eaveY - rakeDrop, ov0[1], peakY, eaveY);
 
   // 4. Vertical wall-colored triangular gable end tympanums (gunungan) on exact wall plane
-  const wBotR = packU8(wallRgb[0] * 0.96), wBotG = packU8(wallRgb[1] * 0.96), wBotB = packU8(wallRgb[2] * 0.96);
-  const wTopR = packU8(wallRgb[0] * 1.06), wTopG = packU8(wallRgb[1] * 1.06), wTopB = packU8(wallRgb[2] * 1.06);
+  const wBotR = packU8(wallRgb[0] * 0.94), wBotG = packU8(wallRgb[1] * 0.94), wBotB = packU8(wallRgb[2] * 0.94);
+  const wTopR = packU8(wallRgb[0] * 1.02), wTopG = packU8(wallRgb[1] * 1.02), wTopB = packU8(wallRgb[2] * 1.02);
   const tympPeakY = steppedParapet ? peakY + 0.34 : peakY;
 
   const pushGableEndWall = (ax, az, bx, bz, mx, mz) => {
@@ -1035,15 +1145,15 @@ function pushOverhangingHipRoof(bucket, ring, eaveY, peakBoost, tileScale, rgb) 
   const fasciaBot = eaveY - 0.22;
   const peakY = eaveY + peakBoost;
 
-  const pr = packU8(rgb[0] * 1.10);
-  const pg = packU8(rgb[1] * 1.10);
-  const pb = packU8(rgb[2] * 1.10);
-  const er = packU8(rgb[0] * 0.90);
-  const eg = packU8(rgb[1] * 0.90);
-  const eb = packU8(rgb[2] * 0.90);
-  const fr = packU8(rgb[0] * 0.78);
-  const fg = packU8(rgb[1] * 0.78);
-  const fb = packU8(rgb[2] * 0.78);
+  const pr = packU8(rgb[0] * 1.04);
+  const pg = packU8(rgb[1] * 1.04);
+  const pb = packU8(rgb[2] * 1.04);
+  const er = packU8(rgb[0] * 0.88);
+  const eg = packU8(rgb[1] * 0.88);
+  const eb = packU8(rgb[2] * 0.88);
+  const fr = packU8(rgb[0] * 0.74);
+  const fg = packU8(rgb[1] * 0.74);
+  const fb = packU8(rgb[2] * 0.74);
 
   const pos = bucket.pos;
   const norm = bucket.norm;
@@ -1183,12 +1293,12 @@ function pushFlatRoofWithParapet(bucket, ring, topY, tileScale, rgb, parapetH = 
 
   // 2. Raised concrete parapet rim around exact perimeter (5th facade articulation)
   const paraTop = topY + parapetH;
-  const prBot = packU8(rgb[0] * 0.94);
-  const pgBot = packU8(rgb[1] * 0.94);
-  const pbBot = packU8(rgb[2] * 0.94);
-  const prTop = packU8(rgb[0] * 1.12);
-  const pgTop = packU8(rgb[1] * 1.12);
-  const pbTop = packU8(rgb[2] * 1.12);
+  const prBot = packU8(rgb[0] * 0.90);
+  const pgBot = packU8(rgb[1] * 0.90);
+  const pbBot = packU8(rgb[2] * 0.90);
+  const prTop = packU8(rgb[0] * 1.03);
+  const pgTop = packU8(rgb[1] * 1.03);
+  const pbTop = packU8(rgb[2] * 1.03);
 
   let accU = 0;
   for (let i = 0; i < n; i++) {
@@ -1716,64 +1826,64 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
   const wallResMat = new THREE.MeshStandardMaterial({
     map: textures.wallResNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.90 : 0.82,
-    metalness: 0.02,
+    roughness: isIlus ? 0.91 : 0.84,
+    metalness: 0.01,
   });
   const wallCommMat = new THREE.MeshStandardMaterial({
     map: textures.wallCommNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.48 : 0.30,
-    metalness: 0.22,
+    roughness: isIlus ? 0.72 : 0.58,
+    metalness: 0.08,
   });
   const wallCivicMat = new THREE.MeshStandardMaterial({
     map: textures.wallCivicNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.84 : 0.74,
-    metalness: 0.05,
+    roughness: isIlus ? 0.88 : 0.80,
+    metalness: 0.03,
   });
   const roofTileMat = new THREE.MeshStandardMaterial({
     map: textures.roofTileNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.86 : 0.78,
-    metalness: 0.03,
+    roughness: isIlus ? 0.88 : 0.80,
+    metalness: 0.02,
     side: THREE.DoubleSide,
   });
   const roofRibMat = new THREE.MeshStandardMaterial({
     map: textures.roofRibNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.62 : 0.48,
-    metalness: 0.28,
+    roughness: isIlus ? 0.72 : 0.60,
+    metalness: 0.16,
     side: THREE.DoubleSide,
   });
   const roofDeckMat = new THREE.MeshStandardMaterial({
     map: textures.roofDeckNeutral,
     vertexColors: true,
-    roughness: isIlus ? 0.92 : 0.86,
-    metalness: 0.04,
+    roughness: isIlus ? 0.94 : 0.88,
+    metalness: 0.02,
     side: THREE.DoubleSide,
   });
   const turfPadMat = new THREE.MeshStandardMaterial({
     map: textures.grass || null,
     vertexColors: true,
-    roughness: 0.92,
-    metalness: 0.02,
+    roughness: 0.94,
+    metalness: 0.01,
   });
 
   // Materials for batched near-camera 3D recessed openings, frames & shophouse canopies
   const glazingMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: isIlus ? 0.32 : 0.18,
-    metalness: 0.32,
+    roughness: isIlus ? 0.34 : 0.22,
+    metalness: 0.24,
   });
   const frameMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: isIlus ? 0.84 : 0.74,
-    metalness: 0.05,
+    roughness: isIlus ? 0.88 : 0.80,
+    metalness: 0.03,
   });
   const awningMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: isIlus ? 0.76 : 0.64,
-    metalness: 0.10,
+    roughness: isIlus ? 0.82 : 0.72,
+    metalness: 0.06,
   });
 
   const frameGeo = getRecessFrameGeo();
@@ -1782,15 +1892,15 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
 
   const wallMats = [wallResMat, wallCommMat, wallCivicMat];
   const allMats = [
-    { mat: wallResMat, ilusR: 0.90, realR: 0.82 },
-    { mat: wallCommMat, ilusR: 0.48, realR: 0.30 },
-    { mat: wallCivicMat, ilusR: 0.84, realR: 0.74 },
-    { mat: roofTileMat, ilusR: 0.86, realR: 0.78 },
-    { mat: roofRibMat, ilusR: 0.62, realR: 0.48 },
-    { mat: roofDeckMat, ilusR: 0.92, realR: 0.86 },
-    { mat: glazingMat, ilusR: 0.32, realR: 0.18 },
-    { mat: frameMat, ilusR: 0.84, realR: 0.74 },
-    { mat: awningMat, ilusR: 0.76, realR: 0.64 },
+    { mat: wallResMat, ilusR: 0.91, realR: 0.84 },
+    { mat: wallCommMat, ilusR: 0.72, realR: 0.58 },
+    { mat: wallCivicMat, ilusR: 0.88, realR: 0.80 },
+    { mat: roofTileMat, ilusR: 0.88, realR: 0.80 },
+    { mat: roofRibMat, ilusR: 0.72, realR: 0.60 },
+    { mat: roofDeckMat, ilusR: 0.94, realR: 0.88 },
+    { mat: glazingMat, ilusR: 0.34, realR: 0.22 },
+    { mat: frameMat, ilusR: 0.88, realR: 0.80 },
+    { mat: awningMat, ilusR: 0.82, realR: 0.72 },
   ];
 
   // 1. Partition every building into 1,000 m x 1,000 m spatial chunks (NO cap!)
@@ -1916,13 +2026,13 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       if (isTwoTierComm) {
         const podiumTop = groundY + 4.2;
         const shaftRing = offsetRing(ring, -0.65);
-        pushExtrudedWalls(wComm, ring, sinkY, podiumTop, 16, 14, style.wallColor, 0.80, 1.04);
+        pushExtrudedWalls(wComm, ring, sinkY, podiumTop, 16, 14, style.wallColor, 0.72, 0.99);
         pushCorniceBand(wComm, ring, podiumTop, 0.34, 0.55, style.wallColor);
-        pushExtrudedWalls(wComm, shaftRing, podiumTop, topY, 16, 14, style.wallColor, 0.88, 1.06);
+        pushExtrudedWalls(wComm, shaftRing, podiumTop, topY, 16, 14, style.wallColor, 0.82, 1.00);
         pushCorniceBand(wComm, shaftRing, topY - 0.14, 0.28, 0.26, style.wallColor);
         roofRing = shaftRing;
       } else if (effKind === 'ruko') {
-        pushExtrudedWalls(wComm, ring, sinkY, topY, 15, 13, style.wallColor, 0.80, 1.06);
+        pushExtrudedWalls(wComm, ring, sinkY, topY, 15, 13, style.wallColor, 0.72, 1.00);
         // Prominent ground-floor shophouse arcade cornice band
         if (topY > groundY + 4.2) {
           pushCorniceBand(wComm, ring, groundY + 3.45, 0.28, 0.42, style.wallColor);
@@ -1932,7 +2042,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
         }
         pushCorniceBand(wComm, ring, topY - 0.14, 0.28, 0.26, style.wallColor);
       } else if (effKind === 'civic') {
-        pushExtrudedWalls(wCivic, ring, sinkY, topY, 14, 10.5, style.wallColor, 0.80, 1.06);
+        pushExtrudedWalls(wCivic, ring, sinkY, topY, 14, 10.5, style.wallColor, 0.72, 1.00);
         // Structured multi-story institutional plinth & cornice rhythm
         pushCorniceBand(wCivic, ring, groundY + 0.55, 0.32, 0.16, style.wallColor);
         for (let cy = groundY + 3.55; cy < topY - 1.2; cy += 3.55) {
@@ -1940,7 +2050,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
         }
         pushCorniceBand(wCivic, ring, topY - 0.16, 0.30, 0.32, style.wallColor);
       } else {
-        pushExtrudedWalls(wRes, ring, sinkY, topY, 12, 9, style.wallColor, 0.80, 1.06);
+        pushExtrudedWalls(wRes, ring, sinkY, topY, 12, 9, style.wallColor, 0.72, 1.00);
         if (h >= 7.0) {
           pushCorniceBand(wRes, ring, topY - 0.14, 0.24, 0.20, style.wallColor);
         }

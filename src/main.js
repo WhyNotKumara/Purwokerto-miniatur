@@ -20,10 +20,29 @@ import { buildTerrainGroup } from './world/terrain-engine.js';
 import { buildRiverBridges, buildRiverChannels } from './world/river-channels.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const INITIAL_HOUR = 7.75; // 07:45 PAGI crisp morning architectural shadows
+const INITIAL_HOUR = 9.75; // 09:45 PAGI crisp short daytime architectural shadows
+const PRESET_TAN_HALF_FOV = Math.tan((28 * Math.PI) / 360);
 
 // Stream active v0.1 districts in detailing order (Purwokerto Timur first, Dukuhwaluh last)
 const STREAM_ORDER = ACTIVE_DISTRICT_SLUGS;
+
+function makeObliquePreset(target, azimuthDeg, elevDeg, halfH, shadows = true) {
+  const dist = Math.max(380, halfH / PRESET_TAN_HALF_FOV);
+  const elevRad = (elevDeg * Math.PI) / 180;
+  const azRad = (azimuthDeg * Math.PI) / 180;
+  const dy = dist * Math.sin(elevRad);
+  const horiz = dist * Math.cos(elevRad);
+  return {
+    pos: [
+      target[0] + horiz * Math.sin(azRad),
+      target[1] + dy,
+      target[2] + horiz * Math.cos(azRad),
+    ],
+    target,
+    halfH,
+    shadows,
+  };
+}
 
 function computeActiveBounds(districts, marginM = 250) {
   let minX = Infinity;
@@ -134,63 +153,41 @@ function computePresetCamera(presetId, sampler) {
 
   switch (presetId) {
     case 'alun':
-      // Close oblique over Alun-alun Purwokerto + Masjid Agung Baitussalam + Pendopo Si Panji
-      return {
-        pos: [-160, alunY + 290, 420],
-        target: [-510, alunY + 10, 15],
-        shadows: true,
-      };
+      // 48 deg oblique ortho maquette framing Alun-alun Purwokerto + Masjid Agung + Pendopo Si Panji
+      return makeObliquePreset([-510, alunY + 10, 15], 40, 48, 195, true);
     case 'rita':
-      // Northeast view towards the actual mall signage over the north entrance.
-      return {
-        pos: [-319, ritaY + 146, -48],
-        target: [-465, ritaY + 14, 185],
-        shadows: true,
-      };
+      // 47 deg NE oblique framing Rita SuperMall north entrance, signage, tower & open rear road
+      return makeObliquePreset([-465, ritaY + 14, 185], 148, 47, 115, true);
     case 'dukuhwaluh':
-      return {
-        pos: [4440, umpY + 119, -1020],
-        target: [4232, umpY + 18, -1123],
-        shadows: true,
-      };
+      // 47 deg ESE oblique framing Kampus I UMP, Tower 10 Lantai & Masjid K.H. Ahmad Dahlan
+      return makeObliquePreset([4232, umpY + 18, -1123], 62, 47, 140, true);
     case 'unsoed':
-      return {
-        pos: [1070, unsoedY + 70, -2028],
-        target: [1244, unsoedY + 6, -2118],
-        shadows: true,
-      };
+      // 46 deg WSW oblique framing Rektorat Unsoed & koridor Jl. HR Bunyamin
+      return makeObliquePreset([1244, unsoedY + 6, -2118], -62, 46, 110, true);
     case 'alun-slamet':
-      // Looking north over Alun-alun & Pendopo with full Gunung Slamet summit peak framed cleanly
+      // Looking north over Alun-alun & Pendopo with full Gunung Slamet summit peak framed cleanly in both Ortho & Persp
       return {
-        pos: [-360, alunY + 260, 820],
-        target: [-620, alunY + 340, -1950],
+        pos: [-220, alunY + 1520, 6200],
+        target: [-540, alunY + 1220, -6000],
+        halfH: 3044,
         shadows: true,
       };
     case 'teratai':
-      return {
-        pos: [220, terY + 320, 1210],
-        target: [-210, terY + 48, 795],
-        shadows: true,
-      };
+      // 46 deg SE oblique framing Menara Pandang Teratai (114 m) & Jl. Bung Karno
+      return makeObliquePreset([-210, terY + 42, 795], 45, 46, 175, true);
     case 'stasiun':
-      return {
-        pos: [-940, staY + 270, -210],
-        target: [-1365, staY + 10, -555],
-        shadows: true,
-      };
+      // 48 deg SE oblique framing Stasiun Purwokerto, skybridge & active rail lines
+      return makeObliquePreset([-1365, staY + 10, -555], 50, 48, 190, true);
     case 'gor':
-      // Mode Cerah oblique framing Stadion Gelora Satria + Gerbang Utama Jl. Prof. Dr. Suharso + Gedung Sasana Krida Raga
-      return {
-        pos: [2095, gorY + 265, -495],
-        target: [1768, gorY + 10, -915],
-        shadows: true,
-      };
+      // 48 deg SE oblique framing Stadion Gelora Satria + Gerbang Utama Jl. Prof. Dr. Suharso + Sasana Krida Raga
+      return makeObliquePreset([1768, gorY + 10, -915], 38, 48, 195, true);
     case 'overview':
     default:
-      // Wide oblique 5-region panorama showing all active urban/campus districts + Gunung Slamet north backdrop
+      // Wide oblique 5-region panorama showing all 5 active urban/campus districts + Gunung Slamet north backdrop
       return {
-        pos: [1850, 7200, 19600],
-        target: [-250, 920, -3600],
+        pos: [3200, 13400, 20000],
+        target: [300, 1250, -8800],
+        halfH: 7827,
         shadows: false,
       };
   }
@@ -258,12 +255,13 @@ async function boot() {
   const bespokeShapes = await bespokeRes.json();
 
   setProgress(24, 'Membangun terrain Copernicus, Gunung Slamet & tekstur prosedural...');
-  const textures = createProceduralTextures();
+  const maxAniso = engine.getMaxAnisotropy();
+  const textures = createProceduralTextures(maxAniso);
   sampler = createTerrainSampler(terrainData, ELEVATION_SCALE);
   const riverRig = buildRiverChannels(worldIndex.spine?.waterways || [], sampler, textures,
     DEFAULT_VISUAL_MODE, worldIndex.spine?.riverAreas || []);
   const bridges = worldIndex.spine?.bridges || [];
-  terrainRig = buildTerrainGroup(terrainData, worldIndex, sampler, DEFAULT_VISUAL_MODE, riverRig.cuts);
+  terrainRig = buildTerrainGroup(terrainData, worldIndex, sampler, DEFAULT_VISUAL_MODE, riverRig.cuts, maxAniso);
   engine.scene.add(terrainRig.group);
   engine.scene.add(riverRig.group, buildRiverBridges(bridges, sampler));
 
@@ -279,14 +277,15 @@ async function boot() {
   });
   engine.scene.add(outerLandmarkRig.group);
 
-  cloudRig = buildMiniatureClouds(sampler);
-  cloudRig.update(0, engine.getSunDirection(), currentPreset === 'overview');
-  engine.scene.add(cloudRig.group);
-
-  // Default hero camera: Alun-alun Purwokerto oblique miniature diorama
+  // Default hero camera: Alun-alun Purwokerto 48 deg orthographic miniature diorama
   const hero = computePresetCamera('alun', sampler);
   engine.setShadowsEnabled(hero.shadows);
-  engine.flyTo(hero.pos, hero.target, 0);
+  engine.flyTo(hero.pos, hero.target, 0, hero.halfH);
+
+  cloudRig = buildMiniatureClouds(sampler);
+  cloudRig.setWeather(engine.getWeather(), lastNightAmt);
+  cloudRig.update(0, engine.getSunDirection(), currentPreset === 'overview', engine.getViewHalfH());
+  engine.scene.add(cloudRig.group);
 
   const updateAllLod = (targetPos) => {
     for (const rig of districtRigs.values()) {
@@ -317,6 +316,7 @@ async function boot() {
     if (landmarkRig) landmarkRig.setDuskGlow(nightAmt);
     if (outerLandmarkRig) outerLandmarkRig.setDuskGlow(nightAmt);
     if (pwtTimurLandmarkRig) pwtTimurLandmarkRig.setDuskGlow(nightAmt);
+    if (pilotStreetRig?.setDuskGlow) pilotStreetRig.setDuskGlow(nightAmt);
     if (cloudRig) cloudRig.setWeather(engine.getWeather(), nightAmt);
     syncCanvasGrade();
   };
@@ -325,6 +325,7 @@ async function boot() {
     worldIndex,
     initialMode: DEFAULT_VISUAL_MODE,
     initialHour: INITIAL_HOUR,
+    initialProjection: engine.getProjectionMode(),
     onModeChange(mode) {
       const nightAmt = engine.setVisualMode(mode);
       tiltShift.setMode(mode);
@@ -354,7 +355,7 @@ async function boot() {
       engine.setShadowsEnabled(p.shadows);
       applyPresetVisibility(presetId);
       updateAllLod(new THREE.Vector3(p.target[0], p.target[1], p.target[2]));
-      engine.flyTo(p.pos, p.target, 700);
+      engine.flyTo(p.pos, p.target, 700, p.halfH);
     },
     onToggleDistrict(slug, visible) {
       districtVisible.set(slug, visible);
@@ -376,9 +377,11 @@ async function boot() {
     },
   });
 
+  hud.setProjectionUi(engine.getProjectionMode());
   hud.setPresetUi(currentPreset);
   applyPresetVisibility(currentPreset);
 
+  const startNow = performance.now();
   window.__PURWOKERTOSIM_READY = false;
   window.__PURWOKERTOSIM_API = {
     getMode: () => engine.getVisualMode(),
@@ -399,7 +402,15 @@ async function boot() {
       const p = computePresetCamera(id, sampler);
       engine.setShadowsEnabled(p.shadows);
       applyPresetVisibility(id);
-      engine.flyTo(p.pos, p.target, 0);
+      engine.flyTo(p.pos, p.target, 0, p.halfH);
+      if (cloudRig) {
+        cloudRig.update(
+          (performance.now() - startNow) * 0.001,
+          engine.getSunDirection(),
+          currentPreset === 'overview',
+          engine.getViewHalfH()
+        );
+      }
       updateAllLod(engine.getControls().target);
       engine.render();
       hud.updateLabels(engine.getCamera(), sampler, THREE, engine.getControls().target);
@@ -415,11 +426,21 @@ async function boot() {
       applyTimeEffects(engine.setTimeHour(h));
       engine.render();
     },
+    getProjection: () => engine.getProjectionMode(),
     setProjection: (p) => {
       hud.setProjectionUi(p);
       engine.setProjection(p);
+      if (cloudRig) {
+        cloudRig.update(
+          (performance.now() - startNow) * 0.001,
+          engine.getSunDirection(),
+          currentPreset === 'overview',
+          engine.getViewHalfH()
+        );
+      }
       engine.render();
     },
+    getRendererInfo: () => engine.getRendererInfo(),
     getStats: () => ({
       totalBuildings,
       totalTrees,
@@ -435,8 +456,7 @@ async function boot() {
     }),
   };
 
-  let lastNow = performance.now();
-  const startNow = lastNow;
+  let lastNow = startNow;
   function animate(now) {
     const dt = (now - lastNow) * 0.001;
     lastNow = now;
@@ -450,7 +470,12 @@ async function boot() {
       pilotStreetRig.updateVehicles((now - startNow) * 0.001);
     }
     if (cloudRig) {
-      cloudRig.update((now - startNow) * 0.001, engine.getSunDirection(), currentPreset === 'overview');
+      cloudRig.update(
+        (now - startNow) * 0.001,
+        engine.getSunDirection(),
+        currentPreset === 'overview',
+        engine.getViewHalfH()
+      );
     }
     engine.update(now);
     const tgt = engine.getControls().target;
@@ -540,8 +565,9 @@ async function boot() {
       }
       loadedUrbanCount += 1;
       if (loadedUrbanCount === URBAN_CORE_SLUGS.size && !pilotStreetRig) {
-        pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges);
+        pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges, maxAniso);
         pilotStreetRig.group.visible = currentPreset !== 'overview';
+        pilotStreetRig.setDuskGlow?.(lastNightAmt);
         engine.scene.add(pilotStreetRig.group);
       }
     }
@@ -551,8 +577,9 @@ async function boot() {
 
   // Fallback if fewer than 4 urban districts existed in world-index.json
   if (!pilotStreetRig) {
-    pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges);
+    pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges, maxAniso);
     pilotStreetRig.group.visible = currentPreset !== 'overview';
+    pilotStreetRig.setDuskGlow?.(lastNightAmt);
     engine.scene.add(pilotStreetRig.group);
   }
 

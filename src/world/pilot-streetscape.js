@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { hashString, mulberry32 } from '../core/math.js';
 
 /**
- * Purwokerto civic streetscape accents & animated transit vehicles:
- *   1. Crisp white zebra crosswalks flush with asphalt on all 4 sides of Alun-alun Purwokerto
- *      (yLift = 0.48 m + polygonOffset).
- *   2. Authentic Purwokerto procedural miniature vehicles grounded cleanly at yLift = 0.38 m:
+ * Purwokerto civic streetscape accents, lighting & animated transit vehicles:
+ *   1. Crisp anisotropic white zebra crosswalks & stop lines flush with asphalt
+ *      around Alun-alun Purwokerto and Purwokerto Timur (yLift = 0.48 m + polygonOffset).
+ *   2. Civic streetlamps (PJU) & intersection traffic signals with subtle selective
+ *      HDR emissive luminance ONLY on lamp bulbs & active traffic-signal lenses.
+ *   3. Authentic Purwokerto procedural miniature vehicles grounded cleanly at yLift = 0.38 m:
  *      - Bus Trans Banyumas (blue/white livery)
  *      - Angkot Purwokerto (turquoise/cream)
  *      - Miniature private cars
@@ -14,6 +16,88 @@ import { hashString, mulberry32 } from '../core/math.js';
  * Does NOT duplicate roads, sidewalks, rivers, ballast, or trees (handled across all 6 districts
  * by district-builder.js). ZERO Math.random, ZERO external transit brands.
  */
+
+function sanitizeAnisotropy(maxAnisotropy = 16) {
+  const val = Number(maxAnisotropy);
+  return Number.isFinite(val) ? Math.max(1, val) : 16;
+}
+
+function createCrosswalkMarkingTexture(maxAnisotropy = 16) {
+  const rng = mulberry32(hashString('crosswalk-thermoplastic-v1'));
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Crisp matte thermoplastic road marking paint (strictly below 1.22 bloom threshold)
+  ctx.fillStyle = '#f0eee7';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle asphalt aggregate micro-grit showing through paint for HD architectural crispness
+  for (let i = 0; i < 4200; i++) {
+    ctx.fillStyle = rng() > 0.55 ? 'rgba(255,254,250,0.08)' : 'rgba(46,50,56,0.12)';
+    ctx.fillRect(rng() * 512, rng() * 512, 2, 2);
+  }
+  // Fine brushed road-paint edge wear along perimeter
+  ctx.fillStyle = 'rgba(40,44,50,0.18)';
+  ctx.fillRect(0, 0, 512, 6);
+  ctx.fillRect(0, 506, 512, 6);
+  ctx.fillRect(0, 0, 6, 512);
+  ctx.fillRect(506, 0, 6, 512);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = sanitizeAnisotropy(maxAnisotropy);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildStreetlampPoleGeo() {
+  const pos = [], norm = [], col = [];
+  // Concrete plinth collar + slim charcoal PJU steel post (height 6.4 m)
+  pushColoredBox(pos, norm, col, 0, 0.24, 0, 0.34, 0.48, 0.34, '#6e7276');
+  pushColoredBox(pos, norm, col, 0, 3.35, 0, 0.17, 6.10, 0.17, '#343a42');
+  // Cantilevered horizontal mast arm extending over carriageway (+Z)
+  pushColoredBox(pos, norm, col, 0, 6.26, 0.72, 0.12, 0.12, 1.48, '#383f48');
+  // Cobra-head luminaire housing cap above emitter bulb
+  pushColoredBox(pos, norm, col, 0, 6.32, 1.48, 0.34, 0.11, 0.54, '#2a3038');
+  return finalizeColoredGeo(pos, norm, col);
+}
+
+function buildStreetlampBulbGeo() {
+  const pos = [], norm = [], col = [];
+  // Recessed LED luminaire diffuser lens directly beneath cobra-head housing
+  pushColoredBox(pos, norm, col, 0, 6.23, 1.48, 0.24, 0.08, 0.40, '#fff4d8');
+  return finalizeColoredGeo(pos, norm, col);
+}
+
+function buildTrafficSignalPoleGeo() {
+  const pos = [], norm = [], col = [];
+  // Plinth + slim steel mast + overhead cantilever arm extending along +Z over lane
+  pushColoredBox(pos, norm, col, 0, 0.25, 0, 0.38, 0.50, 0.38, '#6a6e72');
+  pushColoredBox(pos, norm, col, 0, 2.75, 0, 0.20, 4.90, 0.20, '#2e343b');
+  pushColoredBox(pos, norm, col, 0, 5.10, 0.96, 0.14, 0.14, 1.98, '#323840');
+  // Vertical traffic-signal housing box facing oncoming traffic along +X / -X
+  pushColoredBox(pos, norm, col, 0, 4.62, 1.90, 0.28, 0.96, 0.36, '#1d2227');
+  pushColoredBox(pos, norm, col, 0, 5.12, 1.90, 0.44, 0.06, 0.38, '#242930');
+  // Unlit center amber lens backdrop on both traffic-facing sides (+X / -X)
+  pushColoredBox(pos, norm, col, 0.15, 4.62, 1.90, 0.04, 0.18, 0.18, '#1a1d20');
+  pushColoredBox(pos, norm, col, -0.15, 4.62, 1.90, 0.04, 0.18, 0.18, '#1a1d20');
+  return finalizeColoredGeo(pos, norm, col);
+}
+
+function buildTrafficSignalLensGeo(yCenter) {
+  const pos = [], norm = [], col = [];
+  // Compact glowing LED signal lens facing oncoming traffic along +X / -X
+  pushColoredBox(pos, norm, col, 0.16, yCenter, 1.90, 0.06, 0.18, 0.18, '#ffffff');
+  pushColoredBox(pos, norm, col, -0.16, yCenter, 1.90, 0.06, 0.18, 0.18, '#ffffff');
+  return finalizeColoredGeo(pos, norm, col);
+}
 
 function pushColoredBox(pos, norm, col, cx, cy, cz, w, h, d, hex) {
   const c = new THREE.Color(hex);
@@ -199,13 +283,16 @@ function joinRailWays(ways) {
 }
 
 /**
- * Builds crisp Alun-alun zebra crosswalks (yLift = 0.48 m) + deterministic animated
- * Purwokerto vehicles (Trans Banyumas, Angkot, Cars, 5-car KAI train) at yLift = 0.38 m.
+ * Builds crisp anisotropic zebra crosswalks (yLift = 0.48 m), civic streetlamps &
+ * intersection traffic signals, plus deterministic animated Purwokerto vehicles
+ * (Trans Banyumas, Angkot, Cars, 5-car KAI train) at yLift = 0.38 m.
  */
-export function buildPilotStreetscape(arterialRoads = [], railLines = [], sampler, bridges = []) {
+export function buildPilotStreetscape(arterialRoads = [], railLines = [], sampler, bridges = [], maxAnisotropy = 16) {
   const group = new THREE.Group();
   group.name = 'pilot-streetscape';
   const rng = mulberry32(hashString('purwokertosim-streetscape-v2'));
+  const aniso = sanitizeAnisotropy(maxAnisotropy);
+  const crosswalkTex = createCrosswalkMarkingTexture(aniso);
 
   // -------------------------------------------------------------------------
   // 1. Zebra Crosswalks around ALL 4 sides of Alun-alun Purwokerto (yLift = 0.48 m)
@@ -214,6 +301,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   //    West: Jl. Masjid (Masjid Baitussalam), East: Jl. Pengadilan
   // -------------------------------------------------------------------------
   const cwPos = [];
+  const cwUv = [];
   const crosswalkDefs = [
     // [cx, cz, dirX, dirZ, stripeCount, stripeLen]
     // dir = axis along which stripes repeat (street direction); perp = crossing width
@@ -247,14 +335,19 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
         ax, y, az, bx, y, bz, cxp, y, czp,
         ax, y, az, cxp, y, czp, dxp, y, dzp
       );
+      cwUv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
     }
   }
 
   const cwGeo = new THREE.BufferGeometry();
   cwGeo.setAttribute('position', new THREE.Float32BufferAttribute(cwPos, 3));
+  cwGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cwUv, 2));
   cwGeo.computeVertexNormals();
-  const cwMat = new THREE.MeshBasicMaterial({
+  const cwMat = new THREE.MeshStandardMaterial({
+    map: crosswalkTex,
     color: '#f5f3ec',
+    roughness: 0.78,
+    metalness: 0.02,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: 0,
@@ -262,6 +355,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   });
   const cwMesh = new THREE.Mesh(cwGeo, cwMat);
   cwMesh.name = 'alun-alun-zebra-crosswalks';
+  cwMesh.receiveShadow = true;
   group.add(cwMesh);
 
   // -------------------------------------------------------------------------
@@ -272,7 +366,8 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   //     - Crisp stop lines on both incoming left-hand approach lanes.
   // -------------------------------------------------------------------------
   const pwtCwPos = [];
-  const pushOrientedQuad = (arr, cx, cz, ux, uz, halfLenU, halfLenV, yLift) => {
+  const pwtCwUv = [];
+  const pushOrientedQuad = (arr, uvArr, cx, cz, ux, uz, halfLenU, halfLenV, yLift) => {
     const vx = -uz;
     const vz = ux;
     const y = sampler.getTerrainHeight(cx, cz) + yLift;
@@ -288,6 +383,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
       ax, y, az, bx, y, bz, cxp, y, czp,
       ax, y, az, cxp, y, czp, dxp, y, dzp
     );
+    uvArr.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
   };
 
   // [cx, cz, roadTangentX, roadTangentZ, roadWidthM, stripeCount, stripeLenM]
@@ -319,7 +415,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     const half = (count - 1) * 0.5;
     for (let i = 0; i < count; i++) {
       const off = (i - half) * pitch;
-      pushOrientedQuad(pwtCwPos, cx + lx * off, cz + lz * off, tx, tz, sLen * 0.5, halfStripeW, 0.48);
+      pushOrientedQuad(pwtCwPos, pwtCwUv, cx + lx * off, cz + lz * off, tx, tz, sLen * 0.5, halfStripeW, 0.48);
     }
     // Left-hand approach stop lines 2.1 m upstream of crosswalk on both travel directions
     const stopDist = sLen * 0.5 + 2.1;
@@ -327,14 +423,14 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     const laneCenterOff = laneHalfW + 0.22;
     // Direction +tangent stops at -stopDist on +left side
     pushOrientedQuad(
-      pwtCwPos,
+      pwtCwPos, pwtCwUv,
       cx - tx * stopDist + lx * laneCenterOff,
       cz - tz * stopDist + lz * laneCenterOff,
       tx, tz, 0.24, laneHalfW, 0.48
     );
     // Direction -tangent stops at +stopDist on -left side
     pushOrientedQuad(
-      pwtCwPos,
+      pwtCwPos, pwtCwUv,
       cx + tx * stopDist - lx * laneCenterOff,
       cz + tz * stopDist - lz * laneCenterOff,
       tx, tz, 0.24, laneHalfW, 0.48
@@ -343,10 +439,179 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
 
   const pwtCwGeo = new THREE.BufferGeometry();
   pwtCwGeo.setAttribute('position', new THREE.Float32BufferAttribute(pwtCwPos, 3));
+  pwtCwGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pwtCwUv, 2));
   pwtCwGeo.computeVertexNormals();
   const pwtCwMesh = new THREE.Mesh(pwtCwGeo, cwMat);
   pwtCwMesh.name = 'purwokerto-timur-zebra-crosswalks';
+  pwtCwMesh.receiveShadow = true;
   group.add(pwtCwMesh);
+
+  // -------------------------------------------------------------------------
+  // 1c. Civic Streetlamps (PJU) & Intersection Traffic Signals
+  //     Selective HDR emissive luminance ONLY on lamp bulbs & active signal lenses
+  //     (moderate warm bulbs by day -> >1.25 at dusk/night; crisp pinpoint LEDs on signals)
+  // -------------------------------------------------------------------------
+  const lampPlacements = []; // { x, z, rotY }
+  const addLampLine = (pts, spacingM, armSideSign) => {
+    const poly = compilePolyline(pts, 20);
+    if (!poly) return;
+    const count = Math.max(2, Math.floor(poly.totalLen / spacingM));
+    for (let i = 0; i <= count; i++) {
+      const d = (i + 0.5) * (poly.totalLen / (count + 1));
+      const s = samplePolylineDist(poly, d);
+      // armSideSign = +1 points +Z mast arm to left of travel; -1 to right
+      const rotY = s.ang + armSideSign * (Math.PI * 0.5);
+      lampPlacements.push({ x: s.x, z: s.z, rotY });
+    }
+  };
+  // Alun-alun Purwokerto 4 sidewalk edges (mast arms reach outward over bounding streets)
+  addLampLine([[-533, -20.5], [-421, -20.5]], 32, 1);  // North curb (Jl. Kabupaten)
+  addLampLine([[-533, 98.5], [-421, 86.0]], 32, -1);  // South curb (Jl. Jend. Soedirman)
+  addLampLine([[-535, -14], [-535, 94]], 34, -1);     // West curb (Jl. Masjid)
+  addLampLine([[-420, -14], [-420, 82]], 34, 1);      // East curb (Jl. Pengadilan)
+  // Jl. Jend. Soedirman (Alun-alun / Rita SuperMall corridor)
+  addLampLine([[-645, 125.5], [-315, 66.5]], 38, -1);
+  addLampLine([[-645, 144.5], [-315, 84.5]], 38, 1);
+  // Purwokerto Timur — Jl. Prof. Dr. Soeharso (GOR Satria frontage)
+  addLampLine([[1570, -769.2], [1778, -753.8], [2170, -716.4]], 38, -1);
+  addLampLine([[1570, -759.2], [1778, -743.8], [2170, -706.4]], 38, 1);
+  // Purwokerto Timur — Jl. Jend. Sudirman timur (Pasar Wage corridor) & Jl. Kombas
+  addLampLine([[1340, 394.8], [1728, 387.2], [1995, 379.6]], 40, -1);
+  addLampLine([[1340, 409.2], [1728, 401.8], [1995, 394.2]], 40, 1);
+  addLampLine([[1085, -96.2], [1309, -84.2], [1535, -94.0]], 42, -1);
+
+  // Verified major urban intersections: [x, z, rotY (arm +Z over carriageway), isGreen]
+  const signalPlacements = [
+    // Alun-alun SW & SE corners (Jl. Jend. Soedirman)
+    [-542.5, 114.0, 0.22, true],
+    [-420.5, 83.5, 0.22, true],
+    // Simpang Kebondalem (4-way junction)
+    [1058.5, -104.5, -Math.PI * 0.5, false],
+    [1057.2, -84.2, Math.PI, true],
+    [1041.8, -86.2, Math.PI * 0.5, false],
+    [1043.2, -106.2, 0, true],
+    // Jl. Jend. Sudirman timur × Jl. MT Haryono
+    [1839.2, 384.2, 0, true],
+    [1856.2, 384.0, -Math.PI * 0.5, false],
+    [1856.2, 400.2, Math.PI, true],
+    // Jl. Prof. Dr. Soeharso × Jl. Dr. Soeparno
+    [2178.2, -704.2, Math.PI * 0.5, false],
+    [2178.8, -717.8, 0, true],
+    [2192.2, -703.2, Math.PI, true],
+  ];
+
+  const fixturePoleMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.72,
+    metalness: 0.34,
+  });
+  const lampBulbMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d8',
+    emissive: '#ffca72',
+    emissiveIntensity: 0.58,
+    roughness: 0.28,
+    metalness: 0.02,
+  });
+  const signalGreenMat = new THREE.MeshStandardMaterial({
+    color: '#d4ffe2',
+    emissive: '#38e882',
+    emissiveIntensity: 1.34,
+    roughness: 0.22,
+    metalness: 0.02,
+  });
+  const signalRedMat = new THREE.MeshStandardMaterial({
+    color: '#ffd8d0',
+    emissive: '#ff4f3b',
+    emissiveIntensity: 1.34,
+    roughness: 0.22,
+    metalness: 0.02,
+  });
+
+  const fixtureDummy = new THREE.Object3D();
+  if (lampPlacements.length > 0) {
+    const lampPoleInst = new THREE.InstancedMesh(buildStreetlampPoleGeo(), fixturePoleMat, lampPlacements.length);
+    const lampBulbInst = new THREE.InstancedMesh(buildStreetlampBulbGeo(), lampBulbMat, lampPlacements.length);
+    lampPoleInst.name = 'streetscape-pju-poles';
+    lampBulbInst.name = 'streetscape-pju-bulbs';
+    lampPoleInst.castShadow = false;
+    lampPoleInst.receiveShadow = true;
+    lampBulbInst.castShadow = false;
+    lampBulbInst.receiveShadow = false;
+    for (let i = 0; i < lampPlacements.length; i++) {
+      const lp = lampPlacements[i];
+      const ly = sampler.getTerrainHeight(lp.x, lp.z) + 0.22;
+      fixtureDummy.position.set(lp.x, ly, lp.z);
+      fixtureDummy.rotation.set(0, lp.rotY, 0);
+      fixtureDummy.scale.set(1, 1, 1);
+      fixtureDummy.updateMatrix();
+      lampPoleInst.setMatrixAt(i, fixtureDummy.matrix);
+      lampBulbInst.setMatrixAt(i, fixtureDummy.matrix);
+    }
+    lampPoleInst.instanceMatrix.needsUpdate = true;
+    lampBulbInst.instanceMatrix.needsUpdate = true;
+    group.add(lampPoleInst, lampBulbInst);
+  }
+
+  const greenSignals = signalPlacements.filter((s) => s[3]);
+  const redSignals = signalPlacements.filter((s) => !s[3]);
+  if (signalPlacements.length > 0) {
+    const sigPoleInst = new THREE.InstancedMesh(buildTrafficSignalPoleGeo(), fixturePoleMat, signalPlacements.length);
+    sigPoleInst.name = 'streetscape-traffic-signal-poles';
+    sigPoleInst.castShadow = false;
+    sigPoleInst.receiveShadow = true;
+    for (let i = 0; i < signalPlacements.length; i++) {
+      const [sx, sz, sRot] = signalPlacements[i];
+      const sy = sampler.getTerrainHeight(sx, sz) + 0.22;
+      fixtureDummy.position.set(sx, sy, sz);
+      fixtureDummy.rotation.set(0, sRot, 0);
+      fixtureDummy.scale.set(1, 1, 1);
+      fixtureDummy.updateMatrix();
+      sigPoleInst.setMatrixAt(i, fixtureDummy.matrix);
+    }
+    sigPoleInst.instanceMatrix.needsUpdate = true;
+    group.add(sigPoleInst);
+
+    if (greenSignals.length > 0) {
+      const sigGreenInst = new THREE.InstancedMesh(buildTrafficSignalLensGeo(4.32), signalGreenMat, greenSignals.length);
+      sigGreenInst.name = 'streetscape-traffic-signal-green';
+      for (let i = 0; i < greenSignals.length; i++) {
+        const [sx, sz, sRot] = greenSignals[i];
+        const sy = sampler.getTerrainHeight(sx, sz) + 0.22;
+        fixtureDummy.position.set(sx, sy, sz);
+        fixtureDummy.rotation.set(0, sRot, 0);
+        fixtureDummy.scale.set(1, 1, 1);
+        fixtureDummy.updateMatrix();
+        sigGreenInst.setMatrixAt(i, fixtureDummy.matrix);
+      }
+      sigGreenInst.instanceMatrix.needsUpdate = true;
+      group.add(sigGreenInst);
+    }
+    if (redSignals.length > 0) {
+      const sigRedInst = new THREE.InstancedMesh(buildTrafficSignalLensGeo(4.92), signalRedMat, redSignals.length);
+      sigRedInst.name = 'streetscape-traffic-signal-red';
+      for (let i = 0; i < redSignals.length; i++) {
+        const [sx, sz, sRot] = redSignals[i];
+        const sy = sampler.getTerrainHeight(sx, sz) + 0.22;
+        fixtureDummy.position.set(sx, sy, sz);
+        fixtureDummy.rotation.set(0, sRot, 0);
+        fixtureDummy.scale.set(1, 1, 1);
+        fixtureDummy.updateMatrix();
+        sigRedInst.setMatrixAt(i, fixtureDummy.matrix);
+      }
+      sigRedInst.instanceMatrix.needsUpdate = true;
+      group.add(sigRedInst);
+    }
+  }
+
+  function setDuskGlow(nightAmt = 0) {
+    const n = Math.max(0, Math.min(1, Number(nightAmt) || 0));
+    // Moderate warm PJU bulbs by day (0.58), climbing cleanly above bloom threshold (1.22) at dusk/night (1.68)
+    lampBulbMat.emissiveIntensity = 0.58 + n * 1.10;
+    // Active traffic-signal LEDs stay gently luminous by day (1.34) and softly brighter at dusk/night (1.70)
+    signalGreenMat.emissiveIntensity = 1.34 + n * 0.36;
+    signalRedMat.emissiveIntensity = 1.34 + n * 0.36;
+  }
 
   // -------------------------------------------------------------------------
   // 2. Compile Arterial Road & Rail Polylines (constant-speed arc-length)
@@ -454,7 +719,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   const busInst = busItems.length
     ? new THREE.InstancedMesh(
         buildTransBanyumasBusGeo(),
-        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.46 }),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.54, metalness: 0.08 }),
         busItems.length
       )
     : null;
@@ -467,7 +732,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   const angkotInst = angkotItems.length
     ? new THREE.InstancedMesh(
         buildAngkotGeo(),
-        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.48 }),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.56, metalness: 0.08 }),
         angkotItems.length
       )
     : null;
@@ -480,7 +745,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   const carInst = carItems.length
     ? new THREE.InstancedMesh(
         buildCarGeo(),
-        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.44 }),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.52, metalness: 0.08 }),
         carItems.length
       )
     : null;
@@ -501,7 +766,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   const trainInst = mainRail
     ? new THREE.InstancedMesh(
         buildKaiTrainCarGeo(),
-        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.42 }),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.50, metalness: 0.10 }),
         trainCarCount
       )
     : null;
@@ -719,5 +984,13 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
 
   const vehicleCount = busItems.length + angkotItems.length + carItems.length + (trainInst ? trainCarCount : 0);
   const pedestrianCount = pedItems.length;
-  return { group, updateVehicles, vehicleCount, pedestrianCount };
+  return {
+    group,
+    updateVehicles,
+    setDuskGlow,
+    vehicleCount,
+    pedestrianCount,
+    lampCount: lampPlacements.length,
+    signalCount: signalPlacements.length,
+  };
 }

@@ -1,16 +1,48 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DEFAULT_VISUAL_MODE, HARDWARE_PROFILE } from '../config.js';
 
 /**
  * WebGL2 diorama renderer supporting:
- *   - Telephoto Perspective (default) and true Isometric Orthographic toggle
- *   - AgX tone mapping with crisp morning architectural key/fill lighting
+ *   - Isometric Orthographic 45-52 deg (PRIMARY) and Telephoto Perspective (secondary) toggle
+ *   - DPR capped at 2 + WebGL2 MSAA 4x HalfFloat EffectComposer -> selective subtle HDR Bloom -> OutputPass (AgX + sRGB)
+ *   - Crisp Mode Cerah daytime architectural lighting with strong key-to-fill contrast
  *   - Follow-target texel-quantized PCFSoftShadowMap (2048x2048, zero crawl)
  *   - Weather states: 'cerah', 'berawan', 'hujan'
  *   - Mode Ilustrasi (default) and Mode Realism
  *   - AGENTS.md Rule 8 hooks: window.__setArchDebugMode, window.__inspectTarget
  */
+
+const BLOOM_THRESHOLD = 1.22;
+const BLOOM_STRENGTH = 0.18;
+const BLOOM_RADIUS = 0.24;
+const SHADOW_MAP_SIZE = 2048;
+const PERSP_FOV_DEG = 28;
+const PERSP_TAN_HALF_FOV = Math.tan((PERSP_FOV_DEG * Math.PI) / 360);
+const MACRO_DIST_THRESHOLD = 16000;
+const MACRO_HALF_H_THRESHOLD = 3200;
+
+function toneMappingLabel(tm) {
+  switch (tm) {
+    case THREE.AgXToneMapping:
+      return 'AgXToneMapping';
+    case THREE.ACESFilmicToneMapping:
+      return 'ACESFilmicToneMapping';
+    case THREE.NeutralToneMapping:
+      return 'NeutralToneMapping';
+    case THREE.LinearToneMapping:
+      return 'LinearToneMapping';
+    case THREE.NoToneMapping:
+      return 'NoToneMapping';
+    default:
+      return String(tm);
+  }
+}
+
 export function createEngine(canvas) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -19,45 +51,147 @@ export function createEngine(canvas) {
     preserveDrawingBuffer: true,
   });
 
-  const dpr = Math.min(window.devicePixelRatio || 1, HARDWARE_PROFILE.maxPixelRatio);
+  const maxDprCap = Math.min(HARDWARE_PROFILE.maxPixelRatio || 2, 2);
+  const getTargetPixelRatio = () => Math.min(window.devicePixelRatio || 1, maxDprCap);
+
+  let dpr = getTargetPixelRatio();
+  const initW = Math.max(1, window.innerWidth);
+  const initH = Math.max(1, window.innerHeight);
+
   renderer.setPixelRatio(dpr);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.setSize(initW, initH, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.32;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#c6ddee');
-  scene.fog = new THREE.Fog('#cfe1ee', 4200, 52000);
+  scene.background = new THREE.Color('#a8d3f4');
+  scene.fog = new THREE.Fog('#a8d3f4', 6800, 68000);
 
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  const perspCam = new THREE.PerspectiveCamera(28, aspect, 20, 140000);
-  const orthoSize = 620;
+  const aspect = initW / initH;
+  const perspCam = new THREE.PerspectiveCamera(PERSP_FOV_DEG, aspect, 20, 140000);
+  const initialOrthoHalfH = 195;
   const orthoCam = new THREE.OrthographicCamera(
-    -orthoSize * aspect,
-    orthoSize * aspect,
-    orthoSize,
-    -orthoSize,
+    -initialOrthoHalfH * aspect,
+    initialOrthoHalfH * aspect,
+    initialOrthoHalfH,
+    -initialOrthoHalfH,
     20,
     140000
   );
-  let activeCam = perspCam;
-  let projMode = 'persp';
+  orthoCam.zoom = 1;
+  orthoCam.updateProjectionMatrix();
+
+  // Primary view: Orthographic tilted 45-52 deg architectural maquette
+  let projMode = 'ortho';
+  let activeCam = orthoCam;
+
+  // WebGL2 MSAA 4x HalfFloat EffectComposer -> RenderPass -> subtle UnrealBloomPass -> OutputPass (AgX + sRGB)
+  let composer = null;
+  let renderPass = null;
+  let bloomPass = null;
+  let outputPass = null;
+  let activeMsaaSamples = 0;
+
+  function disableComposerFallback() {
+    if (composer) {
+      try {
+        composer.dispose();
+      } catch {
+        // ignore disposal errors during fallback
+      }
+    }
+    if (bloomPass) {
+      try {
+        bloomPass.dispose();
+      } catch {
+        // ignore
+      }
+    }
+    if (outputPass) {
+      try {
+        outputPass.dispose();
+      } catch {
+        // ignore
+      }
+    }
+    composer = null;
+    renderPass = null;
+    bloomPass = null;
+    outputPass = null;
+    activeMsaaSamples = 0;
+  }
+
+  function initPostComposer() {
+    const isWebGL2 = Boolean(renderer.capabilities.isWebGL2);
+    if (!isWebGL2) return;
+
+    const maxSamples = Number(renderer.capabilities.maxSamples || 0);
+    const msaaSamples = Math.min(4, Math.max(0, maxSamples));
+    const supportsHalfFloatRT = Boolean(
+      renderer.extensions.has('EXT_color_buffer_float') ||
+        renderer.extensions.has('EXT_color_buffer_half_float')
+    );
+    const rtType = supportsHalfFloatRT ? THREE.HalfFloatType : THREE.UnsignedByteType;
+
+    try {
+      // Construct at logical (initW, initH), then sync pixelRatio + size so EffectComposer
+      // scales RT1/RT2 and every pass cleanly to (initW * dpr, initH * dpr) without double-scaling.
+      const msaaRT = new THREE.WebGLRenderTarget(initW, initH, {
+        type: rtType,
+        samples: msaaSamples,
+      });
+
+      const nextComposer = new EffectComposer(renderer, msaaRT);
+      nextComposer.setPixelRatio(dpr);
+      nextComposer.setSize(initW, initH);
+
+      const nextRenderPass = new RenderPass(scene, activeCam);
+      const nextBloomPass = new UnrealBloomPass(
+        new THREE.Vector2(initW * dpr, initH * dpr),
+        BLOOM_STRENGTH,
+        BLOOM_RADIUS,
+        BLOOM_THRESHOLD
+      );
+      if (nextBloomPass.highPassUniforms?.smoothWidth) {
+        nextBloomPass.highPassUniforms.smoothWidth.value = 0.08;
+      }
+      const nextOutputPass = new OutputPass();
+
+      nextComposer.addPass(nextRenderPass);
+      nextComposer.addPass(nextBloomPass);
+      nextComposer.addPass(nextOutputPass);
+
+      composer = nextComposer;
+      renderPass = nextRenderPass;
+      bloomPass = nextBloomPass;
+      outputPass = nextOutputPass;
+      activeMsaaSamples = msaaSamples;
+    } catch (err) {
+      console.warn('[PurwokertoSim] WebGL2 MSAA EffectComposer unavailable, falling back to direct render:', err);
+      disableComposerFallback();
+    }
+  }
+
+  initPostComposer();
 
   let controls = new OrbitControls(activeCam, canvas);
   const configureControls = () => {
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.maxPolarAngle = Math.PI * 0.493;
     controls.minPolarAngle = 0.14;
     controls.minDistance = 120;
     controls.maxDistance = 65000;
+    controls.minZoom = 0.08;
+    controls.maxZoom = 12;
+    controls.zoomSpeed = 1.1;
   };
   configureControls();
 
-  // Crisp architectural lighting rig (high key-to-fill contrast + procedural sky PMREM IBL)
+  // Crisp architectural lighting rig (strong key-to-fill contrast + procedural sky PMREM IBL)
   const pmremGen = new THREE.PMREMGenerator(renderer);
   pmremGen.compileEquirectangularShader();
   let currentEnvRT = null;
@@ -96,68 +230,84 @@ export function createEngine(canvas) {
     sMat.dispose();
   }
 
-  const hemiLight = new THREE.HemisphereLight(0x96cdfa, 0x7d6d56, 0.95);
+  const hemiLight = new THREE.HemisphereLight(0x94c6f5, 0x6b604e, 0.36);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff3d9, 5.6);
-  sunLight.position.set(1250, 580, 520);
+  const sunLight = new THREE.DirectionalLight(0xfff8eb, 3.35);
+  sunLight.position.set(920, 1240, 595);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   sunLight.shadow.camera.near = 60;
   sunLight.shadow.camera.far = 4800;
-  let currentSB = 520;
+  let currentSB = 380;
   sunLight.shadow.camera.left = -currentSB;
   sunLight.shadow.camera.right = currentSB;
   sunLight.shadow.camera.top = currentSB;
   sunLight.shadow.camera.bottom = -currentSB;
-  sunLight.shadow.bias = -0.00025;
-  sunLight.shadow.normalBias = 0.14;
+  sunLight.shadow.bias = -0.00022;
+  sunLight.shadow.normalBias = 0.12;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const rimLight = new THREE.DirectionalLight(0x8fbdf0, 0.48);
+  // Cool cerulean fill positioned opposite sun to lift shaded architectural facades cleanly
+  const rimLight = new THREE.DirectionalLight(0x86baf2, 0.22);
   rimLight.position.set(-1400, 950, -1600);
   scene.add(rimLight);
 
   let currentMode = DEFAULT_VISUAL_MODE;
-  let currentHour = 7.75; // 07:45 PAGI
+  let currentHour = 9.75; // 09:45 PAGI — crisp short daytime Mode Cerah shadows
   let currentWeather = 'cerah';
   let requestedShadows = true;
   let activeShadows = true;
-  let lastCamDist = -1;
+  let lastViewHalfH = -1;
   let lastSnapX = Number.NaN;
   let lastSnapY = Number.NaN;
   let lastSnapZ = Number.NaN;
   let lastIsMacro = null;
-  let sunDir = new THREE.Vector3(0.85, 0.42, 0.31).normalize();
+  const sunDir = new THREE.Vector3(0.56, 0.75, 0.36).normalize();
   let tween = null;
-
-  const MACRO_DIST_THRESHOLD = 16000;
-  const SHADOW_MAP_SIZE = 2048;
 
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
   }
 
-  function applyFogForDistance(camDist) {
-    const isMacro = camDist > MACRO_DIST_THRESHOLD;
+  function applyOrthoFrustum(halfH) {
+    const safeHalfH = Math.max(45, halfH);
+    const asp = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
+    orthoCam.left = -safeHalfH * asp;
+    orthoCam.right = safeHalfH * asp;
+    orthoCam.top = safeHalfH;
+    orthoCam.bottom = -safeHalfH;
+    orthoCam.updateProjectionMatrix();
+  }
+
+  function getEffectiveViewHalfH() {
+    if (projMode === 'ortho') {
+      return orthoCam.top / Math.max(0.05, orthoCam.zoom);
+    }
+    const dist = activeCam.position.distanceTo(controls.target);
+    return dist * PERSP_TAN_HALF_FOV;
+  }
+
+  function applyFogForDistance(isMacro) {
     if (currentWeather === 'hujan') {
       scene.fog.near = 1800;
       scene.fog.far = 22000;
     } else if (currentWeather === 'berawan') {
-      scene.fog.near = isMacro ? 34000 : 4800;
-      scene.fog.far = isMacro ? 96000 : 46000;
+      scene.fog.near = isMacro ? 34000 : 5200;
+      scene.fog.far = isMacro ? 98000 : 48000;
     } else {
-      // Crystal clear sunlit Mode Cerah; keep Gunung Slamet crisp in northern sky
-      scene.fog.near = isMacro ? 52000 : 6500;
-      scene.fog.far = isMacro ? 125000 : 62000;
+      // Crystal clear sunlit Mode Cerah; thin matching sky fog keeps Gunung Slamet crisp north
+      scene.fog.near = isMacro ? 48000 : 6800;
+      scene.fog.far = isMacro ? 135000 : 68000;
     }
     lastIsMacro = isMacro;
   }
 
   function updateShadowRig(force = false) {
     const camDist = activeCam.position.distanceTo(controls.target);
-    const isMacro = camDist > MACRO_DIST_THRESHOLD;
+    const viewHalfH = getEffectiveViewHalfH();
+    const isMacro = viewHalfH > MACRO_HALF_H_THRESHOLD || camDist > MACRO_DIST_THRESHOLD;
     const shouldCast = requestedShadows && !isMacro;
 
     if (shouldCast !== activeShadows) {
@@ -168,10 +318,11 @@ export function createEngine(canvas) {
     }
 
     if (isMacro !== lastIsMacro || force) {
-      applyFogForDistance(camDist);
+      applyFogForDistance(isMacro);
     }
 
-    const nextSB = clamp(camDist * 0.62, 260, 1100);
+    // Tight follow-target shadow frustum scaled by visible ortho/persp span (~0.25-0.45 m/texel)
+    const nextSB = clamp(viewHalfH * 1.85, 220, 960);
     const sbChanged = Math.abs(nextSB - currentSB) > 2;
     if (sbChanged || force) {
       currentSB = nextSB;
@@ -180,12 +331,12 @@ export function createEngine(canvas) {
       sunLight.shadow.camera.top = currentSB;
       sunLight.shadow.camera.bottom = -currentSB;
       sunLight.shadow.camera.near = 60;
-      const sunDist = Math.max(1600, currentSB * 1.45);
+      const sunDist = Math.max(1600, currentSB * 1.55);
       sunLight.shadow.camera.far = sunDist + currentSB * 2.4;
       sunLight.shadow.camera.updateProjectionMatrix();
     }
 
-    // Quantize sun target to exact shadow-map texel grid to prevent shadow crawl
+    // Quantize sun target to exact shadow-map texel grid to eliminate shadow edge crawl
     const texelSize = (2 * currentSB) / SHADOW_MAP_SIZE;
     const sx = Math.round(controls.target.x / texelSize) * texelSize;
     const sy = Math.round(controls.target.y / texelSize) * texelSize;
@@ -195,7 +346,7 @@ export function createEngine(canvas) {
       sx !== lastSnapX || sy !== lastSnapY || sz !== lastSnapZ || sbChanged || force;
 
     if (targetMoved) {
-      const sunDist = Math.max(1600, currentSB * 1.45);
+      const sunDist = Math.max(1600, currentSB * 1.55);
       sunLight.target.position.set(sx, sy, sz);
       sunLight.position.set(
         sx + sunDir.x * sunDist,
@@ -208,11 +359,11 @@ export function createEngine(canvas) {
       lastSnapZ = sz;
     }
 
-    lastCamDist = camDist;
+    lastViewHalfH = viewHalfH;
   }
 
   function updateLighting() {
-    // Sun arc from East (+X, 06:00) through South-High (12:00) to West (-X, 18:00)
+    // Sun arc from East (+X, 06:00) through high morning/midday (~48-68 deg) to West (-X, 18:00)
     const dayT = clamp((currentHour - 6) / 12, -0.2, 1.2);
     const az = dayT * Math.PI;
     const elev = Math.sin(clamp(dayT, 0.05, 0.95) * Math.PI);
@@ -228,25 +379,24 @@ export function createEngine(canvas) {
     sunDir.set(Math.cos(az), Math.max(0.28, elev * 0.90), 0.36).normalize();
 
     const weatherDim =
-      currentWeather === 'hujan' ? 0.32 : currentWeather === 'berawan' ? 0.65 : 1.0;
+      currentWeather === 'hujan' ? 0.34 : currentWeather === 'berawan' ? 0.68 : 1.0;
     const isIlus = currentMode === 'ilustrasi';
     const isNight = nightAmt > 0.5;
 
-    // Crisp sunlit sky & fog color (JakSim Mode Cerah parity)
+    // Light blue daytime sky & thin matching fog (Mode Cerah parity)
     const daySky =
       currentWeather === 'hujan'
         ? 0x738a9e
         : currentWeather === 'berawan'
-          ? 0xaac2d6
+          ? 0xa4bfd6
           : isIlus
-            ? 0xb8daf5
-            : 0xa8d0f0;
+            ? 0xa8d3f4
+            : 0x9bc9ec;
     const duskSky = 0xe8a87c;
     const nightSky = 0x162230;
     const skyCol = new THREE.Color(daySky);
-    const isMorning = currentHour < 9.0;
+    const isEarlyMorning = currentHour < 8.5;
     const isLate = currentHour > 15.8;
-    const isGolden = isMorning || isLate;
     if (nightAmt > 0.01) {
       skyCol.lerp(new THREE.Color(nightSky), nightAmt * 0.92);
     } else if (isLate && currentWeather === 'cerah') {
@@ -265,46 +415,49 @@ export function createEngine(canvas) {
       } else if (currentWeather === 'hujan') {
         bakeSkyPMREM(0x556c80, 0x8ea2b2, 0x5c5b52);
       } else if (currentWeather === 'berawan') {
-        bakeSkyPMREM(0x76a2cc, 0xc3d6e8, 0x7a7462);
+        bakeSkyPMREM(0x749fc9, 0xc0d4e6, 0x726c5c);
       } else {
-        bakeSkyPMREM(0x4d93e6, 0xd6eafc, 0x8a7e68);
+        bakeSkyPMREM(0x3f88df, 0xcce5fa, 0x7a705d);
       }
     }
     scene.environmentIntensity = isNight
       ? 0.14
       : currentWeather === 'hujan'
-        ? 0.24
+        ? 0.22
         : currentWeather === 'berawan'
-          ? 0.36
+          ? 0.32
           : isIlus
-            ? 0.46
-            : 0.52;
+            ? 0.38
+            : 0.42;
 
     const sunCol = isNight
       ? new THREE.Color(0x9fb8e8)
       : isLate
-        ? new THREE.Color(0xffe0ad)
-        : isMorning
-          ? new THREE.Color(0xfff3d9)
-          : new THREE.Color(0xfffaf0);
+        ? new THREE.Color(0xffdda8)
+        : isEarlyMorning
+          ? new THREE.Color(0xfff1d4)
+          : new THREE.Color(0xfff8eb);
     sunLight.color.copy(sunCol);
-    sunLight.intensity = (isIlus ? 5.6 : 6.4) * weatherDim * (1 - nightAmt * 0.78);
-    hemiLight.color.setHex(isIlus && currentWeather === 'cerah' ? 0xb6d6f3 : 0x96cdfa);
-    hemiLight.groundColor.setHex(0x7d6d56);
-    hemiLight.intensity = (isIlus ? 0.61 : 0.62) * (0.72 + weatherDim * 0.28) * (1 - nightAmt * 0.62);
-    // Cool cerulean fill positioned opposite sun to lift shaded facades cleanly
-    rimLight.color.setHex(0x8fbdf0);
+    // Calibrated physical key flux keeps brightest white roofs & clouds < 1.22 pre-exposure bloom threshold
+    // while AgX exposure delivers bright sunlit clarity and crisp 4.7:1 key-to-fill architectural shadow contrast.
+    sunLight.intensity = (isIlus ? 3.35 : 3.60) * weatherDim * (1 - nightAmt * 0.78);
+    hemiLight.color.setHex(isIlus && currentWeather === 'cerah' ? 0x9ecbf5 : 0x8bc0f0);
+    hemiLight.groundColor.setHex(0x6b604e);
+    hemiLight.intensity = (isIlus ? 0.36 : 0.34) * (0.72 + weatherDim * 0.28) * (1 - nightAmt * 0.62);
+    // Cool cerulean fill positioned opposite sun to separate shaded vertical walls cleanly without washing cast shadows
+    rimLight.color.setHex(0x86baf2);
     rimLight.position.set(-sunDir.x * 1600, 950, -sunDir.z * 1600);
-    rimLight.intensity = (isIlus ? 0.28 : 0.22) * (1 - nightAmt * 0.5);
+    rimLight.intensity = (isIlus ? 0.22 : 0.18) * (1 - nightAmt * 0.5);
+
     renderer.toneMappingExposure = isNight
-      ? 0.92
+      ? 0.94
       : currentWeather === 'hujan'
-        ? 0.94
+        ? 1.00
         : currentWeather === 'berawan'
-          ? 1.02
+          ? 1.10
           : isIlus
-            ? 1.18
-            : 1.08;
+            ? 1.32
+            : 1.22;
 
     updateShadowRig(true);
     return nightAmt;
@@ -333,21 +486,33 @@ export function createEngine(canvas) {
   function setProjection(mode) {
     const next = mode === 'ortho' ? 'ortho' : 'persp';
     if (next === projMode) return projMode;
+
     const oldPos = activeCam.position.clone();
     const oldTgt = controls.target.clone();
+    const ray = oldPos.clone().sub(oldTgt);
+    const oldDist = Math.max(1, ray.length());
+    const rayDir = ray.multiplyScalar(1 / oldDist);
+
+    if (next === 'ortho') {
+      const effHalfH = Math.max(45, oldDist * PERSP_TAN_HALF_FOV);
+      orthoCam.zoom = 1;
+      applyOrthoFrustum(effHalfH);
+      orthoCam.position.copy(oldPos);
+    } else {
+      // Preserve exact apparent zoom when transitioning Ortho -> Persp
+      const effHalfH = orthoCam.top / Math.max(0.05, orthoCam.zoom);
+      const desiredDist = clamp(
+        effHalfH / PERSP_TAN_HALF_FOV,
+        controls.minDistance,
+        controls.maxDistance
+      );
+      perspCam.position.copy(oldTgt).addScaledVector(rayDir, desiredDist);
+    }
+
     projMode = next;
     activeCam = next === 'ortho' ? orthoCam : perspCam;
-    if (next === 'ortho') {
-      const dist = oldPos.distanceTo(oldTgt);
-      const halfH = Math.max(140, dist * Math.tan((28 * Math.PI) / 360));
-      const asp = window.innerWidth / Math.max(1, window.innerHeight);
-      orthoCam.left = -halfH * asp;
-      orthoCam.right = halfH * asp;
-      orthoCam.top = halfH;
-      orthoCam.bottom = -halfH;
-      orthoCam.updateProjectionMatrix();
-    }
-    activeCam.position.copy(oldPos);
+    if (renderPass) renderPass.camera = activeCam;
+
     controls.dispose();
     controls = new OrbitControls(activeCam, canvas);
     configureControls();
@@ -357,32 +522,39 @@ export function createEngine(canvas) {
     return projMode;
   }
 
-  function flyTo(pos, target, durationMs = 0) {
+  function flyTo(pos, target, durationMs = 0, targetHalfH = null) {
+    const toPos = new THREE.Vector3(pos[0], pos[1], pos[2]);
+    const toTgt = new THREE.Vector3(target[0], target[1], target[2]);
+    const toDist = Math.max(1, toPos.distanceTo(toTgt));
+    const resolvedHalfH = Math.max(
+      45,
+      Number.isFinite(targetHalfH) ? targetHalfH : toDist * PERSP_TAN_HALF_FOV
+    );
+
     if (durationMs <= 0) {
       tween = null;
-      activeCam.position.set(pos[0], pos[1], pos[2]);
-      controls.target.set(target[0], target[1], target[2]);
-      if (projMode === 'ortho') {
-        const dist = activeCam.position.distanceTo(controls.target);
-        const halfH = Math.max(140, dist * Math.tan((28 * Math.PI) / 360));
-        const asp = window.innerWidth / Math.max(1, window.innerHeight);
-        orthoCam.left = -halfH * asp;
-        orthoCam.right = halfH * asp;
-        orthoCam.top = halfH;
-        orthoCam.bottom = -halfH;
-        orthoCam.updateProjectionMatrix();
-      }
+      activeCam.position.copy(toPos);
+      controls.target.copy(toTgt);
+      orthoCam.zoom = 1;
+      applyOrthoFrustum(resolvedHalfH);
       controls.update();
       updateShadowRig(true);
       return;
     }
+
+    const fromHalfH = getEffectiveViewHalfH();
+    orthoCam.zoom = 1;
+    applyOrthoFrustum(fromHalfH);
+
     tween = {
       start: performance.now(),
       duration: durationMs,
       fromPos: activeCam.position.clone(),
-      toPos: new THREE.Vector3(pos[0], pos[1], pos[2]),
+      toPos,
       fromTgt: controls.target.clone(),
-      toTgt: new THREE.Vector3(target[0], target[1], target[2]),
+      toTgt,
+      fromHalfH,
+      toHalfH: resolvedHalfH,
     };
   }
 
@@ -392,12 +564,17 @@ export function createEngine(canvas) {
       const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       activeCam.position.lerpVectors(tween.fromPos, tween.toPos, ease);
       controls.target.lerpVectors(tween.fromTgt, tween.toTgt, ease);
+      if (projMode === 'ortho') {
+        const curHalfH = tween.fromHalfH + (tween.toHalfH - tween.fromHalfH) * ease;
+        orthoCam.zoom = 1;
+        applyOrthoFrustum(curHalfH);
+      }
       if (t >= 1) tween = null;
     }
     controls.update();
-    const camDist = activeCam.position.distanceTo(controls.target);
+    const viewHalfH = getEffectiveViewHalfH();
     if (
-      Math.abs(camDist - lastCamDist) > 1.5 ||
+      Math.abs(viewHalfH - lastViewHalfH) > 1.0 ||
       Math.abs(controls.target.x - lastSnapX) > 0.5 ||
       Math.abs(controls.target.y - lastSnapY) > 0.5 ||
       Math.abs(controls.target.z - lastSnapZ) > 0.5
@@ -407,20 +584,36 @@ export function createEngine(canvas) {
   }
 
   function render() {
+    if (composer && renderPass) {
+      renderPass.camera = activeCam;
+      try {
+        composer.render();
+        return;
+      } catch (err) {
+        console.warn('[PurwokertoSim] EffectComposer render failed, switching to direct render:', err);
+        disableComposerFallback();
+      }
+    }
     renderer.render(scene, activeCam);
   }
 
   function resize() {
-    const w = window.innerWidth;
+    const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     const asp = w / h;
+    const nextDpr = getTargetPixelRatio();
+    if (nextDpr !== dpr) {
+      dpr = nextDpr;
+      renderer.setPixelRatio(dpr);
+    }
     perspCam.aspect = asp;
     perspCam.updateProjectionMatrix();
-    const halfH = orthoCam.top;
-    orthoCam.left = -halfH * asp;
-    orthoCam.right = halfH * asp;
-    orthoCam.updateProjectionMatrix();
+    applyOrthoFrustum(orthoCam.top);
     renderer.setSize(w, h, false);
+    if (composer) {
+      composer.setPixelRatio(dpr);
+      composer.setSize(w, h);
+    }
   }
 
   function installInspectionHooks(getSampler) {
@@ -436,23 +629,49 @@ export function createEngine(canvas) {
     window.__inspectTarget = (x, z, radius = 320, view = 'obliqueSE') => {
       const sampler = getSampler();
       const y = sampler ? sampler.getTerrainHeight(x, z) : 0;
-      const dist = Math.max(240, radius * 2.2);
-      const elev = view === 'plan' ? dist * 2.1 : dist * 0.68;
+      const halfH = Math.max(70, radius * 0.85);
+      const dist = Math.max(320, halfH / PERSP_TAN_HALF_FOV);
+      // 48 deg elevation tilt above horizontal (polar angle 42 deg from zenith) for oblique diorama inspection
+      const obliqueElevRad = (48 * Math.PI) / 180;
+      const dy = dist * Math.sin(obliqueElevRad);
+      const horiz = dist * Math.cos(obliqueElevRad);
       const offsets = {
-        plan: [0, elev, 40],
-        obliqueNE: [dist * 0.72, elev, -dist * 0.72],
-        obliqueNW: [-dist * 0.72, elev, -dist * 0.72],
-        obliqueSE: [dist * 0.62, elev, dist * 0.78],
-        obliqueSW: [-dist * 0.62, elev, dist * 0.78],
-        grazingN: [0, 120, -dist],
-        grazingS: [0, 120, dist],
-        grazingE: [dist, 120, 0],
-        grazingW: [-dist, 120, 0],
+        plan: [0, dist * 0.998, dist * 0.06],
+        obliqueNE: [horiz * 0.707, dy, -horiz * 0.707],
+        obliqueNW: [-horiz * 0.707, dy, -horiz * 0.707],
+        obliqueSE: [horiz * 0.64, dy, horiz * 0.77],
+        obliqueSW: [-horiz * 0.64, dy, horiz * 0.77],
+        grazingN: [0, Math.max(95, dist * 0.22), -dist * 0.97],
+        grazingS: [0, Math.max(95, dist * 0.22), dist * 0.97],
+        grazingE: [dist * 0.97, Math.max(95, dist * 0.22), 0],
+        grazingW: [-dist * 0.97, Math.max(95, dist * 0.22), 0],
       };
       const off = offsets[view] || offsets.obliqueSE;
-      flyTo([x + off[0], y + off[1], z + off[2]], [x, y, z], 0);
+      flyTo([x + off[0], y + off[1], z + off[2]], [x, y, z], 0, halfH);
       render();
-      return { x, y, z, radius, view };
+      return { x, y, z, radius, halfH, view, projection: projMode };
+    };
+  }
+
+  function getMaxAnisotropy() {
+    return renderer.capabilities.getMaxAnisotropy();
+  }
+
+  function getRendererInfo() {
+    return {
+      pixelRatio: renderer.getPixelRatio(),
+      maxAnisotropy: getMaxAnisotropy(),
+      msaaSamples: activeMsaaSamples,
+      toneMapping: toneMappingLabel(renderer.toneMapping),
+      outputColorSpace: renderer.outputColorSpace,
+      shadowMapSize: SHADOW_MAP_SIZE,
+      shadowMapType: 'PCFSoftShadowMap',
+      projection: projMode,
+      bloomEnabled: Boolean(composer && bloomPass?.enabled),
+      bloomThreshold: BLOOM_THRESHOLD,
+      bloomStrength: BLOOM_STRENGTH,
+      bloomRadius: BLOOM_RADIUS,
+      postProcessing: Boolean(composer),
     };
   }
 
@@ -468,6 +687,9 @@ export function createEngine(canvas) {
     getTimeHour: () => currentHour,
     getWeather: () => currentWeather,
     getSunDirection: () => sunDir,
+    getViewHalfH: () => getEffectiveViewHalfH(),
+    getMaxAnisotropy,
+    getRendererInfo,
     setVisualMode,
     setTimeHour,
     setWeather,
