@@ -12,6 +12,45 @@ const bespoke = JSON.parse(fs.readFileSync(bespokeUrl));
 const campus = buildOuterLandmarks(bespoke, { getTerrainHeight: () => 90 }).group;
 campus.updateMatrixWorld(true);
 
+const spine = JSON.parse(fs.readFileSync(new URL('../public/data/world-index.json', import.meta.url))).spine;
+test('Jl. KH Ahmad Dahlan links Senopati, Nangka, both gate lanes and the Gatramas access at local zoom', async () => {
+  const { umpApproaches } = await import('../src/core/road-profile.js');
+  const road = umpApproaches(spine.roads).find(r => r.id === 'w277183434');
+  assert.equal(road.w, 8.5);
+  for (const id of ['w191344810', 'w193632657', 'w193632713', 'w193632714', 'w193632685']) {
+    const { p } = district.roads.find(r => r.id === id);
+    assert.ok(road.p.some((x, i, a) => !(i % 2) && [0, p.length - 2].some(j => p[j] === x && p[j + 1] === a[i + 1])), id);
+  }
+});
+
+test('The opposite frontage leaves the UMP carriageway and sidewalk open without editing source rings', async () => {
+  const { umpApproaches, umpFrontage } = await import('../src/core/road-profile.js');
+  const road = umpApproaches(spine.roads).find(r => r.id === 'w277183434');
+  const lot = district.buildings.find(b => b.id === 'w969877405');
+  const original = lot.r.slice();
+  const ring = umpFrontage(lot, road);
+  assert.deepEqual(lot.r, original);
+  assert.equal(ring.length, original.length);
+  for (let i = 0; i < ring.length; i += 2) {
+    assert.ok((4128.2 - ring[i]) * 0.612 + (-1369.4 - ring[i + 1]) * 0.791 > 5.85);
+  }
+});
+
+test('Simpang Dukuhwaluh has four left-side signals facing incoming traffic', async () => {
+  const { umpApproaches } = await import('../src/core/road-profile.js');
+  const { buildUmpJunction } = await import('../src/world/district-builder.js');
+  const roads = district.roads.concat(umpApproaches(spine.roads));
+  const junction = buildUmpJunction(roads, { getTerrainHeight: () => 90 });
+  const signals = junction.getObjectsByProperty('name', 'apill');
+  assert.equal(signals.length, 4);
+  for (const signal of signals) {
+    const toward = signal.getWorldDirection(new Vector3());
+    const delta = signal.position.clone().sub(new Vector3(3910, 90, -1194.5));
+    assert.ok(delta.dot(toward) > 8 && delta.z * toward.x - delta.x * toward.z > 4.25);
+    assert.equal(signal.children.filter(c => c.geometry.type === 'CylinderGeometry').length, 3);
+  }
+});
+
 test('Gerbang utama UMP spans the mapped access with an open vehicle bay', () => {
   const gate = campus.getObjectByName('gerbang-utama-ump');
   assert.ok(gate, 'missing campus gate');
@@ -24,6 +63,18 @@ test('Gerbang utama UMP spans the mapped access with an open vehicle bay', () =>
     const beam = new Raycaster(new Vector3(x1, 98.6, z1), direction, 0, 16);
     assert.ok(beam.intersectObject(gate).length > 0);
   }
+});
+
+test('The gate follows the highway and the office faces north behind the name garden', () => {
+  const gate = campus.getObjectByName('gerbang-utama-ump');
+  const office = campus.getObjectByName('kantor-pusat-ump');
+  const north = office.getWorldDirection(new Vector3());
+  assert.ok(north.z < -0.999);
+  const garden = gate.localToWorld(new Vector3(17.3, 0, -3.5));
+  assert.ok(garden.z < office.position.z && Math.abs(garden.x - office.position.x) < 4);
+  const direction = gate.getWorldDirection(new Vector3());
+  assert.ok(direction.dot(new Vector3(-7.2, 0, -9.3).normalize()) > 0.999);
+  assert.ok(new Vector3(4128.2, 0, -1369.4).sub(gate.position).dot(direction) > 6);
 });
 
 test('Kantor Pusat has a three-storey frontage on the L-shaped campus lot', () => {

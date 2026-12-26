@@ -1,3 +1,4 @@
+import { umpFrontage } from '../core/road-profile.js';
 import * as THREE from 'three';
 import { HARDWARE_PROFILE } from '../config.js';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
@@ -1908,6 +1909,7 @@ function pickBuildingStyle(b, effKind, aspectRatio, canGable, h, n, area, isTwoT
  */
 export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilustrasi') {
   const slug = districtData.slug || 'district';
+  const umpRoad = slug === 'dukuhwaluh' && districtData.roads.find(r => r.id === 'w277183434');
   const isPwtTimur = slug === 'purwokerto-timur';
   const isPwtBarat = slug === 'purwokerto-barat';
   const isPwtUtara = slug === 'purwokerto-utara';
@@ -2060,7 +2062,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
         continue;
       }
 
-      const ring = ensureOutwardRing(b.r);
+      const ring = ensureOutwardRing(umpRoad ? umpFrontage(b, umpRoad) : b.r);
       if (!ring) continue;
 
       // OSM tagging anomaly w867542264 ("running field" in Mersi, 8,430 m2):

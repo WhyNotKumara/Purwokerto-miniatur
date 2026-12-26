@@ -12,6 +12,7 @@ import { createTiltShiftController } from './post/tilt-shift.js';
 import { createHud } from './ui/hud.js';
 import { createProceduralTextures } from './world/building-kit.js';
 import { buildBaseSpineGroup, buildDistrictLayer } from './world/district-builder.js';
+import { umpApproaches } from './core/road-profile.js';
 import { buildAlunAlunLandmarks, buildPurwokertoTimurLandmarks } from './world/landmarks/alun-alun-landmarks.js';
 import { buildPurwokertoBaratLandmarks } from './world/landmarks/purwokerto-barat-landmarks.js';
 import { buildOuterLandmarks } from './world/landmarks/outer-landmarks.js';
@@ -543,6 +544,7 @@ async function boot() {
         }
       : rawPayload;
 
+    if (d.slug === 'dukuhwaluh') payload.roads = payload.roads.concat(umpApproaches(worldIndex.spine.roads));
     terrainRig.stampDistrictData(payload);
     const rig = buildDistrictLayer(payload, sampler, textures, engine.getVisualMode());
     rig.group.visible = districtVisible.get(d.slug) !== false;

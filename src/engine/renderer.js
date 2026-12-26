@@ -626,7 +626,7 @@ export function createEngine(canvas) {
       render();
       return { ok: true, mode };
     };
-    window.__inspectTarget = (x, z, radius = 320, view = 'obliqueSE') => {
+    window.__inspectTarget = (x, z, radius = 320, view = 'obliqueSE', zoom = 1) => {
       const sampler = getSampler();
       const y = sampler ? sampler.getTerrainHeight(x, z) : 0;
       const halfH = Math.max(22, radius * 0.85);
@@ -637,6 +637,8 @@ export function createEngine(canvas) {
       const horiz = dist * Math.cos(obliqueElevRad);
       const offsets = {
         plan: [0, dist * 0.998, dist * 0.06],
+        obliqueN: [0, dy, -horiz],
+        obliqueS: [0, dy, horiz],
         obliqueNE: [horiz * 0.707, dy, -horiz * 0.707],
         obliqueNW: [-horiz * 0.707, dy, -horiz * 0.707],
         obliqueSE: [horiz * 0.64, dy, horiz * 0.77],
@@ -648,6 +650,8 @@ export function createEngine(canvas) {
       };
       const off = offsets[view] || offsets.obliqueSE;
       flyTo([x + off[0], y + off[1], z + off[2]], [x, y, z], 0, halfH);
+      orthoCam.zoom = zoom;
+      orthoCam.updateProjectionMatrix();
       render();
       return { x, y, z, radius, halfH, view, projection: projMode };
     };

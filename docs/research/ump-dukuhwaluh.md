@@ -26,7 +26,7 @@ Status provenance kompleks: **`verified`** (nama, alamat, koordinat, daftar aset
   - `dukuhwaluh.json` → jalan akses kampus yang terpetakan:
     - Jalan utama internal ganda arah utara–selatan: `w193632671` & `w193632709` (`service`, lebar `3 m`, `x ≈ 4174–4186`, `z ≈ -1107` s.d. `-1245`).
     - Dua *roundabout* internal: utara `w193632679` (`[4171.7..4200.4, -1078.7..-1107.2]`) dan selatan `w193632738` (`[4166.4..4198.7, -1243.8..-1275.8]`).
-    - Akses timur dari koridor Jl. KH. Ahmad Dahlan: `w658318456` (`z ≈ -1198.5`, `x = 4254.9 → 4185.5`), `w193632716` (`z ≈ -1088.8`, `x = 4253.6 → 4172.0`).
+    - Akses timur terpisah dari gerbang utama: `w658318456` (`z ≈ -1198.5`, `x = 4254.9 → 4185.5`), `w193632716` (`z ≈ -1088.8`, `x = 4253.6 → 4172.0`).
     - Akses barat: `w803515406` (`Gang Kampus`, `x = 4073.8 → 4133.6, z ≈ -1203.1`), `w193632657` (`jalan nangka`), `w191344810` (`Jalan Senopati`, `secondary`, lebar `8.5 m`).
 - **Koordinat pembanding publik:**
   - `kemendikdasmen.go.id` mencatat koordinat UMP Dukuhwaluh **`-7.412394, 109.271769`** → proyeksi dunia PurwokertoSim **`XZ [4120.2, -1294.4]` m** (sekitar `158 m` barat-utara dari titik `w1320772638`, mengonfirmasi rentang blok kampus di Dukuhwaluh barat Jl. KH. Ahmad Dahlan).
@@ -68,7 +68,7 @@ Status provenance kompleks: **`verified`** (nama, alamat, koordinat, daftar aset
 
 ### Karakter Arsitektur & Signage (yang Terverifikasi)
 - **UMP Tower K.H. A.R. Fachruddin**: massa vertikal 10 lantai (`41,1 m` *rooftop*, `53,3 m` puncak), fasad kontemporer dengan kombinasi panel komposit & kaca, **biru/hijau/putih** sebagai nuansa kampus hijau modern (`ump.ac.id`).
-- **Gerbang utama Jl. KH. Ahmad Dahlan**: akses sentral Kampus I dari sisi timur (terhubung dengan `w658318456` / `w193632716`), dilengkapi papan nama resmi identitas universitas (`ump.ac.id`).
+- **Gerbang utama Jl. KH Ahmad Dahlan** berada di barat laut. Akses timur terpisah.
 - **Koridor sekitar**: area semi-urban dengan kepadatan tinggi kos mahasiswa, warung, dan ruko di sepanjang Jl. KH. Ahmad Dahlan, Jalan Senopati, dan Jalan Nangka (`06-wilayah-purwokerto-dukuhwaluh-baturraden.md`, `dukuhwaluh.json`).
 
 ---
@@ -112,7 +112,7 @@ Foto `#10`–`#13` dan `#18` Mei 2017 hanya digunakan untuk nama dan bentuk dasa
 
 ## Pemetaan tapak tahapan 4
 
-- Gerbang utama: portal di XZ `[4127.8, -1357.6]`, pada pasangan jalan masuk `w193632713` dan `w193632714` di utara-barat kampus. Foto satelit `#01` dan dua portal dari sisi luar/dalam `#03`/`#07` mendukung penyelarasan ini. `w658318456` adalah akses timur yang berbeda. Model berada beberapa meter ke dalam persil untuk membuka kedua jalur dan menghindari massa di tepi ekstrak; datum portal sentimeter dan geometri jalan depan yang hilang tetap `UNKNOWN`.
+- Gerbang utama: portal di XZ `[4127.8, -1357.6]`, pada pasangan jalan masuk `w193632713` dan `w193632714` di utara-barat kampus. Foto satelit `#01` dan dua portal dari sisi luar/dalam `#03`/`#07` mendukung penyelarasan ini. `w658318456` adalah akses timur yang berbeda. Model berada beberapa meter ke dalam persil untuk membuka kedua jalur dan menghindari massa di tepi ekstrak; datum portal sentimeter tetap `UNKNOWN`.
 - Masjid: tapak OSM `w211424676`, pusat `[4228.5, -1253.0]`, bentuk 24,2 × 23,9 m.
 - Tower: tapak OSM `w863181568`, pusat `[4231.9, -1115.3]`, bentuk 24 × 45 m.
 - Bundaran sisi Tower: `w193632679`, pusat kira-kira `[4186, -1093]`.
@@ -135,7 +135,7 @@ Foto `#10`–`#13` dan `#18` Mei 2017 hanya digunakan untuk nama dan bentuk dasa
 
 - Nama gedung `bahan/.../13-gedung-atap-limasan-parkir-motor-2017.jpg` tetap `UNKNOWN`.
 - Sisi belakang dan atap persis gedung kampus yang tidak terlihat dari foto 2026 tetap `UNKNOWN`.
-- `Jl. KH Ahmad Dahlan`, `Gang Masjid`, jalan internal `Anggrek/Kenanga/Cempaka/Yudhistira` tidak dipetakan pada ekstrak OSM lokal dan tidak dikarang sebagai jalan baru.
+- `Gang Masjid`, jalan internal `Anggrek/Kenanga/Cempaka/Yudhistira` tidak dipetakan pada ekstrak OSM lokal dan tidak dikarang sebagai jalan baru.
 - Pemetaan satu-ke-satu bangunan 2017 selain fasad yang terlihat dan tanpa tapak OSM tetap `UNKNOWN`; tidak ada signage penyewa tambahan yang dikarang.
 - Gedung Q dan nama gedung `#13` belum punya padanan tapak dan bukti fasad terkini. Foto `#04` Mei 2026 menguatkan fasad dan identitas Gedung Pendaftaran Mahasiswa Baru di sekitar Jl. Nangka, tetapi tapak OSM satu-ke-satu masih `UNKNOWN`. Bangunan-bangunan ini memakai massa generik yang sudah ada. [Brosur PMB 2025/2026](https://pmb.ump.ac.id/assets/files/brosur_pmb_2025_2026.pdf#page=6)
 - Warna tepi atap persis, detail panel dan tampak belakang Auditorium saat ini belum terlihat jelas dalam dokumentasi publik 2026. Nama dan operasi terkonfirmasi; ukurannya merupakan pendekatan foto atas.
@@ -145,3 +145,11 @@ Foto `#10`–`#13` dan `#18` Mei 2017 hanya digunakan untuk nama dan bentuk dasa
 - [Gerbang](../screenshots/b5-gerbang-ump.png), [Kantor Pusat](../screenshots/b5-kantor-pusat.png), [Serbaguna dan kolam](../screenshots/b5-serbaguna-kolam.png), [atap WE ARE UMP](../screenshots/b5-atap-we-are-ump.png), dan [hubungan Kantor Pusat–Serbaguna](../screenshots/b5-kantor-serbaguna-kolam.png).
 - [Gedung Prof. Baedhowi dari lapangan](../screenshots/b5-gedung-baedhowi.png), [Masjid](../screenshots/b5-masjid-ahmad-dahlan.png), [UMP Tower](../screenshots/b5-ump-tower.png), [masjid dan Tower](../screenshots/b5-masjid-dan-tower.png), [Auditorium dan lapangan](../screenshots/b5-auditorium-lapangan.png), dan [Fakultas Teknik dan Sains](../screenshots/b5-fakultas-teknik-sains.png).
 - [Dukuhwaluh dekat](../screenshots/b5-dukuhwaluh-dekat.png), [denah kampus](../screenshots/b5-denah-kampus.png), dan [Dukuhwaluh jauh](../screenshots/b5-dukuhwaluh-jauh.png).
+
+## Koreksi jalan dan orientasi UMP · 27 Desember 2026
+
+- Acuan utama di bahan/kampus-ump-unsoed/ump-dukuhwaluh, seri Mei 2026. Satelit #01 dan #02 memperlihatkan diagonal Senopati–KH Ahmad Dahlan, akses Nangka, arah Gatramas Raya dan posisi simpang terhadap kampus. Street View #03 dari jalan serta #07 dari dalam mengunci portal, bukaan berlapis paving, videotron kiri, taman nama dan totem kanan. #14 dari depan taman mengunci hubungan fasad dan papan nama. Pencarian foto dan satelit 27 Desember 2026 termasuk [Portal Purwokerto, 7 November 2025](https://portalpurwokerto.pikiran-rakyat.com/pendidikan/pr-1159774672/ump-kampus-muhammadiyah-di-purwokerto-tembus-peringkat-qs-asia-2026) tidak memberi citra bertanggal lebih kuat untuk geometri jalan atau lampu.
+- Ruas OSM w277183434 bernama Jalan Raya Karangsoka di jaringan ikhtisar. Bagian dari simpang sampai [4241.4, -1458.8] melewati alamat KH Ahmad Dahlan di #03. Render lokal memakai ulang lebar kelas 8,5 m, trotoar, garis bahu putih dan tengah kuning. Sambungan di titik OSM w193632657 (Nangka), w193632713/714 (gerbang), w193632685 (arah Gatramas, nama persis ruas UNKNOWN). Tidak ada gang tambahan. Kedalaman 43 tapak generik disesuaikan saat render agar sisi depan memberi ruang jalan dan trotoar. Batas fisik persil UNKNOWN. Inventaris tetap 3.363.
+- Simpang [3910, -1194.5] menyatukan w191344810 Senopati, w178418527 Sunan Bonang, w190006397 Raden Patah dan w277183434 arah UMP. [Bapenda Jateng, kegiatan 16 Juli 2025](https://website.bapenda.jatengprov.go.id/bapenda2025/public/p/2917/rabu%2C_16_juli_2025._kegiatan_sinergitas_pemeriksaan_kelengkapan_berkendara_) mengonfirmasi lokasi kegiatan di simpang. [Kajian historis simpang bersinyal UMP, 2014](https://jurnalnasional.ump.ac.id/index.php/Techno/article/view/69) hanya rujukan nama lengan dan riwayat APILL. Foto terkini dengan posisi kepala lampu terbaca tidak ditemukan. Posisi persis tiang, garis henti, pola cat dan fase UNKNOWN. Empat kepala statis di kiri arus datang memakai posisi standar. Zebra cross, median dan pulau simpang tidak terbukti sehingga tidak ditambah.
+- Portal sejajar garis dua akses, pos di tengah. Kantor tetap [4119, -1297], seluruh massa, atap, panel, kanopi, paving dan taman diputar ke -Z. Slamet berada di utara di luar bingkai dekat.
+- Bukti Cerah dari [jalan](../screenshots/ump-fix-jalan.png), [simpang](../screenshots/ump-fix-simpang.png), [utara](../screenshots/ump-fix-utara.png), [dalam kampus](../screenshots/ump-fix-dalam.png) dan [Kantor Pusat](../screenshots/ump-fix-pusat.png).

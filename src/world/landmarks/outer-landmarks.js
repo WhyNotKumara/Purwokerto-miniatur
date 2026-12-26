@@ -465,7 +465,7 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
 
     // Photo 05, 06 and 14: set-back glazing between the two stone wings.
     {
-      const office = place('kantor-pusat-ump', 4119, -1297, 2.34);
+      const office = place('kantor-pusat-ump', 4119, -1297, Math.PI);
       const wall = new THREE.MeshStandardMaterial({ color: '#e3d2b0', roughness: 0.89 });
       box(office, stoneDarkMat, 34, 1.3, 17.8, 0, -0.1, -1);
       box(office, wall, 31, 3.4, 15.3, 0, 2.17, -0.8);
@@ -509,9 +509,9 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
 
     // Both approach ways from Jl. KH Ahmad Dahlan straddle the guard post.
     {
-      const gate = place('gerbang-utama-ump', 4127.8, -1357.6, -2.65);
+      const gate = place('gerbang-utama-ump', 4127.8, -1357.6, Math.atan2(-7.2, -9.3));
       const blue = new THREE.MeshStandardMaterial({ color: '#267ac2', roughness: 0.68 });
-      box(gate, pavingMat, 23.5, 0.32, 8.6, 0, -0.11, 0);
+      box(gate, pavingMat, 22.4, 0.65, 12, 0, 0.04, -1.2);
       box(gate, blue, 23.8, 1.08, 1.22, 0, 8.65, 0);
       box(gate, whiteMat, 23.9, 0.18, 1.32, 0, 9.23, 0);
       sign(gate, 'UNIVERSITAS MUHAMMADIYAH PURWOKERTO', 0.56, umpYellowMat, 0, 8.37, 0.62);
@@ -557,12 +557,12 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
         }
       }
 
-      const displayX = -21.2, displayZ = 9.8;
-      box(gate, stoneDarkMat, 7.0, 0.56, 2.8, displayX, 0.28, displayZ);
-      box(gate, concreteMat, 6.3, 4.9, 1.15, displayX, 2.65, displayZ, 0.04);
-      box(gate, darkRecessMat, 6.2, 3.5, 0.56, displayX, 3.55, displayZ + 0.74);
+      const displayX = -17.6, displayZ = 1.6;
+      box(gate, stoneDarkMat, 5.0, 0.56, 1.95, displayX, 0.28, displayZ);
+      box(gate, concreteMat, 4.9, 4.9, 1.15, displayX, 2.65, displayZ, 0.04);
+      box(gate, darkRecessMat, 4.8, 3.5, 0.56, displayX, 3.55, displayZ + 0.74);
       const screen = new THREE.MeshStandardMaterial({ color: '#873b36', emissive: '#6b1e15', emissiveIntensity: 0.25 });
-      box(gate, screen, 5.74, 3.04, 0.15, displayX, 3.55, displayZ + 1.05);
+      box(gate, screen, 4.5, 3.04, 0.15, displayX, 3.55, displayZ + 1.05);
 
       box(gate, stoneDarkMat, 10.6, 2.04, 1.3, 17.3, 1.02, -3.2);
       sign(gate, 'UNIVERSITAS MUHAMMADIYAH', 0.42, umpYellowMat, 17.3, 1.13, -2.53);

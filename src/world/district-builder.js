@@ -648,6 +648,49 @@ const BROADLEAF_PALETTE = [
   '#498e35', '#2c6232', '#539438', '#225b2d',
 ];
 
+export function buildUmpJunction(roads, sampler) {
+  const group = new THREE.Group();
+  const asphalt = [], paint = [];
+  const dark = new THREE.MeshStandardMaterial({ color: '#222731' });
+  const pole = new THREE.BoxGeometry(0.18, 4.6, 0.18);
+  const head = new THREE.BoxGeometry(0.64, 1.78, 0.44);
+  const lens = new THREE.CylinderGeometry(0.22, 0.22, 0.12, 16).rotateX(Math.PI / 2);
+  const colors = [0xff2416, 0x916912, 0x14603c].map(color => new THREE.MeshBasicMaterial({ color }));
+  for (const r of roads) {
+    const p = r.p;
+    const start = p[0] === 3910 && p[1] === -1194.5;
+    if (!start && !(p.at(-2) === 3910 && p.at(-1) === -1194.5)) continue;
+    const [x, z] = start ? p.slice(2, 4) : p.slice(-4, -2);
+    const angle = Math.atan2(x - 3910, z + 1194.5);
+    const dx = Math.sin(angle), dz = Math.cos(angle);
+    // Distances outward from the common OSM node, left of the incoming driver.
+    const at = (along, left) => [3910 + along * dx - left * dz, -1194.5 + along * dz + left * dx];
+    pushTexturedRibbon(asphalt, [], [...at(-1, 0), ...at(12, 0)], roadWidth(r), 0.52, sampler, 18, null, 3);
+    pushTexturedRibbon(paint, [], [...at(11.5, 0.18), ...at(11.5, 3.98)], 0.48, 0.59, sampler);
+    const signal = new THREE.Group();
+    signal.name = 'apill';
+    const [sx, sz] = at(10.8, 4.83);
+    signal.position.set(sx, sampler.getTerrainHeight(sx, sz) + 0.2, sz);
+    signal.rotation.y = angle;
+    const post = new THREE.Mesh(pole, dark);
+    post.position.y = 2.3;
+    const housing = new THREE.Mesh(head, dark);
+    housing.position.set(0, 4, 0.27);
+    signal.add(post, housing);
+    colors.forEach((mat, i) => {
+      const light = new THREE.Mesh(lens, mat);
+      light.position.set(0, 4.55 - i * 0.55, 0.52);
+      signal.add(light);
+    });
+    group.add(signal);
+  }
+  if (asphalt.length) {
+    group.add(makeRibbonMesh(asphalt, [], new THREE.MeshStandardMaterial({ color: '#3b4149', side: THREE.DoubleSide }), 'simpang-dukuhwaluh'));
+    group.add(makeRibbonMesh(paint, [], new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide }), 'garis-henti'));
+  }
+  return group;
+}
+
 export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilustrasi') {
   const pal = PALETTE[mode] || PALETTE.ilustrasi;
   const isIlus = mode === 'ilustrasi';
@@ -656,6 +699,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const rng = mulberry32(hashString(`district-layer-v2:${slug}`));
   const group = new THREE.Group();
   group.name = `district-${slug}`;
+  if (slug === 'dukuhwaluh') group.add(buildUmpJunction(districtData.roads, sampler));
 
   // 1. ALL real OSM buildings partitioned into 1,000 m spatial chunks (NO cap!)
   const bldgRig = buildDistrictChunks(districtData, sampler, textures, mode);
@@ -673,6 +717,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const localRoadUv = [];
   const dashPos = [];
   const dashUv = [];
+  const yellow = [], yellowUv = [];
 
   for (const r of (districtData.roads || []).flatMap(roadsAroundMakam)) {
     if (!r.p || r.p.length < 4) continue;
@@ -703,6 +748,10 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       // Crisp dark-charcoal asphalt carriageway with shoulder lines
       pushTexturedRibbon(majorRoadPos, majorRoadUv, bridgeSurfacePath(r), rw, 0.34, sampler, 18, null, 34);
       if (r.junctionLane) continue;
+      if (r.id === 'w277183434') {
+        pushDashedCenterline(yellow, yellowUv, r.p, 4, 4, 0.24, 0.46, sampler);
+        continue;
+      }
       // Crisp dashed white centerlines calibrated by road hierarchy
       const lineW = c === 'trunk' || c === 'primary' ? 0.32 : c === 'secondary' ? 0.28 : 0.24;
       const dashLen = c === 'tertiary' ? 4.8 : 5.0;
@@ -770,6 +819,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const mrMesh = makeRibbonMesh(majorRoadPos, majorRoadUv, majorAsphaltMat, `roads-major-${slug}`, true);
   const lrMesh = makeRibbonMesh(localRoadPos, localRoadUv, localAsphaltMat, `roads-local-${slug}`, true);
   const dsMesh = makeRibbonMesh(dashPos, dashUv, dashMat, `roads-dashes-${slug}`, true);
+  if (yellow.length) group.add(makeRibbonMesh(yellow, yellowUv,
+    new THREE.MeshStandardMaterial({ color: '#ffca32', side: THREE.DoubleSide }), 'marka-ump'));
   if (swMesh) group.add(swMesh);
   if (mrMesh) group.add(mrMesh);
   if (lrMesh) group.add(lrMesh);
