@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { isDistrictActive } from '../../config.js';
 import { hashString, mulberry32 } from '../../core/math.js';
+import { campusGate, grahaWidyatama, stadiumTrack } from '../../core/unsoed-grendeng.js';
 import {
   extrudePolygonMesh,
   extrudePolygonRim,
   getShapeRing,
+  insetPolygonRing,
   make3DChannelSign,
   ringBounds,
 } from './alun-alun-landmarks.js';
@@ -62,6 +64,200 @@ function makeRoofDeckMaterial(textures) {
     color: textures?.roofDeckNeutral && !textures?.roofFlat ? '#9b9992' : '#d2d0c8',
     roughness: 0.88,
   });
+}
+
+export function buildUnsoedGrendeng(district, sampler, textures) {
+  const root = new THREE.Group();
+  root.name = 'landmarks-unsoed-grendeng';
+  const material = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.82 });
+  const ground = (x, z) => sampler.getTerrainHeight(x, z);
+  const cream = material('#ece2cb');
+  const stone = material('#484547');
+  const paving = material('#b9b1a2');
+  const gold = material('#dbb044');
+  const white = material('#f5eee1');
+  const red = material('#ad2831');
+  const bronze = material('#39342d');
+  const darkRoof = makeTileMaterial(textures, '#302d2a');
+  const glass = material('#52616b');
+
+  const gate = campusGate(district.roads);
+  if (gate) {
+    const group = new THREE.Group();
+    group.name = 'gerbang-lengkung-unsoed';
+    group.position.set(gate.x, ground(gate.x, gate.z), gate.z);
+    group.rotation.y = gate.angle;
+    root.add(group);
+    const band = (offset, width, depth, mat) => {
+      const section = new THREE.Shape();
+      const n = 40;
+      for (let i = 0; i <= n; i++) {
+        const x = gate.halfSpan * (2 * i / n - 1);
+        const y = gate.heightAt(x) + offset;
+        if (i === 0) section.moveTo(x, y);
+        else section.lineTo(x, y);
+      }
+      for (let i = n; i >= 0; i--) {
+        const x = gate.halfSpan * (2 * i / n - 1);
+        section.lineTo(x, gate.heightAt(x) + offset + width);
+      }
+      section.closePath();
+      addMesh(group, new THREE.ExtrudeGeometry(section, { depth, bevelEnabled: false }), mat, 0, 0, -depth / 2);
+    };
+    band(0, 1.2, 1.1, red);
+    band(0.27, 0.58, 1.17, white);
+    for (const side of [-1, 1]) {
+      addMesh(group, new THREE.BoxGeometry(2.25, 0.68, 3.1), paving, side * 18.7, 0.34, 0);
+      addMesh(group, new THREE.BoxGeometry(0.7, 4, 1.2), white, side * 13.1, 2, -1.3, 0, 0, -side * 0.18);
+    }
+    for (const [i, char] of [...gate.name].entries()) {
+      if (char === ' ') continue;
+      const x = (i - (gate.name.length - 1) / 2) * 0.58;
+      const sign = make3DChannelSign(char, 0.58, 0.12, gold);
+      sign.position.set(x, gate.heightAt(x) + 0.29, 0.61);
+      sign.rotation.z = Math.atan2(gate.heightAt(x + 0.1) - gate.heightAt(x - 0.1), 0.2);
+      group.add(sign);
+    }
+    addMesh(group, new THREE.CylinderGeometry(0.95, 0.95, 0.22, 32), gold, 0, 10.4, 0.27, Math.PI / 2);
+  }
+
+  const graha = grahaWidyatama(district.buildings);
+  if (graha) {
+    const { cx: x, cz: z, r } = graha;
+    const y = ground(x, z);
+    const hall = new THREE.Group();
+    hall.name = 'landmark-graha-widyatama';
+    hall.add(extrudePolygonMesh(r, y - 1.2, 10.2, cream, 0.35, 9));
+    for (const [w, d, height, base] of [[86, 47, 7.5, 8.5], [68, 35, 5.5, 14.6]]) {
+      const shell = new THREE.CylinderGeometry(Math.SQRT1_2 * 0.22, Math.SQRT1_2, height, 4).rotateY(Math.PI / 4);
+      const roof = addMesh(hall, shell, darkRoof, x + 1, y + base + height / 2, z, 0, -0.10);
+      roof.scale.set(w, 1, d);
+    }
+    const front = new THREE.Group();
+    front.position.set(1230, y, z);
+    front.rotation.y = -Math.PI / 2;
+    hall.add(front);
+    addMesh(front, new THREE.BoxGeometry(21, 6.5, 0.65), glass, 0, 3.9, 0);
+    for (let i = -2; i <= 2; i++) addMesh(front, new THREE.BoxGeometry(0.7, 7.8, 1.5), cream, i * 4.4, 3.9, 0.7);
+    addMesh(front, new THREE.BoxGeometry(24, 0.6, 2.5), darkRoof, 0, 7.9, 0.6);
+    root.add(hall);
+  }
+
+  const board = (name, x, z, mat, height = 2.6, subtitle) => {
+    const group = new THREE.Group();
+    group.position.set(x, ground(x, z), z);
+    group.rotation.y = -Math.PI / 2;
+    const text = make3DChannelSign(name, 0.5, 0.15, mat);
+    addMesh(group, new THREE.BoxGeometry(Math.max(10, name.length * 0.49), height, 0.66), stone, 0, height / 2, 0);
+    text.position.set(0, height * (subtitle ? 0.57 : 0.44), 0.35);
+    group.add(text);
+    if (subtitle) {
+      const letters = make3DChannelSign(subtitle, 0.27, 0.12, mat);
+      letters.position.set(0, height * 0.36, 0.35);
+      group.add(letters);
+    }
+    root.add(group);
+  };
+  board('GRAHA WIDYATAMA', 1189, -2544, gold, 2.6, 'PROF. RUBIJANTO MISMAN');
+  board('FAKULTAS ILMU SOSIAL DAN ILMU POLITIK', 1193, -2444, white, 2.0);
+  board('PUSAT KEGIATAN MAHASISWA', 1983, -1940, white, 2.0);
+  board('FAKULTAS PETERNAKAN', 1996, -1952, gold, 2.0);
+  board('FAKULTAS MIPA', 2046, -1836, red, 2.0);
+
+  // Short frontage sections seen in photos #05 and #08–#12. Leave the mapped driveways open.
+  const pickets = [];
+  for (const [x0, z0, x1, z1] of [
+    [1201, -2181, 1202, -2200], [1194, -2426, 1194, -2435], [1191.4, -2453, 1191, -2464],
+    [1978, -1953, 1983.2, -1942], [2000, -1940, 2005.5, -1928], [2049, -1827, 2053.5, -1814],
+  ]) {
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    const y = (ground(x0, z0) + ground(x1, z1)) / 2;
+    addMesh(root, new THREE.BoxGeometry(length, 0.53, 0.28), cream, (x0 + x1) / 2, y + 0.24,
+      (z0 + z1) / 2, 0, -Math.atan2(z1 - z0, x1 - x0));
+    for (let i = 0; i < length; i += 0.56) pickets.push([x0 + (x1 - x0) * i / length, z0 + (z1 - z0) * i / length]);
+  }
+  const dummy = new THREE.Object3D();
+  for (const [height, lift, mat] of [[0.88, 0.9, white], [0.28, 1.22, red]]) {
+    const railings = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, height, 0.18), mat, pickets.length);
+    for (const [i, [x, z]] of pickets.entries()) {
+      dummy.position.set(x, ground(x, z) + lift, z);
+      dummy.updateMatrix();
+      railings.setMatrixAt(i, dummy.matrix);
+    }
+    railings.castShadow = true;
+    root.add(railings);
+  }
+
+  const stopX = 1188, stopZ = -2530;
+  const stopY = ground(stopX, stopZ);
+  for (const dz of [-2.2, 2.2]) addMesh(root, new THREE.BoxGeometry(0.16, 2.7, 0.16), stone, stopX, stopY + 1.35, stopZ + dz);
+  addMesh(root, new THREE.BoxGeometry(2.05, 0.22, 5.7), darkRoof, stopX, stopY + 2.7, stopZ);
+  addMesh(root, new THREE.BoxGeometry(0.55, 0.15, 3.75), cream, stopX + 0.5, stopY + 0.55, stopZ);
+  const stop = make3DChannelSign('TRANS BANYUMAS', 0.27, 0.08, white, material('#285784'));
+  stop.position.set(stopX - 1.05, stopY + 2.19, stopZ);
+  stop.rotation.y = -Math.PI / 2;
+  root.add(stop);
+
+  const parkX = 1226, parkZ = -2194;
+  const parkY = ground(parkX, parkZ);
+  for (const [radius, height, y] of [[7, 0.52, 0.26], [5.6, 0.44, 0.74], [3.6, 1.8, 1.86]]) {
+    addMesh(root, new THREE.CylinderGeometry(radius, radius, height, 24), paving, parkX, parkY + y, parkZ);
+  }
+  addMesh(root, new THREE.CylinderGeometry(3.5, 3.53, 0.4, 24), red, parkX, parkY + 2.69, parkZ);
+  // Sculptural silhouette from the municipal-facing photo and Unsoed's published cover.
+  const oval = (x, y, z, sx, sy, sz) => {
+    const mesh = addMesh(root, new THREE.SphereGeometry(1, 10, 8), bronze, parkX + x, parkY + y, parkZ + z);
+    mesh.scale.set(sx, sy, sz);
+  };
+  oval(0, 4.55, 0, 0.72, 0.73, 1.65);
+  oval(-0.02, 5.14, 1.22, 0.43, 1.05, 0.48);
+  oval(-0.02, 5.6, 1.75, 0.36, 0.40, 0.64);
+  oval(0, 5.75, -0.20, 0.51, 0.86, 0.43);
+  oval(0, 6.75, -0.24, 0.34, 0.43, 0.32);
+  for (const dx of [-0.47, 0.47]) for (const dz of [-1.05, 0.94]) {
+    addMesh(root, new THREE.CylinderGeometry(0.16, 0.11, 1.5, 7), bronze, parkX + dx, parkY + 3.6, parkZ + dz, dz < 0 ? 0.15 : -0.2);
+  }
+  const puppet = new THREE.Shape();
+  puppet.moveTo(-1.1, 0); puppet.lineTo(1.1, 0); puppet.quadraticCurveTo(1.55, 1.6, 0, 3.1);
+  puppet.quadraticCurveTo(-1.55, 1.6, -1.1, 0);
+  const puppetMesh = new THREE.ExtrudeGeometry(puppet, { depth: 0.16, bevelEnabled: false });
+  for (const z of [-12, -9, -6, 6, 9, 12]) addMesh(root, puppetMesh, gold, parkX + 2, parkY + 0.75, parkZ + z, 0, -Math.PI / 2);
+
+  const fibAccess = district.roads.find(({ id }) => id === 'w190161441');
+  if (fibAccess) {
+    const [x, z, ax, az] = fibAccess.p.slice(2, 6);
+    const frame = new THREE.Group();
+    frame.position.set(x, ground(x, z), z);
+    frame.rotation.y = Math.atan2(x - ax, z - az);
+    for (const side of [-1, 1]) {
+      addMesh(frame, new THREE.BoxGeometry(0.92, 5.2, 1.1), cream, side * 4.25, 2.6, 0);
+      addMesh(frame, new THREE.BoxGeometry(0.62, 4.5, 0.22), stone, side * 4.25, 2.55, 0.51);
+    }
+    addMesh(frame, new THREE.BoxGeometry(9.45, 0.56, 1.1), stone, 0, 5.22, 0);
+    const crown = addMesh(frame, puppetMesh, white, 0, 5.45, 0.53);
+    crown.scale.setScalar(0.38);
+    root.add(frame);
+  }
+
+  const track = stadiumTrack(district.roads);
+  if (track.length) {
+    const outer = insetPolygonRing(track, -1.2);
+    const inner = insetPolygonRing(track, 5.6);
+    const vertices = [];
+    const point = ([x, z]) => [x, ground(x, z) + 0.39, z];
+    for (let i = 0; i < outer.length; i++) {
+      const j = (i + 1) % outer.length;
+      vertices.push(...point(outer[i]), ...point(outer[j]), ...point(inner[j]),
+        ...point(outer[i]), ...point(inner[j]), ...point(inner[i]));
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geometry.computeVertexNormals();
+    const trackMat = material('#a14d44');
+    trackMat.side = THREE.DoubleSide;
+    addMesh(root, geometry, trackMat, 0, 0, 0, 0, 0, 0, 'stadion-soesilo-lintasan');
+  }
+  return root;
 }
 
 /**

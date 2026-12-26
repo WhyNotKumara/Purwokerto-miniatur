@@ -167,7 +167,7 @@ function computePresetCamera(presetId, sampler) {
       return makeObliquePreset([4232, umpY + 18, -1123], 62, 47, 140, true);
     case 'unsoed':
       // 46 deg WSW oblique framing Rektorat Unsoed & koridor Jl. HR Bunyamin
-      return makeObliquePreset([1244, unsoedY + 6, -2118], -62, 46, 110, true);
+      return makeObliquePreset([1226, unsoedY + 6, -2157], -62, 46, 135, true);
     case 'alun-slamet':
       // Looking north over Alun-alun & Pendopo with full Gunung Slamet summit peak framed cleanly in both Ortho & Persp
       return {

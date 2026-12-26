@@ -124,7 +124,7 @@ async function main() {
       throw new Error(`Expected ${expectedCount} sequential district loads and ${expected} rendered buildings, got ${totalBuildings}`);
     }
 
-    const targets = [...SELECTED].filter((value) => /^point:[\w-]+:-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?$/.test(value));
+    const targets = [...SELECTED].filter((value) => /^point:[\w-]+:-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?(?::(?:plan|oblique(?:NE|NW|SE|SW)|grazing[NEWS])(?::\d+)?)?$/.test(value));
     const captures = [
       { preset: 'overview', file: `${PREFIX}-overview-5wilayah-slamet.png` },
       { preset: 'alun-slamet', file: `${PREFIX}-alun-slamet.png` },
@@ -138,8 +138,8 @@ async function main() {
       { preset: 'unsoed', file: `${PREFIX}-rektorat-unsoed.png` },
       { preset: 'dukuhwaluh', file: `${PREFIX}-dukuhwaluh-ump.png` },
       ...targets.map((preset) => {
-        const [, name, x, z] = preset.split(':');
-        return { preset, file: `${PREFIX}-${name}.png`, target: [+x, +z, 105, 'obliqueSE'] };
+        const [, name, x, z, view = 'obliqueSE', radius = 105] = preset.split(':');
+        return { preset, file: `${PREFIX}-${name}.png`, target: [+x, +z, +radius, view] };
       }),
     ];
 

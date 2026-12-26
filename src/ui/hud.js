@@ -71,7 +71,7 @@ const PRESET_META = Object.freeze({
     scale: '100 m',
   },
   unsoed: {
-    label: 'Purwokerto Utara › Rektorat Unsoed',
+    label: 'Purwokerto Utara › Unsoed Grendeng',
     coord: '-7.40477°, 109.24554°',
     scale: '100 m',
   },
@@ -427,6 +427,9 @@ export function createHud(rootEl, labelLayerEl, options) {
     basePriority: 82,
     primaryFor: 'unsoed',
   });
+  addLabel('Gerbang Unsoed', '', 1208.3, -2149.9, 14, 'pilot', { basePriority: 81, primaryFor: 'unsoed' });
+  addLabel('Graha Widyatama', '', 1280, -2537.1, 25, 'pilot', { basePriority: 78 });
+  addLabel('Stadion Gelora Soesilo Soedarman', '', 1857, -1760, 7, 'pilot', { basePriority: 76 });
   addLabel('Masjid K.H. Ahmad Dahlan', '', 4228.5, -1253.0, 28, 'pilot', { basePriority: 78 });
   if (baturradenActive) {
     addLabel('Lokawisata Baturraden', '664 mdpl', -735.4, -12361.7, 58, 'pilot', {

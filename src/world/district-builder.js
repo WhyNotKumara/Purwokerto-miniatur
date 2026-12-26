@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { DISTRICT_STYLE, PALETTE } from '../config.js';
 import { clamp, hashString, mulberry32, pointInFlatRing } from '../core/math.js';
 import { roadSurfaceWidth, roadWidth } from '../core/road-profile.js';
+import { stadiumTrack } from '../core/unsoed-grendeng.js';
 import { getUnderpassTrenchDepth, UNDERPASS_TRENCH_SPINE, UNDERPASS_ROAD_IDS, UNDERPASS_LEVELS, UNDERPASS_LANE_WIDTH } from '../core/underpass-jenderal-soedirman.js';
 import { buildDistrictChunks } from './building-kit.js';
+import { buildUnsoedGrendeng } from './landmarks/outer-landmarks.js';
 
 /**
  * 6-Region District Layer & Macro Spine Builder for PurwokertoSim.
@@ -656,6 +658,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   // 1. ALL real OSM buildings partitioned into 1,000 m spatial chunks (NO cap!)
   const bldgRig = buildDistrictChunks(districtData, sampler, textures, mode);
+  if (slug === 'purwokerto-utara') group.add(buildUnsoedGrendeng(districtData, sampler, textures));
   group.add(bldgRig.group);
 
   // 2. Flush layered local roads: sidewalks -> crisp dark-charcoal asphalt -> crisp white centerlines
@@ -861,7 +864,12 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   }
 
   // 5. Lush JakSim-style dense vegetation avoiding buildings, roads, rivers & landmarks
-  const isOccupied = buildSpatialExclusionGrid(districtData, 4);
+  const occupied = buildSpatialExclusionGrid(districtData, 4);
+  const isPwtUtara = slug === 'purwokerto-utara';
+  const trackRing = isPwtUtara ? stadiumTrack(districtData.roads) : [];
+  const isOccupied = (x, z) => occupied(x, z) || (isPwtUtara && (
+    (x >= 1196 && x <= 1265 && z >= -2240 && z <= -2155) || pointInFlatRing(x, z, trackRing)
+  ));
   const pineList = [];
   const broadleafList = [];
   const shrubList = [];
@@ -870,10 +878,10 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   const isBaturraden = slug === 'baturraden';
   const isPwtTimur = slug === 'purwokerto-timur';
-  const isDetailedUrban = isPwtTimur || isPwtBarat;
+  const isDetailedUrban = isPwtTimur || isPwtBarat || isPwtUtara;
   const targetPines = isBaturraden ? 12500 : 0;
-  const targetBroadleaf = isBaturraden ? 1400 : slug === 'dukuhwaluh' ? 2200 : isPwtBarat ? 6600 : isPwtTimur ? 6400 : 4200;
-  const targetShrubs = isBaturraden ? 1200 : slug === 'dukuhwaluh' ? 900 : isPwtBarat ? 2500 : isPwtTimur ? 2400 : 1200;
+  const targetBroadleaf = isBaturraden ? 1400 : slug === 'dukuhwaluh' ? 2200 : isPwtBarat ? 6600 : isPwtTimur ? 6400 : isPwtUtara ? 5800 : 4200;
+  const targetShrubs = isBaturraden ? 1200 : slug === 'dukuhwaluh' ? 900 : isPwtBarat ? 2500 : isPwtTimur ? 2400 : isPwtUtara ? 1950 : 1200;
 
   const tryAddShrub = (sx, sz, minSpacingM = 5) => {
     if (shrubList.length >= targetShrubs) return false;

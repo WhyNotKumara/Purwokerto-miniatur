@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HARDWARE_PROFILE } from '../config.js';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
+import { GRAHA_WIDYATAMA_ID } from '../core/unsoed-grendeng.js';
 import { PURWOKERTO_TIMUR_UPGRADED_IDS } from './landmarks/alun-alun-landmarks.js';
 
 /**
@@ -41,6 +42,7 @@ const UNDERPASS_RAMP_IDS = Object.freeze(new Set([
 
 const PWT_TIMUR_CORRIDOR_RX = /soeharso|suharso|soeparno|sudirman|soedirman|bambang suprapto|kombas|isdiman|gatot subroto|martadire|tendean|dr\.?\s*angka|dokt[eo]r\s*angka/i;
 const PWT_BARAT_CORRIDOR_RX = /sudirman|soedirman|yos\s*sudarso|pemuda|kober|stasiun|setasiun|patimura|pasar\s*pon|bantarsoka|gatot\s*subroto|sutoyo|ahmad\s*yani|bung\s*karno|veteran|ks\.?\s*tubun/i;
+const PWT_UTARA_CORRIDOR_RX = /b(?:u|oe)nyamin/i;
 const PWT_BARAT_MARKET_RES_RX = /pasar\s*pon|bantarsoka/i;
 
 const NEAR_RELIEF_RADIUS_M = 340;
@@ -1906,13 +1908,14 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
   const slug = districtData.slug || 'district';
   const isPwtTimur = slug === 'purwokerto-timur';
   const isPwtBarat = slug === 'purwokerto-barat';
+  const isPwtUtara = slug === 'purwokerto-utara';
   const upgradedPwtTimurIds = isPwtTimur ? PURWOKERTO_TIMUR_UPGRADED_IDS : null;
   const upgradedPwtBaratIds = isPwtBarat ? PURWOKERTO_BARAT_UPGRADED_IDS : null;
   const findNearestCorridor = isPwtTimur
     ? buildCorridorSpatialIndex(districtData.roads, PWT_TIMUR_CORRIDOR_RX, null, 60)
     : isPwtBarat
       ? buildCorridorSpatialIndex(districtData.roads, PWT_BARAT_CORRIDOR_RX, PWT_BARAT_MARKET_RES_RX, 60)
-      : null;
+      : isPwtUtara ? buildCorridorSpatialIndex(districtData.roads, PWT_UTARA_CORRIDOR_RX, null, 60) : null;
 
   const chunkSize = HARDWARE_PROFILE.chunkSizeM || 1000;
   const shadowRadiusM = HARDWARE_PROFILE.shadowRadiusM || 1450;
@@ -2044,7 +2047,8 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       // skip generic box extrusion for bespoke upgraded landmarks while preserving exact count.
       if (
         (upgradedPwtTimurIds && upgradedPwtTimurIds.has(b.id)) ||
-        (upgradedPwtBaratIds && upgradedPwtBaratIds.has(b.id))
+        (upgradedPwtBaratIds && upgradedPwtBaratIds.has(b.id)) ||
+        (isPwtUtara && b.id === GRAHA_WIDYATAMA_ID)
       ) {
         renderedBuildings++;
         continue;
@@ -2083,12 +2087,13 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       // Typological classification: Rumah vs Ruko Koridor Komersial vs Gedung Besar / Civic
       const inBagian4 = (isPwtTimur || isPwtBarat) && isInBagian4ExclusionBox(b.cx, b.cz);
       const inRailYard = isPwtBarat && isInStasiunRailCompound(b.cx, b.cz);
-      const nearestCorr = (findNearestCorridor && !inBagian4 && !inRailYard && b.k !== 'civic' && area >= 30 && area <= 1400)
+      const campus = isPwtUtara && /unsoed|fisip|fakultas|rektorat/i.test(b.n || '');
+      const nearestCorr = (findNearestCorridor && !inBagian4 && !inRailYard && !campus && b.k !== 'civic' && area >= 30 && area <= 1400)
         ? findNearestCorridor(b.cx, b.cz, 28)
         : null;
 
       const isCorridorRuko = nearestCorr !== null;
-      const isLargeCivic = !isCorridorRuko && (b.k === 'civic' || area >= 450);
+      const isLargeCivic = !isCorridorRuko && (b.k === 'civic' || campus || area >= 450);
 
       let effKind = 'residential';
       if (isCorridorRuko || b.k === 'commercial') {

@@ -33,7 +33,7 @@ const BESPOKE_OWNERS = [
   { match: /underpass|soedirman|w749670387|w749670388/, name: 'Underpass Jenderal Soedirman', id: 'w749670387,w749670388', owner: 'src/world/landmarks/purwokerto-barat-landmarks.js', research: 'docs/research/underpass-jenderal-soedirman.md' },
   { match: /satria|gor|stadion|sasana krida/, name: 'GOR Satria Purwokerto & Gedung Sasana Krida Raga', id: 'w194870438,w850612421', owner: 'src/world/landmarks/alun-alun-landmarks.js', research: 'docs/research/gor-satria.md' },
   { match: /\bump\b|dukuhwaluh|ahmad dahlan|fachruddin|ukhuwah/, name: 'Kampus I UMP Dukuhwaluh & Masjid K.H. Ahmad Dahlan', id: 'w1320772638,w211424676,w863181568', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/ump-dukuhwaluh.md' },
-  { match: /unsoed|rektorat|w190030574/, name: 'Rektorat Unsoed', id: 'w190030574', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/unsoed.md' },
+  { match: /unsoed|rektorat|graha widyatama|soesilo soedarman|w190030574|w190031944/, name: 'Unsoed Grendeng, Rektorat, Graha Widyatama dan stadion', id: 'w190030574,w190031944,w191195967,w1312239169', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/unsoed.md' },
   { match: /lokawisata|kebun raya|pancuran|baturraden|gumawang|teratai baturraden/, name: 'Lokawisata & Kebun Raya Baturraden', id: 'w988461595,w916796106', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/lokawisata-baturraden.md' },
 ];
 for (const b of BESPOKE_OWNERS) {
