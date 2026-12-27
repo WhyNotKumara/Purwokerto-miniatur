@@ -304,8 +304,9 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
     }
   }
 
-  const board = (name, x, z, mat, height = 2.6, subtitle) => {
+  const board = (name, x, z, mat, height = 2.6, subtitle, groupName = '') => {
     const group = new THREE.Group();
+    if (groupName) group.name = groupName;
     group.position.set(x, ground(x, z), z);
     group.rotation.y = -Math.PI / 2;
     const text = make3DChannelSign(name, 0.5, 0.15, mat);
@@ -325,10 +326,10 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
   board('FAKULTAS PETERNAKAN', 1996, -1952, gold, 2.0);
   board('FAKULTAS MIPA', 2046, -1836, red, 2.0);
   // Verified 3D nameplates for OSM-named faculties (individual facades UNKNOWN)
-  board('FAKULTAS HUKUM', 1435, -2050, white, 1.8);
-  board('FAKULTAS EKONOMI DAN BISNIS', 1386, -2286, white, 1.8);
-  board('FAKULTAS PERTANIAN', 1990, -1725, white, 1.8);
-  board('FKIK UNSOED', 1925, -1637, white, 1.8);
+  board('FAKULTAS HUKUM', 1435, -2050, white, 1.8, '', 'unsoed-board-fh');
+  board('FAKULTAS EKONOMI DAN BISNIS', 1362.5, -2290.5, white, 1.8, '', 'unsoed-board-feb');
+  board('FAKULTAS PERTANIAN', 1990, -1725, white, 1.8, '', 'unsoed-board-faperta');
+  board('FKIK UNSOED', 1926, -1626, white, 1.8, '', 'unsoed-board-fkik');
 
   // Short frontage sections seen in photos #05 and #08–#12. Leave the mapped driveways open.
   const pickets = [];

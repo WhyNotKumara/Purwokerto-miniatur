@@ -54,7 +54,15 @@ test('East Karangwangkal gate spans w1251105140 and Part 3 assemblies keep zero 
     }
     return [x0, z0, x1, z0, x1, z1, x0, z1];
   };
-  for (const name of ['unsoed-west-gate-videotron', 'graha-widyatama-guardhouse', 'pkm-rock-climbing-wall']) {
+  for (const name of [
+    'unsoed-west-gate-videotron',
+    'graha-widyatama-guardhouse',
+    'pkm-rock-climbing-wall',
+    'unsoed-board-fh',
+    'unsoed-board-feb',
+    'unsoed-board-faperta',
+    'unsoed-board-fkik',
+  ]) {
     const grp = root.getObjectByName(name);
     const hits = [];
     grp.traverse((m) => {
