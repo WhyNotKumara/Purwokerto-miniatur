@@ -1205,6 +1205,11 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
 
   // =========================================================================
   // 5. MENARA PANDANG TERATAI (Jl. Bung Karno, [-202.4, 812.7], 114 m)
+  //    Acuan utama: foto udara kiriman Paduka Raja 27 Des 2026 + foto plaza
+  //    2023-2025 (docs/research/menara-teratai.md). Mahkota kelopak gelap
+  //    metalik dua lapis + kuncup putih perak, dek kaca aksen merah, badan
+  //    silinder putih berpanel, kaki piramida kaca biru lengkung kelopak
+  //    merah, plaza lingkaran ring merah muda + rumput hijau.
   // =========================================================================
   {
     const cx = -202.4;
@@ -1213,101 +1218,141 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     const grp = new THREE.Group();
     grp.name = 'landmark-menara-teratai';
 
-    // Landscaped stepped plaza on Jl. Bung Karno
-    addMesh(grp, new THREE.CylinderGeometry(31.5, 33.5, 1.2, 24), pavingMat, 0, 0.6, 0);
-    addMesh(grp, new THREE.CylinderGeometry(23.0, 24.0, 0.45, 24), concreteMat, 0, 1.4, 0);
-    // Ornamental green ring beds around plaza rim
+    const petalDarkMat = new THREE.MeshStandardMaterial({
+      color: '#4a5058', roughness: 0.42, metalness: 0.72, side: THREE.DoubleSide,
+    });
+    const budMat = new THREE.MeshStandardMaterial({
+      color: '#e8edf2', roughness: 0.28, metalness: 0.55,
+    });
+    const redPetalMat = new THREE.MeshStandardMaterial({ color: '#c0272d', roughness: 0.5, metalness: 0.2 });
+    const plazaPinkMat = new THREE.MeshStandardMaterial({ color: '#b97868', roughness: 0.92 });
+    const plazaGreyMat = new THREE.MeshStandardMaterial({ color: '#8d8d89', roughness: 0.94 });
+    const gardenDarkMat = new THREE.MeshStandardMaterial({ color: '#2e5d2a', roughness: 0.95 });
+
+    // --- Plaza lingkaran besar (foto udara: diameter ~ setinggi menara) ---
+    addMesh(grp, new THREE.CylinderGeometry(54, 55, 1.0, 48), plazaPinkMat, 0, 0.5, 0);
+    addMesh(grp, new THREE.CylinderGeometry(44, 44, 0.35, 48), plazaGreyMat, 0, 1.05, 0);
+    addMesh(grp, new THREE.CylinderGeometry(38, 38, 0.4, 48), grassMat, 0, 1.2, 0);
+    // Pola taman melengkung gelap di ring rumput
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.4;
+      const arc = addMesh(grp, new THREE.TorusGeometry(9, 0.55, 5, 18, Math.PI * 0.9),
+        gardenDarkMat, Math.cos(a) * 27, 1.45, Math.sin(a) * 27, Math.PI / 2, 0, -a);
+      arc.scale.y = 1;
+    }
+    // Teras bertingkat sisi tenggara plaza (busur tangga mengikuti ring)
+    for (let i = 0; i < 4; i++) {
+      const step = addMesh(grp, new THREE.TorusGeometry(41 - i * 2.6, 1.15, 4, 20, 1.35),
+        i % 2 ? plazaGreyMat : plazaPinkMat, 0, 1.15 + i * 0.4, 0, Math.PI / 2, 0, 2.35);
+      step.scale.z = 0.35;
+    }
+    // Payung putih kecil di plaza kaki sisi selatan
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI * (0.15 + i * 0.1);
+      const ux = Math.cos(a) * 21, uz = Math.sin(a) * 21;
+      addMesh(grp, new THREE.CylinderGeometry(0.09, 0.09, 2.6, 6), slateMat, ux, 2.6, uz);
+      addMesh(grp, new THREE.ConeGeometry(1.9, 0.7, 10), brightWhiteMat, ux, 4.1, uz);
+    }
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      addMesh(grp, new THREE.CylinderGeometry(4.2, 4.5, 0.55, 10), grassMat, Math.cos(a) * 26.5, 1.45, Math.sin(a) * 26.5);
+      const bench = makeParkBench(woodMat, darkIronMat);
+      const a = i * Math.PI / 3 + 0.5;
+      bench.position.set(Math.cos(a) * 47, 1.15, Math.sin(a) * 47);
+      bench.rotation.y = -a + Math.PI / 2; grp.add(bench);
     }
 
-    // 2-story stepped podium (L1 lobby/gallery + L2 café, 0..11.5 m) with recessed glass (>= 0.55 m)
-    addMesh(grp, new THREE.CylinderGeometry(16.0, 17.5, 5.6, 16), blueGlassMat, 0, 4.4, 0);
-    addMesh(grp, new THREE.CylinderGeometry(17.4, 17.8, 0.9, 16), whiteMat, 0, 7.2, 0);
-    addMesh(grp, new THREE.CylinderGeometry(13.2, 14.5, 4.4, 16), blueGlassMat, 0, 9.6, 0);
-    addMesh(grp, new THREE.CylinderGeometry(14.6, 14.6, 0.9, 16), whiteMat, 0, 12.0, 0);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      addMesh(grp, new THREE.BoxGeometry(0.8, 10.6, 1.4), whiteMat, Math.cos(a) * 16.6, 6.8, Math.sin(a) * 16.6, 0, -a, 0);
-    }
-    // The open red ribs around the plaza are visible in daytime photos from 2023 and 2024.
-    const redRib = new THREE.MeshStandardMaterial({ color: '#9d2e2b', roughness: 0.68 });
+    // --- Kaki piramida kaca biru + lengkung kelopak merah besar ---
+    addMesh(grp, new THREE.CylinderGeometry(8.2, 15.5, 14, 8), blueGlassMat, 0, 8.2, 0);
+    addMesh(grp, new THREE.CylinderGeometry(15.9, 16.4, 1.0, 8), whiteMat, 0, 1.7, 0);
     for (let i = 0; i < 8; i++) {
-      const rib = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 1.3, 21.0), new THREE.Vector3(0, 3.9, 21.8),
-        new THREE.Vector3(0, 6.9, 20.1), new THREE.Vector3(0, 8.6, 16.8),
-      ]);
-      addMesh(grp, new THREE.TubeGeometry(rib, 13, 0.40, 7, false), redRib,
-        0, 0, 0, 0, (i + 0.5) * Math.PI / 4);
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      // mullion putih miring mengikuti bidang piramida
+      const mull = addMesh(grp, new THREE.BoxGeometry(0.45, 13.4, 0.45), brightWhiteMat,
+        Math.cos(a) * 11.9, 7.6, Math.sin(a) * 11.9);
+      mull.rotation.set(Math.sin(a) * 0.46, 0, -Math.cos(a) * 0.46);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const archGrp = new THREE.Group();
+      archGrp.rotation.y = -a;
+      const arch = addMesh(archGrp, new THREE.TorusGeometry(8.6, 1.05, 8, 24, Math.PI),
+        redPetalMat, 0, 1.4, 15.2);
+      arch.rotation.z = 0;
+      archGrp.rotation.x = 0;
+      grp.add(archGrp);
+    }
+    // Pintu masuk selatan + papan nama 3D
+    const entrance = new THREE.Group(); entrance.name = 'pintu-selatan-menara-teratai';
+    entrance.position.set(0, 1.2, 16.2);
+    addMesh(entrance, new THREE.BoxGeometry(8, 4.4, 0.7), darkRecessMat, 0, 2.2, 0);
+    addMesh(entrance, new THREE.BoxGeometry(10, 0.5, 3.0), whiteMat, 0, 4.7, 0.8);
+    const menaraSign = make3DChannelSign('MENARA PANDANG TERATAI', 0.72, 0.16, signGoldMat);
+    menaraSign.position.set(0, 5.5, 0.6); entrance.add(menaraSign);
+    grp.add(entrance);
+
+    // --- Badan silinder putih ramping berpanel horizontal ---
+    addMesh(grp, new THREE.CylinderGeometry(4.7, 5.6, 68, 24), brightWhiteMat, 0, 49, 0);
+    for (let i = 0; i < 11; i++) {
+      const ry = 18 + i * 6.2;
+      const rr = 5.6 - (ry - 15) * (0.9 / 68) + 0.07;
+      addMesh(grp, new THREE.CylinderGeometry(rr, rr, 0.32, 24), concreteMat, 0, ry, 0);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      addMesh(grp, new THREE.BoxGeometry(0.5, 66, 0.5), concreteMat,
+        Math.cos(a) * 5.15, 49, Math.sin(a) * 5.15, 0, -a, 0);
     }
 
-    // Tapered central reinforced-concrete shaft rising through L5 crown (y = 12..100 m)
-    addMesh(grp, new THREE.CylinderGeometry(4.0, 7.2, 86.0, 16), brightWhiteMat, 0, 55.0, 0);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      addMesh(grp, new THREE.BoxGeometry(0.95, 84.0, 1.6), concreteMat, Math.cos(a) * 5.2, 54.0, Math.sin(a) * 5.2, 0, -a, 0);
+    // --- Dek observasi melingkar kaca aksen merah (dua cincin) ---
+    addMesh(grp, new THREE.CylinderGeometry(8.6, 7.2, 4.6, 28), blueGlassMat, 0, 85.2, 0);
+    addMesh(grp, new THREE.CylinderGeometry(8.9, 8.9, 0.8, 28), whiteMat, 0, 82.7, 0);
+    addMesh(grp, new THREE.CylinderGeometry(10.4, 9.2, 5.2, 28), blueGlassMat, 0, 90.4, 0);
+    addMesh(grp, new THREE.CylinderGeometry(10.7, 10.7, 0.9, 28), whiteMat, 0, 87.6, 0);
+    addMesh(grp, new THREE.CylinderGeometry(10.55, 10.55, 1.1, 28, 1, true), redPetalMat, 0, 92.6, 0);
+    const glassFloor = addMesh(grp, new THREE.CylinderGeometry(6.4, 6.4, 0.22, 24), glassBridgeMat, 0, 88.2, 0);
+    glassFloor.name = 'lantai-kaca-menara-teratai';
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      addMesh(grp, new THREE.CylinderGeometry(0.16, 0.16, 5.0, 5), brightWhiteMat,
+        Math.cos(a) * 10.35, 90.4, Math.sin(a) * 10.35);
     }
 
-    // L3 (~74-78 m): Indoor observation deck + cantilevered transparent GLASS BRIDGE (jembatan kaca)
-    addMesh(grp, new THREE.CylinderGeometry(11.8, 9.4, 4.4, 24), blueGlassMat, 0, 74.5, 0);
-    addMesh(grp, new THREE.CylinderGeometry(12.6, 12.6, 0.85, 24), whiteMat, 0, 72.1, 0);
-    addMesh(grp, new THREE.CylinderGeometry(12.8, 12.8, 0.85, 24), whiteMat, 0, 77.0, 0);
-    // Cantilevered transparent glass bridge extending north (-Z toward Alun-alun & Gunung Slamet)
-    addMesh(grp, new THREE.BoxGeometry(4.4, 0.35, 7.5), glassBridgeMat, 0, 72.5, -14.8);
-    addMesh(grp, new THREE.BoxGeometry(0.22, 1.35, 7.5), glassBridgeMat, -2.1, 73.3, -14.8);
-    addMesh(grp, new THREE.BoxGeometry(0.22, 1.35, 7.5), glassBridgeMat, 2.1, 73.3, -14.8);
-    addMesh(grp, new THREE.BoxGeometry(4.6, 0.22, 0.35), brightWhiteMat, 0, 72.3, -18.4);
-
-    // L4 (~82-89 m): 360° semi-open viewing deck ringed by symmetrical vertical steel columns
-    addMesh(grp, new THREE.CylinderGeometry(14.2, 13.0, 1.0, 24), whiteMat, 0, 82.2, 0);
-    addMesh(grp, new THREE.CylinderGeometry(14.0, 14.0, 1.0, 24), whiteMat, 0, 89.2, 0);
-    addMesh(grp, new THREE.CylinderGeometry(8.2, 8.2, 6.4, 16), blueGlassMat, 0, 85.7, 0);
-    addMesh(grp, new THREE.CylinderGeometry(13.7, 13.7, 1.15, 24, 1, true), glassBridgeMat, 0, 83.25, 0);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      addMesh(grp, new THREE.CylinderGeometry(0.28, 0.32, 6.8, 6), brightWhiteMat, Math.cos(a) * 13.4, 85.7, Math.sin(a) * 13.4);
-    }
-
-    // L5 (~94-98 m): Open rooftop crown deck + central finial spire reaching 114 m
-    addMesh(grp, new THREE.CylinderGeometry(9.6, 11.4, 1.1, 20), whiteMat, 0, 94.5, 0);
-    addMesh(grp, new THREE.CylinderGeometry(5.6, 6.2, 3.8, 16), blueGlassMat, 0, 96.8, 0);
-    addMesh(grp, new THREE.CylinderGeometry(0.28, 0.95, 16.0, 8), goldMat, 0, 106.0, 0);
-
-    // 8 UNIFIED CURVED WHITE STEEL LOTUS PETALS/RIBS sweeping around L3-L5 to 112-114 m!
+    // --- Mahkota: kelopak gelap metalik dua lapis terbuka lebar ---
+    const petalGeo = new THREE.ConeGeometry(4.3, 21, 7);
+    petalGeo.translate(0, 10.5, 0);
+    petalGeo.scale(1, 1, 0.38);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const pGrp = new THREE.Group();
-      pGrp.rotation.y = a;
-
-      // Twin curved outer white steel ribs forming each lotus petal silhouette
-      for (const side of [-1, 1]) {
-        const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(side * 1.4, 64.0, 6.8),
-          new THREE.Vector3(side * 3.4, 74.5, 13.8),
-          new THREE.Vector3(side * 4.1, 86.0, 15.3),
-          new THREE.Vector3(side * 3.1, 98.0, 12.6),
-          new THREE.Vector3(side * 1.2, 107.5, 7.6),
-          new THREE.Vector3(0.0, 113.2, 4.4),
-        ]);
-        const ribGeo = new THREE.TubeGeometry(curve, 18, 0.42, 6, false);
-        const rib = new THREE.Mesh(ribGeo, brightWhiteMat);
-        rib.castShadow = true;
-        pGrp.add(rib);
-      }
-
-      // Central lotus petal spine & luminous curved infill tiers
-      const spineCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 66.0, 7.2),
-        new THREE.Vector3(0, 76.0, 14.3),
-        new THREE.Vector3(0, 87.0, 15.8),
-        new THREE.Vector3(0, 99.0, 12.9),
-        new THREE.Vector3(0, 113.2, 4.4),
-      ]);
-      const spine = new THREE.Mesh(new THREE.TubeGeometry(spineCurve, 16, 0.34, 6, false), lotusPetalMat);
-      pGrp.add(spine);
-
+      pGrp.position.y = 93.2;
+      pGrp.rotation.y = -a;
+      const petal = addMesh(pGrp, petalGeo, petalDarkMat, 0, 0, 4.6);
+      petal.rotation.x = Math.PI / 2 - 0.42; // rebah keluar, ujung naik sedikit
+      petal.name = 'kelopak-mahkota-teratai';
       grp.add(pGrp);
+    }
+    const petalGeo2 = new THREE.ConeGeometry(3.4, 16, 7);
+    petalGeo2.translate(0, 8, 0);
+    petalGeo2.scale(1, 1, 0.38);
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) / 8) * Math.PI * 2;
+      const pGrp = new THREE.Group();
+      pGrp.position.y = 95.0;
+      pGrp.rotation.y = -a;
+      const petal = addMesh(pGrp, petalGeo2, petalDarkMat, 0, 0, 3.6);
+      petal.rotation.x = Math.PI / 2 - 0.72;
+      petal.name = 'kelopak-mahkota-teratai-dalam';
+      grp.add(pGrp);
+    }
+
+    // --- Kuncup teratai putih perak runcing menjulang di tengah mahkota ---
+    const budProfile = [
+      [0.01, 0], [3.4, 0.4], [5.6, 2.2], [6.5, 5.0], [6.2, 8.0],
+      [5.0, 11.5], [3.2, 15.0], [1.4, 18.0], [0.01, 20.2],
+    ].map(([px, py]) => new THREE.Vector2(px, py));
+    const bud = addMesh(grp, new THREE.LatheGeometry(budProfile, 28), budMat, 0, 93.8, 0);
+    bud.name = 'kuncup-teratai-putih';
+    for (const [ry, rr] of [[97.5, 6.35], [101.5, 5.9], [105.5, 4.6], [109, 2.9]]) {
+      addMesh(grp, new THREE.TorusGeometry(rr, 0.10, 5, 28), concreteMat, 0, ry, 0, Math.PI / 2, 0, 0);
     }
 
     grp.position.set(cx, y, cz);

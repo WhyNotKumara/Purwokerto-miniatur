@@ -59,3 +59,16 @@ Provenance: `verified` (OSM lokal koridor jalan + publikasi resmi Pemkab Banyuma
 ## Sumber Rujukan (diakses `2026-12-25`)
 - Atlas OSM lokal: `data/raw/osm/` (koridor Jl. Bung Karno `w997599875`, `w997599877`, `w997599878`, `w1102522554`)
 - Publikasi resmi & media: `banyumaskab.go.id`, `wikipedia.org`, `detik.com`, `traveloka.com`, `kumparan.com`, `uin-suka.ac.id`, `jojoraharjo.com`, `rumahsyariahpurwokerto.com`, `indozone.id`, `idxchannel.com`, `scribd.com`, `reddoorz.com`, `travelerien.com`, `mapcarta.com`
+
+## Perbaikan kesesuaian 27 Des 2026
+- Koreksi: Kedungwuluh Purwokerto Barat; Convention Hall Putra Sang Fajar (bukan Kusno Sosrodiharjo); Masjid Seribu Bulan BELUM rampung (pagar ~70%, struktur ~17% Nov 2025) - tidak dimodelkan sebagai masjid jadi; posisi persis sekitar UNKNOWN dari data repo, tidak dipasang menebak.
+- Menara: finial emas diganti baja putih, strip LED fasad, lantai kaca L3 di dalam dek (kantilever luar dihapus), kafe terbuka L5 meja/kursi, pintu timur + papan MENARA PANDANG TERATAI, parkir paving + stand kuliner generik tanpa nama tenant + bangku plaza.
+- Kolam retensi: batas/luas persis UNKNOWN (5-8 ha sumber berbeda), tidak digambar ulang.
+
+## Koreksi foto Paduka Raja 27 Des 2026
+- Foto udara kiriman Paduka Raja (27 Des 2026 13:47 WIB, tangkapan Facebook) jadi acuan utama mengalahkan model sebelumnya: mahkota kelopak besar gelap abu-abu metalik terbuka lebar dua lapis, kuncup teratai putih perak runcing tinggi di tengah, dek observasi melingkar kaca aksen merah dengan cincin dek kedua lebih kecil di bawahnya, badan silinder putih ramping panel horizontal, kaki piramida kaca biru dengan lengkung kelopak merah besar dan payung putih kecil, plaza lingkaran besar ring paving merah muda di tepi luar, ring rumput hijau pola taman melengkung, jalur melingkar abu-abu, teras bertingkat satu sisi.
+- Foto pendukung web 27 Des 2026 (image search): sudut plaza dan mendongak menguatkan badan grid putih, kaki kaca biru lengkung merah, mahkota metalik gelap, gedung putih atap melengkung gelap di kiri kompleks.
+- Convention Hall Putra Sang Fajar terbukti berada di kompleks Menara Teratai (liputan 2023-2026) dan terlihat di barat pada foto udara, tetapi footprint persisnya tidak ada di OSM/Overture lokal (tidak ada poligon bernama; bangunan besar ov_c052a120d5 di timur-tenggara tidak terbukti sebagai Convention Hall). Posisi persis UNKNOWN, tidak dipasang menebak.
+- Model ditulis ulang: rusuk putih bentuk telur dan finial kecil dihapus; kelopak gelap dua lapis + kuncup lathe putih, dek merah, kaki piramida biru lengkung merah, plaza diperbesar diameter ~108 m ring merah-hijau, stand kuliner dan parkir slab selatan yang tidak terbukti di foto dihapus.
+- UNKNOWN tersisa: footprint persis Convention Hall, diameter persis plaza dan dek, jumlah persis lengkung merah kaki, sisi belakang detail mahkota.
+- TikTok (instruksi Paduka Raja 27 Des 2026 13:57 WIB): keyword "Menara Pandang Teratai Purwokerto drone" dan site:tiktok.com "Menara Teratai Purwokerto" dicari lewat indeks web 27 Des 2026, tidak ada video TikTok relevan yang kembali untuk inspeksi visual dari VM. Jujur: TikTok tidak terakses sebagai sumber visual di sesi ini, jadi sisi/detail dilengkapi foto kiriman Paduka Raja + Google/image search. Tidak ada aset TikTok diunduh.
