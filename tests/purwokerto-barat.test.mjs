@@ -34,3 +34,15 @@ test('both approach ramps connect to grade and leave neighboring properties abov
   assert.ok(getUnderpassTrenchDepth(-1345.2, 179.8) > 2);
   assert.equal(getUnderpassTrenchDepth(-1318.3, 220), 0);
 });
+
+test('underpass portal, emblems and 4.2 m gantries match photo evidence', async () => {
+  const src = fs.readFileSync(new URL('../src/world/landmarks/purwokerto-barat-landmarks.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("'UNDERPASS JENDERAL SOEDIRMAN PURWOKERTO'"), 'full orange portal name');
+  assert.ok(src.includes('underpass-portal-emblem'), 'three portal emblems');
+  assert.ok(src.includes('underpass-height-gantry-4-2m'), 'height gantries on both approaches');
+  assert.ok(src.includes('underpass-height-sign-4-2m'), 'round 4.2 m sign');
+  const { underpassDepthAtArcS, UNDERPASS_EAST_PORTAL_S, UNDERPASS_WEST_PORTAL_S } =
+    await import('../src/core/underpass-jenderal-soedirman.js');
+  assert.equal(underpassDepthAtArcS(UNDERPASS_EAST_PORTAL_S), 6);
+  assert.equal(underpassDepthAtArcS(UNDERPASS_WEST_PORTAL_S), 6);
+});

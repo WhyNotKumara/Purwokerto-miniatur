@@ -56,10 +56,12 @@ import {
  *      - Sunken U-bend precast Multiblock concrete retaining walls overlapping the shared
  *        9.2 m terrain cut rim cleanly, top coping & neutral steel guardrails, subtle
  *        recessed concrete relief panels (no flat stickers/unverified bright paint),
- *        central Jersey median, concrete box tunnel & portals with neutral 3D channel
- *        "UNDERPASS JENDERAL SOEDIRMAN" lettering, overhead concrete/steel railway bridge
- *        supporting active Cirebon-Kroya rails, 4.2 m height-limiter portal gantries on
- *        both east & west approaches, and warm LED tunnel & approach lighting.
+ *        central Jersey median with black-white kerb & planters, concrete box tunnel &
+ *        dark-grey portals with orange 3D channel "UNDERPASS JENDERAL SOEDIRMAN
+ *        PURWOKERTO" lettering + three emblems, green retaining walls with red/gold
+ *        tree-of-life & gold portrait reliefs, overhead railway bridge supporting active
+ *        Cirebon-Kroya rails, yellow-black 4.2 m height-limiter gantries with round signs
+ *        & hanging lamps on both approaches, yellow chevrons, warm LED lighting.
  *
  * ZERO Math.random, ZERO shader patches, ZERO flat PNG photo textures, ZERO invented tenants.
  */
@@ -1644,6 +1646,19 @@ export function buildPurwokertoBaratLandmarks(bespokeShapes, pbPayload, sampler,
     const upGrp = new THREE.Group();
     upGrp.name = 'landmark-underpass-jenderal-soedirman';
 
+    // Photo-verified palette (DJKN Kemenkeu 2021; Telkom University Purwokerto Okt 2025):
+    // dark-grey concrete portal, orange name lettering, green retaining-wall panels with
+    // red/gold tree-of-life + gold Soedirman portrait reliefs, yellow-black height gantry.
+    const upPortalDarkMat = new THREE.MeshStandardMaterial({ color: '#3d4145', roughness: 0.88 });
+    const upOrangeSignMat = new THREE.MeshStandardMaterial({ color: '#f2760a', roughness: 0.42, emissive: '#7a3400', emissiveIntensity: 0.18 });
+    const upWallGreenMat = new THREE.MeshStandardMaterial({ color: '#245c3f', roughness: 0.84, side: THREE.DoubleSide });
+    const upPanelGreenMat = new THREE.MeshStandardMaterial({ color: '#1d6b45', roughness: 0.78 });
+    const upPanelRedMat = new THREE.MeshStandardMaterial({ color: '#8e2f26', roughness: 0.78 });
+    const upYellowMat = new THREE.MeshStandardMaterial({ color: '#f2b705', roughness: 0.55 });
+    const upBlackMat = new THREE.MeshStandardMaterial({ color: '#191b1d', roughness: 0.7 });
+    const upWhiteMat = new THREE.MeshStandardMaterial({ color: '#f4f2ec', roughness: 0.6 });
+    const upShrubMat = new THREE.MeshStandardMaterial({ color: '#2e7d46', roughness: 0.9 });
+
     // Dense resampled spine (~6 m intervals) for razor-smooth curved retaining walls, coping & median
     const samples = [];
     for (let i = 0; i < UNDERPASS_TRENCH_SPINE.length - 1; i++) {
@@ -1777,7 +1792,7 @@ export function buildPurwokertoBaratLandmarks(bespokeShapes, pbPayload, sampler,
       void ds;
     }
 
-    upGrp.add(buildBufMesh(wallPos, wallNorm, wallUv, concreteMat, 'underpass-retaining-walls', true));
+    upGrp.add(buildBufMesh(wallPos, wallNorm, wallUv, upWallGreenMat, 'underpass-retaining-walls', true));
     upGrp.add(buildBufMesh(capPos, capNorm, capUv, concreteLightMat, 'underpass-top-coping', true));
     upGrp.add(buildBufMesh(walkPos, walkNorm, walkUv, concreteLightMat, 'underpass-sunken-walkways', true));
     upGrp.add(buildBufMesh(medPos, medNorm, medUv, concreteLightMat, 'underpass-central-median', true));
@@ -1818,10 +1833,30 @@ export function buildPurwokertoBaratLandmarks(bespokeShapes, pbPayload, sampler,
           const midY = (p.groundY - p.depth) + Math.min(wallH * 0.54, 2.8);
           addMesh(upGrp, new THREE.BoxGeometry(0.45, Math.min(wallH - 0.4, 4.6), 0.32), concreteLightMat, px, midY, pz, 0, segAng, 0);
           if (i % 2 === 0) {
-            const relH = Math.min(2.0, wallH - 1.5);
+            const relH = Math.min(2.6, wallH - 1.2);
             if (relH > 0.7) {
-              addMesh(upGrp, new THREE.BoxGeometry(3.4, relH, 0.24), concreteDarkMat, px, midY + 0.15, pz, 0, segAng, 0);
-              addMesh(upGrp, new THREE.BoxGeometry(3.1, relH - 0.28, 0.28), concreteLightMat, px, midY + 0.15, pz, 0, segAng, 0);
+              // Gold-trimmed green/red relief panel; alternating tree-of-life and
+              // gold Soedirman portrait relief, all procedural geometry (no photo texture).
+              const portrait = (i / 2) % 2 === 0;
+              addMesh(upGrp, new THREE.BoxGeometry(3.6, relH, 0.22), goldAccentMat, px, midY + 0.15, pz, 0, segAng, 0);
+              addMesh(upGrp, new THREE.BoxGeometry(3.34, relH - 0.26, 0.26), portrait ? upPanelRedMat : upPanelGreenMat, px, midY + 0.15, pz, 0, segAng, 0);
+              const ox = p.x + p.nx * side * (innerWallHW - 0.42);
+              const oz = p.z + p.nz * side * (innerWallHW - 0.42);
+              const oy = midY + 0.15;
+              if (portrait) {
+                const head = addMesh(upGrp, new THREE.SphereGeometry(0.42, 10, 8), goldAccentMat, ox, oy + relH * 0.18, oz, 0, segAng, 0);
+                head.scale.set(0.82, 1.12, 0.38);
+                addMesh(upGrp, new THREE.BoxGeometry(0.95, 0.16, 0.3), goldAccentMat, ox, oy + relH * 0.42, oz, 0, segAng, 0);
+                addMesh(upGrp, new THREE.BoxGeometry(1.5, relH * 0.34, 0.3), goldAccentMat, ox, oy - relH * 0.3, oz, 0, segAng, 0);
+              } else {
+                addMesh(upGrp, new THREE.BoxGeometry(0.2, relH * 0.62, 0.3), upPanelRedMat, ox, oy - relH * 0.12, oz, 0, segAng, 0);
+                for (const [dx, dy, r] of [[0, 0.34, 0.62], [-0.62, 0.14, 0.44], [0.62, 0.14, 0.44], [-0.34, -0.02, 0.36], [0.34, -0.02, 0.36]]) {
+                  const cx = ox + p.tx * dx;
+                  const cz = oz + p.tz * dx;
+                  const blob = addMesh(upGrp, new THREE.SphereGeometry(r, 9, 7), (dx === 0 ? goldAccentMat : upPanelRedMat), cx, oy + relH * dy, cz, 0, segAng, 0);
+                  blob.scale.set(1, 1, 0.34);
+                }
+              }
             }
           }
         }
@@ -1835,6 +1870,36 @@ export function buildPurwokertoBaratLandmarks(bespokeShapes, pbPayload, sampler,
           const az = lz - p.nz * side * 0.95;
           addMesh(upGrp, new THREE.BoxGeometry(0.11, 0.10, 1.85), slateSteelMat, (lx + ax) * 0.5, topY + 5.15, (lz + az) * 0.5, 0, segAng, 0);
           addMesh(upGrp, new THREE.BoxGeometry(0.45, 0.14, 0.72), lampGlowMat, ax, topY + 5.06, az, 0, segAng, 0);
+        }
+      }
+    }
+
+    // Black-white median kerb blocks, small planters and yellow direction chevrons
+    for (let i = 1; i < samples.length - 1; i++) {
+      const p = samples[i];
+      if (p.depth < 0.4) continue;
+      const segAng = -Math.atan2(p.tz, p.tx);
+      const floorY = p.groundY - p.depth;
+      for (const side of [-1, 1]) {
+        const kx = p.x + p.nx * side * 0.52;
+        const kz = p.z + p.nz * side * 0.52;
+        addMesh(upGrp, new THREE.BoxGeometry(2.6, 0.34, 0.2), i % 2 ? upBlackMat : upWhiteMat, kx, floorY + 0.62, kz, 0, segAng, 0);
+      }
+      if (i % 3 === 0) {
+        addMesh(upGrp, new THREE.BoxGeometry(1.7, 0.42, 0.78), concreteDarkMat, p.x, floorY + 1.16, p.z, 0, segAng, 0);
+        const shrub = addMesh(upGrp, new THREE.SphereGeometry(0.62, 9, 7), upShrubMat, p.x, floorY + 1.62, p.z, 0, segAng, 0);
+        shrub.scale.set(1.5, 0.62, 0.72);
+      }
+      if (i % 2 === 0) {
+        for (const side of [-1, 1]) {
+          const lx = p.x + p.nx * side * 4.1;
+          const lz = p.z + p.nz * side * 4.1;
+          const dir = side > 0 ? 1 : -1;
+          for (const wing of [-1, 1]) {
+            const wx = lx + p.tx * dir * 0.1 + p.nx * wing * 0.55;
+            const wz = lz + p.tz * dir * 0.1 + p.nz * wing * 0.55;
+            addMesh(upGrp, new THREE.BoxGeometry(1.5, 0.05, 0.34), upYellowMat, wx, floorY + 0.4, wz, 0, segAng + dir * wing * 0.62, 0);
+          }
         }
       }
     }
@@ -1886,17 +1951,24 @@ export function buildPurwokertoBaratLandmarks(bespokeShapes, pbPayload, sampler,
       // (Verified text from Sep 2025 repaint; neutral off-white/slate palette since paint color is UNKNOWN)
       for (const endSign of [-1, 1]) {
         const px = endSign * (boxLen * 0.5);
-        // Projecting concrete portal arch surround & heavy fascia lintel
-        addMesh(boxGrp, new THREE.BoxGeometry(1.15, 1.55, 21.4), concreteLightMat, px, -0.10, 0);
-        addMesh(boxGrp, new THREE.BoxGeometry(1.35, 0.24, 21.8), concreteDarkMat, px, 0.75, 0);
-        // Portal side pilasters
-        addMesh(boxGrp, new THREE.BoxGeometry(1.25, 6.4, 1.45), concreteLightMat, px, -3.05, -9.6);
-        addMesh(boxGrp, new THREE.BoxGeometry(1.25, 6.4, 1.45), concreteLightMat, px, -3.05, 9.6);
-        // Neutral 3D channel lettering centered on portal lintel facing approaching traffic
-        const signMesh = make3DChannelSign('UNDERPASS JENDERAL SOEDIRMAN', 0.48, 0.18, signWhiteFrontMat, slateSteelMat);
-        signMesh.position.set(px + endSign * 0.62, -0.58, 0);
+        // Dark-grey concrete portal fascia (photo-verified) with orange 3D name
+        // lettering and three official emblems below it above the tunnel mouth.
+        addMesh(boxGrp, new THREE.BoxGeometry(1.15, 2.9, 21.4), upPortalDarkMat, px, 0.35, 0);
+        addMesh(boxGrp, new THREE.BoxGeometry(1.35, 0.24, 21.8), goldAccentMat, px, 1.86, 0);
+        addMesh(boxGrp, new THREE.BoxGeometry(1.25, 6.4, 1.45), upPortalDarkMat, px, -3.05, -9.6);
+        addMesh(boxGrp, new THREE.BoxGeometry(1.25, 6.4, 1.45), upPortalDarkMat, px, -3.05, 9.6);
+        const signMesh = make3DChannelSign('UNDERPASS JENDERAL SOEDIRMAN PURWOKERTO', 0.44, 0.18, upOrangeSignMat, upPortalDarkMat);
+        signMesh.name = 'underpass-portal-name-sign';
+        signMesh.position.set(px + endSign * 0.62, 0.62, 0);
         signMesh.rotation.y = endSign > 0 ? Math.PI / 2 : -Math.PI / 2;
         boxGrp.add(signMesh);
+        const emblemMats = [goldAccentMat, upPanelRedMat, upPanelGreenMat];
+        emblemMats.forEach((mat, ei) => {
+          const ez = (ei - 1) * 2.3;
+          const disc = addMesh(boxGrp, new THREE.CylinderGeometry(0.52, 0.52, 0.22, 20), mat, px + endSign * 0.68, -0.28, ez, 0, 0, Math.PI / 2);
+          disc.name = 'underpass-portal-emblem';
+          addMesh(boxGrp, new THREE.CylinderGeometry(0.3, 0.3, 0.28, 16), upWhiteMat, px + endSign * 0.7, -0.28, ez, 0, 0, Math.PI / 2);
+        });
       }
 
       upGrp.add(boxGrp);
@@ -1918,20 +1990,31 @@ export function buildPurwokertoBaratLandmarks(bespokeShapes, pbPayload, sampler,
 
       const spanW = 16.4;
       const clearH = 4.25;
-      // Twin neutral steel gantry columns anchored to inner walkways
-      addMesh(gGrp, new THREE.BoxGeometry(0.38, clearH + 1.0, 0.38), slateSteelMat, 0, (clearH + 1.0) * 0.5, -spanW * 0.5);
-      addMesh(gGrp, new THREE.BoxGeometry(0.38, clearH + 1.0, 0.38), slateSteelMat, 0, (clearH + 1.0) * 0.5, spanW * 0.5);
-      // Overhead steel box truss crossbeam & hanging 4.2 m clearance limiter bar
-      addMesh(gGrp, new THREE.BoxGeometry(0.46, 0.58, spanW + 0.6), slateSteelMat, 0, clearH + 0.72, 0);
-      addMesh(gGrp, new THREE.BoxGeometry(0.24, 0.22, spanW - 0.8), acpSilverMat, 0, clearH + 0.12, 0);
-      // Neutral steel mounting hangers
-      for (const hz of [-5.2, -1.8, 1.8, 5.2]) {
-        addMesh(gGrp, new THREE.BoxGeometry(0.08, 0.38, 0.08), slateSteelMat, 0, clearH + 0.38, hz);
+      gGrp.name = 'underpass-height-gantry-4-2m';
+      // Yellow-black striped columns and crossbeam (photo-verified)
+      for (const colZ of [-spanW * 0.5, spanW * 0.5]) {
+        for (let band = 0; band < 6; band++) {
+          addMesh(gGrp, new THREE.BoxGeometry(0.42, (clearH + 1.0) / 6, 0.42), band % 2 ? upBlackMat : upYellowMat, 0, ((band + 0.5) * (clearH + 1.0)) / 6, colZ);
+        }
       }
-      // Subtle neutral 3D "4.2 M" plate on both sides of the gantry beam
+      const stripeN = 14;
+      for (let si = 0; si < stripeN; si++) {
+        const sz = -spanW * 0.5 + ((si + 0.5) * spanW) / stripeN;
+        addMesh(gGrp, new THREE.BoxGeometry(0.5, 0.62, spanW / stripeN + 0.02), si % 2 ? upBlackMat : upYellowMat, 0, clearH + 0.72, sz);
+      }
+      addMesh(gGrp, new THREE.BoxGeometry(0.24, 0.22, spanW - 0.8), upYellowMat, 0, clearH + 0.12, 0);
+      // Hanging lamps under the limiter bar
+      for (const hz of [-5.2, -1.8, 1.8, 5.2]) {
+        addMesh(gGrp, new THREE.BoxGeometry(0.08, 0.42, 0.08), upBlackMat, 0, clearH + 0.36, hz);
+        addMesh(gGrp, new THREE.BoxGeometry(0.42, 0.16, 0.66), lampGlowMat, 0, clearH + 0.08, hz);
+      }
+      // Round 4.2 m height-limit sign facing both approaches
       for (const faceSign of [-1, 1]) {
-        const badge = make3DChannelSign('4.2 M', 0.34, 0.10, signWhiteFrontMat, darkIronMat);
-        badge.position.set(faceSign * 0.28, clearH + 0.44, 0);
+        const disc = addMesh(gGrp, new THREE.CylinderGeometry(0.78, 0.78, 0.12, 24), upWhiteMat, faceSign * 0.34, clearH + 0.72, 0, 0, 0, Math.PI / 2);
+        disc.name = 'underpass-height-sign-4-2m';
+        addMesh(gGrp, new THREE.TorusGeometry(0.66, 0.1, 8, 24), exitRedMat, faceSign * 0.42, clearH + 0.72, 0, 0, Math.PI / 2, 0);
+        const badge = make3DChannelSign('4.2M', 0.34, 0.08, upBlackMat);
+        badge.position.set(faceSign * 0.46, clearH + 0.55, 0);
         badge.rotation.y = faceSign > 0 ? Math.PI / 2 : -Math.PI / 2;
         gGrp.add(badge);
       }
