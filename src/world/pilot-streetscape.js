@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
 import { getUnderpassTrenchDepth, UNDERPASS_ROAD_IDS, UNDERPASS_LEVELS } from '../core/underpass-jenderal-soedirman.js';
+import { BRI_ROAD_ID, briRoadLaneOffset, isUpgradedBriRoad } from '../core/road-profile.js';
 
 const TUGU_CENTER = Object.freeze([-1214.5, -22.3]);
 const TUGU_ROUNDABOUT_ID = 'w779485041';
@@ -582,6 +583,24 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   addLampLine([[-1625, -45.5], [-1499, -38.5], [-1410, -37.2]], 40, 1);
   addLampLine([[-3180, -322.0], [-2755, -262.0], [-2430, -218.0]], 52, -1);
 
+  // Jl. RA. Wiriatmaja (Jalan Bank, w188867662) between Museum BRI & BRI KC Purwokerto
+  const briRoad = (arterialRoads || []).find((r) => isUpgradedBriRoad(r));
+  if (briRoad?.p?.length >= 4) {
+    const briPoly = compilePolyline(briRoad, 20);
+    if (briPoly) {
+      const count = Math.max(2, Math.floor(briPoly.totalLen / 44));
+      for (let i = 0; i <= count; i++) {
+        const d = (i + 0.5) * (briPoly.totalLen / (count + 1));
+        const s = samplePolylineDist(briPoly, d);
+        for (const sideSign of [-1, 1]) {
+          const lx = s.x + Math.cos(s.ang) * (sideSign * 4.4);
+          const lz = s.z - Math.sin(s.ang) * (sideSign * 4.4);
+          lampPlacements.push({ x: lx, z: lz, rotY: s.ang + sideSign * (Math.PI * 0.5) });
+        }
+      }
+    }
+  }
+
   // Verified major urban intersections: [x, z, rotY (arm +Z over carriageway), isGreen]
   const signalPlacements = [
     // Alun-alun SW & SE corners (Jl. Jend. Soedirman)
@@ -725,7 +744,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   // 2. Compile Arterial Road & Rail Polylines (constant-speed arc-length)
   // -------------------------------------------------------------------------
   const PWT_TIMUR_CORRIDOR_RE = /soeharso|suharso|soeparno|bambang\s+suprapto|kombas|overste\s+isdiman|d(?:r|okt(?:o|e)r)\.?\s*angka/i;
-  const PWT_BARAT_CORRIDOR_RE = /pemuda|kober|stasiun|setasiun|yos\s+sudarso|patimura/i;
+  const PWT_BARAT_CORRIDOR_RE = /pemuda|kober|stasiun|setasiun|yos\s+sudarso|patimura|wiriatmaja/i;
   const priorityRoads = [];
   const pwbPriorityRoads = [];
   const roadPolys = [];
@@ -870,6 +889,25 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
           speedMps: 11.4 + rng() * 4.6,
           color: carPalette[(pIdx * 5 + c + 1) % carPalette.length],
         });
+      }
+    }
+    // Guarantee two-way left-hand-drive flow on Jalan RA. Wiriatmaja / Jalan Bank (w188867662)
+    if (briRoad?.p?.length >= 4) {
+      const briVehPoly = compilePolyline(briRoad, 20);
+      if (briVehPoly) {
+        angkotItems.push({ poly: briVehPoly, dist0: briVehPoly.totalLen * 0.25, dir: 1, laneOff: Math.abs(briRoadLaneOffset(1)), speedMps: 9.2 });
+        angkotItems.push({ poly: briVehPoly, dist0: briVehPoly.totalLen * 0.72, dir: -1, laneOff: Math.abs(briRoadLaneOffset(-1)), speedMps: 9.0 });
+        for (let c = 0; c < 4; c++) {
+          const dir = c % 2 === 0 ? 1 : -1;
+          carItems.push({
+            poly: briVehPoly,
+            dist0: briVehPoly.totalLen * ((c * 0.24 + 0.1) % 1),
+            dir,
+            laneOff: Math.abs(briRoadLaneOffset(dir)),
+            speedMps: 10.6 + c * 0.8,
+            color: carPalette[(c * 2) % carPalette.length],
+          });
+        }
       }
     }
     // Continuous one-way vehicles smoothly descending through Underpass Jenderal Soedirman

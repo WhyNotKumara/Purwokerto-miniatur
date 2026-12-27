@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DISTRICT_STYLE, PALETTE } from '../config.js';
 import { clamp, hashString, mulberry32, pointInFlatRing } from '../core/math.js';
-import { bridgeSurfacePath, roadSurfaceWidth, roadWidth } from '../core/road-profile.js';
+import { bridgeSurfacePath, hasRoadSidewalks, isUpgradedBriRoad, roadSurfaceWidth, roadWidth } from '../core/road-profile.js';
 import { stadiumTrack } from '../core/unsoed-grendeng.js';
 import { roadsAroundMakam } from '../core/makam-ragasemangsang.js';
 import { getUnderpassTrenchDepth, UNDERPASS_TRENCH_SPINE, UNDERPASS_ROAD_IDS, UNDERPASS_LEVELS, UNDERPASS_LANE_WIDTH } from '../core/underpass-jenderal-soedirman.js';
@@ -747,7 +747,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     }
 
     const c = r.c;
-    if (c === 'trunk' || c === 'primary' || c === 'secondary' || c === 'tertiary') {
+    if (hasRoadSidewalks(r)) {
       const rw = roadWidth(r);
       // Raised sidewalks (trotoar)
       pushTexturedRibbon(sidewalkPos, sidewalkUv, r.p, roadSurfaceWidth(r), 0.22, sampler, 14, null, 34);
@@ -757,6 +757,12 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       if (r.id === 'w277183434') {
         pushDashedCenterline(yellow, yellowUv, r.p, 4, 4, 0.24, 0.46, sampler);
         continue;
+      }
+      if (isUpgradedBriRoad(r)) {
+        // Solid white edge lines along both sides of Jalan RA. Wiriatmaja (Jalan Bank)
+        const edgeOff = rw * 0.5 - 0.18;
+        pushTexturedRibbon(dashPos, dashUv, r.p, 0.16, 0.44, sampler, 12, null, 34, edgeOff);
+        pushTexturedRibbon(dashPos, dashUv, r.p, 0.16, 0.44, sampler, 12, null, 34, -edgeOff);
       }
       // Crisp dashed white centerlines calibrated by road hierarchy
       const lineW = c === 'trunk' || c === 'primary' ? 0.32 : c === 'secondary' ? 0.28 : 0.24;

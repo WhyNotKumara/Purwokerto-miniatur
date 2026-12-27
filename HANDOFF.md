@@ -121,6 +121,10 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - **Cakupan Kampus 1 (Dakwah & Saintek tetap di Kampus 2 Purbalingga, di luar v0.1):** Gerbang hijau-putih `gerbang-uin-saizu` (`UIN SAIZU PURWOKERTO`) melintang akses `w1247544515`, papan batu `uin-saizu-nameplate` (`UIN PROF. K.H. / SAIFUDDIN ZUHRI`), **Rektorat** (`w903201648`), **UPT Perpustakaan 4 lantai** (`w850898782`, ~14,4 m), tiga massa akademik (`w851169988`, `w870957478`, `w944496543`, tanpa papan fakultas karangan), serta **Masjid Darunnajah** (`w211665653`, kubah hijau + menara utara putih).
     - **Riset & `UNKNOWN`:** `docs/research/uin-saizu.md` mendokumentasikan pemisahan Kampus 1 vs Kampus 2, celah tagging OSM (`zero` tag `name` pada tapak kampus), dan tabel `UNKNOWN` (pemetaan pasti tiap poligon, bentuk/warna gerbang & kubah, elevasi belakang/samping).
     - **Verifikasi:** `npm run check` keluar `0` (`49/49` tes PASS termasuk uji `auditPlacements` nol tumpang-tindih jalan pada seluruh bangunan, papan nama, dan pilar gerbang UIN Saizu; `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh.
+41. **Part 5 — Perbaikan Jalan di Dekat Kantor BRI Purwokerto (`w188867662` Jalan RA. Wiriatmaja / Jalan Bank)** (27 Desember 2026):
+    - **Akar masalah:** `w188867662` (di antara BRI KC `w189537446` & Museum BRI `w189537142`, tercatat di `purwokerto-barat.json`) bertag OSM `highway=unclassified, lanes=2, sidewalk=both, surface=asphalt, oneway=no`, namun dipetakan ke `residential` `4,5 m` tanpa trotoar, marka, PJU, maupun kendaraan.
+    - **Perbaikan (`src/core/road-profile.js`, `src/world/district-builder.js`, `src/world/pilot-streetscape.js`, `src/main.js`):** lebar jalur ditingkatkan ke **`8,0 m`** aspal gelap + trotoar dua sisi (total **`9,5 m`**, lolos uji `auditPlacements` nol tumpang-tindih terhadap seluruh 18.806 bangunan `purwokerto-barat.json` termasuk BRI KC `23,64 m` dan Museum BRI `25,16 m`), marka tengah putus-putus & garis tepi putih padat, PJU dua sisi (`±4,4 m`), serta lalu lintas dua arah **lajur kiri** (angkot + mobil, `briRoadLaneOffset`). Tidak mengecat jalur sepeda hijau karena konflik tag OSM vs *shared road* (`UNKNOWN`).
+    - **Verifikasi:** `npm run check` keluar `0` (`51/51` tes PASS termasuk `tests/part5-bri-road.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh.
 
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
@@ -191,7 +195,7 @@ Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 
 
 ## Langkah berikutnya yang persis
 
-1. Lanjut ke **Part 5** — perbaikan lebar jalan sempit di dekat Kantor BRI Purwokerto (`w188867662` **Jl. RA. Wiriatmaja / Jl. Bank** antara Museum BRI `w189537142` dan BRI KC `w189537446`, saat ini `highway=unclassified` dipetakan ke `residential` `4,5 m` tanpa trotoar/marka garis tengah).
+1. Lanjut ke **Part 6** — **Jembatan Sorjem di Stasiun Purwokerto** (`w190006884` **Jl. Pemuda × Kali Banjaran** per #11/#18, dengan catatan transparan konflik `w188869091` Jl. Kober & detail `UNKNOWN`: profil bawah dek, lebar survei eksak, pagar, dan posisi warung).
 
 ## Aturan memperbarui file ini
 

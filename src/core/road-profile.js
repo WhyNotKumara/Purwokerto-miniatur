@@ -2,6 +2,29 @@ const CLASS_WIDTH = { trunk: 14, primary: 11.5, secondary: 8.5, tertiary: 6.5, r
 const SIDEWALK_CLASSES = new Set(['trunk', 'primary', 'secondary', 'tertiary']);
 const GRADE_SEPARATED_MIN = { trunk: 13.5, primary: 11, secondary: 8.4, tertiary: 6.6, residential: 4.6, service: 3.5, path: 2.2 };
 
+// Jalan RA. Wiriatmaja (alt/old name: Jalan Bank) beside Museum BRI & BRI KC Purwokerto.
+// OSM tags highway=unclassified, lanes=2, sidewalk=both, surface=asphalt, oneway=no,
+// so classifyRoad previously dropped it to residential 4.5 m with zero sidewalks/markings.
+export const BRI_ROAD_ID = 'w188867662';
+export const BRI_ROAD_WIDTH_M = 8.0;
+export const BRI_ROAD_SURFACE_WIDTH_M = 9.5; // 8.0 carriageway + 0.75 m curb/sidewalk per side (clears nearest building 4.76 m)
+
+export function isUpgradedBriRoad(road) {
+  return road?.id === BRI_ROAD_ID;
+}
+
+export function hasRoadSidewalks(road) {
+  return SIDEWALK_CLASSES.has(road?.c) || isUpgradedBriRoad(road);
+}
+
+/**
+ * Left-hand-drive lane center offset (Indonesian convention: drive on the left).
+ * Positive lateral shifts left of travel direction (+1 forward, -1 reverse).
+ */
+export function briRoadLaneOffset(dir) {
+  return dir >= 0 ? 1.9 : -1.9;
+}
+
 // These OSM ways belong to the overview spine only. Keep the UMP section at street zoom.
 export function umpApproaches(roads) {
   return roads.flatMap(r => {
@@ -40,12 +63,14 @@ export function roadWidth({ id, c, w, bridge, underground }) {
   // Two one-way lanes seen in the April 2026 frontage photo and recorded in OSM.
   if (id === 'w188861358') return 6.5;
   if (id === 'w779485041') return 9;
+  if (id === BRI_ROAD_ID) return BRI_ROAD_WIDTH_M;
   const width = w || CLASS_WIDTH[c];
   return bridge || underground ? Math.max(width, GRADE_SEPARATED_MIN[c]) : width;
 }
 
 export function roadSurfaceWidth(road) {
   if (road.id === 'w779485041') return 9;
+  if (road.id === BRI_ROAD_ID) return BRI_ROAD_SURFACE_WIDTH_M;
   if (road.junctionLane) return road.w;
   return roadWidth(road) + (SIDEWALK_CLASSES.has(road.c) ? 3.2 : 0);
 }

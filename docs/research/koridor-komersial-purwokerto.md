@@ -22,5 +22,15 @@ Sesudah penggabungan dan deduplikasi poligon Tahap 1 (`85.243 → 115.215` bangu
 ## Identitas Penyewa Komersial Terverifikasi vs `UNKNOWN`
 
 - **18 bangunan komersial/hotel/ritel bertag nama** ditemukan di OSM gabungan: antara lain `Aston Imperium Hotel Purwokerto`, `Moro Purwokerto`, `COR Hotel Purwokerto`, `Dominic Hotel`, `D'Ben Hotel Purwokerto`, `Hotel Borobudur Purwokerto`, `Hotel Gunung Slamet`, `Hotel Roda Mas`, `Hotel Asri Baru`, `Hotel Legend`, serta beberapa gerai `Indomaret` / `Alfamart` dan `Karita`.
+## Disiplin `AGENTS.md` Pasal 2 & 5
+
 - **Status Mie Gacoan (`Jl. Dr. Soeparno No. 99`) & merek F&B/ritel modern lain (`Mixue`, `Starbucks`, `Solaria`, dll.)**: **`UNKNOWN`** pada tag `name` / `names.primary` poligon bangunan OSM maupun Overture Maps `2026-12-16.0` (0 kecocokan nama di dalam dataset mentah).
 - **Disiplin `AGENTS.md` Pasal 2 & 5**: Tapak fisik bangunan ritel di sepanjang koridor `Jl. Dr. Soeparno` sudah tertutup oleh `+246` tapak nyata Overture Maps, namun **tidak ada gedung fiktif, gang karangan, maupun signage merek stiker/karangan** yang ditambahkan pada bangunan yang belum terverifikasi tag identitas maupun foto fasad terkininya (`UNKNOWN`).
+
+## Pembaruan Part 5 (27 Desember 2026) — Perbaikan Jalan di Dekat Kantor BRI (`w188867662` Jalan RA. Wiriatmaja / Jalan Bank)
+
+- **Akar masalah:** `w188867662` (`Jalan RA. Wiriatmaja`, `alt_name`/`old_name`: `"Jalan Bank"`, terletak di antara **BRI KC Purwokerto** `w189537446` dan **Museum Bank Rakyat Indonesia** `w189537142`, tercatat pada `purwokerto-barat.json`) bertag OSM `highway=unclassified, lanes=2, sidewalk=both, surface=asphalt, oneway=no`. Sebelumnya `classifyRoad()` memetakan `unclassified` menjadi `residential` (`4,5 m`) tanpa trotoar, tanpa marka tengah/tepi, tanpa PJU, dan tanpa lalu lintas.
+- **Perbaikan (`src/core/road-profile.js`, `src/world/district-builder.js`, `src/world/pilot-streetscape.js`, `src/main.js`):**
+  - Lebar jalur ditingkatkan menjadi **`8,0 m`** aspal gelap + trotoar dua sisi (total **`9,5 m`**, setengah lebar `4,75 m` bebas dari bangunan terdekat `ov_0832a2902a` `4,76 m`, BRI KC `23,64 m`, dan Museum BRI `25,16 m`).
+  - Ditambahkan marka garis putus-putus tengah, garis tepi putih padat kedua sisi, PJU kedua sisi (`±4,4 m`), serta lalu lintas dua arah **lajur kiri** (angkot + mobil, terverifikasi dua arah pasca-evaluasi Dishub Banyumas `disway.id`).
+- **`UNKNOWN`:** Lebar survei eksak (meter desimal), pola marka detil di lapangan, gaya/jarak eksak tiang PJU, dan konflik tag OSM `cycleway=lane` vs sumber teks *shared road* (jalur sepeda hijau **tidak** dicat tanpa bukti foto). Tidak ada nama jalan baru yang dikarang.
