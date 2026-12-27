@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { isDistrictActive } from '../../config.js';
 import { hashString, mulberry32 } from '../../core/math.js';
-import { campusGate, grahaWidyatama, stadiumTrack } from '../../core/unsoed-grendeng.js';
+import { campusGate, eastCampusGate, grahaWidyatama, stadiumTrack } from '../../core/unsoed-grendeng.js';
 import {
   extrudePolygonMesh,
   extrudePolygonRim,
@@ -84,8 +84,45 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
   const white = material('#f5eee1');
   const red = material('#ad2831');
   const bronze = material('#39342d');
+  const grayArch = material('#4c5258');
+  const orange = material('#c75b2b');
+  const dustyPink = material('#c98c88');
+  const brick = material('#8d4635');
+  const domeBlue = material('#6a97ad');
   const darkRoof = makeTileMaterial(textures, '#302d2a');
+  const terracotta = makeTileMaterial(textures, '#8c442c');
   const glass = material('#52616b');
+  const screenMat = new THREE.MeshStandardMaterial({ color: '#1e4668', emissive: '#3e8fd6', emissiveIntensity: 0.25, roughness: 0.28 });
+  const byId = new Map((district.buildings || []).map((b) => [b.id, b]));
+
+  const addPolyBuilding = (name, b, height, wallMat, roofMat, insetM = 0.5, floors = 1) => {
+    if (!b || !b.r) return null;
+    const grp = new THREE.Group();
+    grp.name = name;
+    const y = ground(b.cx, b.cz);
+    const body = extrudePolygonMesh(b.r, y - 0.8, height + 0.8, wallMat, insetM, 12);
+    if (body) grp.add(body);
+    // Recessed window / dark floor skirt bands strictly following polygon b.r
+    for (let f = 0; f < floors; f++) {
+      const fy = y + ((f + 0.52) * height) / floors;
+      const win = extrudePolygonMesh(b.r, fy - 0.55, 1.05, glass, insetM + 0.25, 12);
+      if (win) grp.add(win);
+      if (floors >= 3 && f < floors - 1) {
+        const skirt = extrudePolygonMesh(b.r, y + ((f + 1) * height) / floors - 0.2, 0.36, darkRoof, Math.max(0.22, insetM - 0.28), 12);
+        if (skirt) grp.add(skirt);
+      }
+    }
+    const cornice = extrudePolygonMesh(b.r, y + height, 0.28, white, Math.max(0.3, insetM - 0.14), 12);
+    if (cornice) grp.add(cornice);
+    let ry = y + height + 0.28;
+    for (const [dIn, rh] of [[0.15, 0.9], [1.25, 0.85], [2.45, 0.8]]) {
+      const slab = extrudePolygonMesh(b.r, ry, rh, roofMat, insetM + dIn, 12);
+      if (slab) grp.add(slab);
+      ry += rh;
+    }
+    root.add(grp);
+    return { grp, y, bounds: ringBounds(insetPolygonRing(b.r, insetM)) };
+  };
 
   const gate = campusGate(district.roads);
   if (gate) {
@@ -94,27 +131,33 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
     group.position.set(gate.x, ground(gate.x, gate.z), gate.z);
     group.rotation.y = gate.angle;
     root.add(group);
-    const band = (offset, width, depth, mat) => {
+    const band = (offset, width, depth, mat, spanScale = 1) => {
       const section = new THREE.Shape();
       const n = 40;
+      const hs = gate.halfSpan * spanScale;
       for (let i = 0; i <= n; i++) {
-        const x = gate.halfSpan * (2 * i / n - 1);
-        const y = gate.heightAt(x) + offset;
+        const x = hs * (2 * i / n - 1);
+        const y = gate.heightAt(x / spanScale) * spanScale + offset;
         if (i === 0) section.moveTo(x, y);
         else section.lineTo(x, y);
       }
       for (let i = n; i >= 0; i--) {
-        const x = gate.halfSpan * (2 * i / n - 1);
-        section.lineTo(x, gate.heightAt(x) + offset + width);
+        const x = hs * (2 * i / n - 1);
+        section.lineTo(x, gate.heightAt(x / spanScale) * spanScale + offset + width);
       }
       section.closePath();
       addMesh(group, new THREE.ExtrudeGeometry(section, { depth, bevelEnabled: false }), mat, 0, 0, -depth / 2);
     };
     band(0, 1.2, 1.1, red);
     band(0.27, 0.58, 1.17, white);
+    // Thinner white secondary inner rib arch (May 2026 photo #05)
+    band(-0.48, 0.24, 0.48, white, 0.96);
     for (const side of [-1, 1]) {
       addMesh(group, new THREE.BoxGeometry(2.25, 0.68, 3.1), paving, side * 18.7, 0.34, 0);
       addMesh(group, new THREE.BoxGeometry(0.7, 4, 1.2), white, side * 13.1, 2, -1.3, 0, 0, -side * 0.18);
+      // Gold diagonal diamond flank motif on both red arch feet
+      addMesh(group, new THREE.BoxGeometry(0.65, 0.65, 1.24), gold, side * 17.6, 1.65, 0, 0, 0, Math.PI / 4);
+      addMesh(group, new THREE.BoxGeometry(0.55, 0.55, 1.24), gold, side * 16.4, 2.55, 0, 0, 0, Math.PI / 4);
     }
     for (const [i, char] of [...gate.name].entries()) {
       if (char === ' ') continue;
@@ -125,6 +168,76 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
       group.add(sign);
     }
     addMesh(group, new THREE.CylinderGeometry(0.95, 0.95, 0.22, 32), gold, 0, 10.4, 0.27, Math.PI / 2);
+    // Gray-pedestal LED videotron flanking left side of West Gate (photo #05, clear of roadway)
+    const videoGrp = new THREE.Group();
+    videoGrp.name = 'unsoed-west-gate-videotron';
+    videoGrp.position.set(-20.4, 0, 0.6);
+    addMesh(videoGrp, new THREE.BoxGeometry(1.1, 4.6, 1.1), paving, 0, 2.3, 0);
+    addMesh(videoGrp, new THREE.BoxGeometry(5.6, 3.6, 0.55), stone, 0, 6.2, 0);
+    addMesh(videoGrp, new THREE.BoxGeometry(5.0, 3.0, 0.14), screenMat, 0, 6.2, 0.3);
+    group.add(videoGrp);
+  }
+
+  // East / Karangwangkal Campus Gate (photo #13 Feb 2024, Jl. Dr. Soeparno entry w1251105140 -> FMIPA)
+  const eastGate = eastCampusGate(district.roads);
+  if (eastGate) {
+    const eg = new THREE.Group();
+    eg.name = 'gerbang-lengkung-unsoed-karangwangkal';
+    eg.position.set(eastGate.x, ground(eastGate.x, eastGate.z), eastGate.z);
+    eg.rotation.y = eastGate.angle;
+    const sec = new THREE.Shape();
+    const n = 32;
+    for (let i = 0; i <= n; i++) {
+      const x = eastGate.halfSpan * (2 * i / n - 1);
+      const y = eastGate.heightAt(x);
+      if (i === 0) sec.moveTo(x, y);
+      else sec.lineTo(x, y);
+    }
+    for (let i = n; i >= 0; i--) {
+      const x = eastGate.halfSpan * (2 * i / n - 1);
+      sec.lineTo(x, eastGate.heightAt(x) + 1.05);
+    }
+    sec.closePath();
+    addMesh(eg, new THREE.ExtrudeGeometry(sec, { depth: 0.95, bevelEnabled: false }), grayArch, 0, 0, -0.475);
+    for (const [i, char] of [...eastGate.name].entries()) {
+      if (char === ' ') continue;
+      const x = (i - (eastGate.name.length - 1) / 2) * 0.42;
+      const ch = make3DChannelSign(char, 0.4, 0.1, white);
+      ch.position.set(x, eastGate.heightAt(x) + 0.32, 0.5);
+      ch.rotation.z = Math.atan2(eastGate.heightAt(x + 0.1) - eastGate.heightAt(x - 0.1), 0.2);
+      eg.add(ch);
+    }
+    const mottoSign = make3DChannelSign(eastGate.motto, 0.22, 0.06, gold, grayArch);
+    mottoSign.position.set(0, eastGate.heightAt(0) - 0.65, 0.5);
+    eg.add(mottoSign);
+    addMesh(eg, new THREE.CylinderGeometry(0.75, 0.75, 0.2, 24), gold, 0, 8.95, 0.2, Math.PI / 2);
+
+    const gununganShape = new THREE.Shape();
+    gununganShape.moveTo(-0.85, 0); gununganShape.lineTo(0.85, 0);
+    gununganShape.quadraticCurveTo(1.2, 1.3, 0, 2.55);
+    gununganShape.quadraticCurveTo(-1.2, 1.3, -0.85, 0);
+    const gununganGeo = new THREE.ExtrudeGeometry(gununganShape, { depth: 0.14, bevelEnabled: false });
+
+    for (const side of [-1, 1]) {
+      addMesh(eg, new THREE.BoxGeometry(1.75, 0.62, 2.2), paving, side * eastGate.halfSpan, 0.31, 0);
+      addMesh(eg, new THREE.BoxGeometry(0.45, 0.45, 1.05), orange, side * (eastGate.halfSpan - 0.9), 1.65, 0, 0, 0, Math.PI / 4);
+      // Pointed red-bordered directory totem flanking pier
+      const totemX = side * (eastGate.halfSpan + 1.55);
+      addMesh(eg, new THREE.BoxGeometry(1.05, 3.3, 0.32), red, totemX, 1.65, 0.25);
+      addMesh(eg, new THREE.BoxGeometry(0.85, 2.9, 0.36), white, totemX, 1.65, 0.25);
+      // 3 golden wayang gunungan per side (total 6)
+      for (const d of [3.2, 4.9, 6.6]) {
+        addMesh(eg, gununganGeo, gold, side * (eastGate.halfSpan + d), 0.35, 0.45);
+      }
+      // Boom barrier pedestals on apron sides
+      addMesh(eg, new THREE.BoxGeometry(0.28, 1.0, 0.28), orange, side * 3.1, 0.5, 0.2);
+    }
+    // 3 orange-white boom barrier arms across entrance bay (elevated above vehicle lane)
+    for (const bx of [-2.4, 0, 2.4]) {
+      const bar = addMesh(eg, new THREE.BoxGeometry(2.0, 0.09, 0.08), bx === 0 ? white : orange, bx, 1.05, 0.2);
+      bar.rotation.z = 0.04;
+    }
+    root.add(eg);
   }
 
   const graha = grahaWidyatama(district.buildings);
@@ -145,8 +258,50 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
     hall.add(front);
     addMesh(front, new THREE.BoxGeometry(21, 6.5, 0.65), glass, 0, 3.9, 0);
     for (let i = -2; i <= 2; i++) addMesh(front, new THREE.BoxGeometry(0.7, 7.8, 1.5), cream, i * 4.4, 3.9, 0.7);
-    addMesh(front, new THREE.BoxGeometry(24, 0.6, 2.5), darkRoof, 0, 7.9, 0.6);
+    addMesh(front, new THREE.BoxGeometry(24, 0.6, 2.5), red, 0, 7.9, 0.6);
+    // Terracotta-roofed guardhouse + dusty-pink fence piers (May 2026 photos #06/#07)
+    const gwGuard = new THREE.Group();
+    gwGuard.name = 'graha-widyatama-guardhouse';
+    gwGuard.position.set(1204, y, -2564);
+    addMesh(gwGuard, new THREE.BoxGeometry(3.6, 2.5, 3.0), cream, 0, 1.25, 0);
+    addMesh(gwGuard, new THREE.ConeGeometry(Math.SQRT1_2, 1.25, 4).rotateY(Math.PI / 4), terracotta, 0, 3.12, 0).scale.set(4.1, 1, 3.5);
+    hall.add(gwGuard);
+    for (const pz of [-2552, -2536]) {
+      addMesh(hall, new THREE.BoxGeometry(0.75, 2.2, 0.75), dustyPink, 1191.5, ground(1191.5, pz) + 1.1, pz);
+    }
     root.add(hall);
+  }
+
+  // Polygon-following faculty & mosque upgrades (zero AABB overhang on roads!)
+  addPolyBuilding('landmark-fisip-front', byId.get('w219612464'), 4.4, orange, terracotta, 0.45, 1);
+  addPolyBuilding('landmark-fisip-rear', byId.get('w219612474'), 16.5, white, darkRoof, 0.55, 5);
+  addPolyBuilding('landmark-pkm-unsoed', byId.get('w190159238'), 4.8, cream, darkRoof, 0.55, 1);
+  addPolyBuilding('landmark-fapet-unsoed', byId.get('w190159327'), 10.5, white, darkRoof, 0.55, 3);
+  addPolyBuilding('landmark-fmipa-unsoed', byId.get('ov_d307124c9b'), 8.2, cream, darkRoof, 0.55, 2);
+
+  // Outdoor rock-climbing wall beside PKM (photo #10 May 2026)
+  const pkmB = byId.get('w190159238');
+  if (pkmB) {
+    const cw = new THREE.Group();
+    cw.name = 'pkm-rock-climbing-wall';
+    cw.position.set(1971, ground(1971, -1939), -1939);
+    addMesh(cw, new THREE.BoxGeometry(3.4, 9.5, 1.4), stone, 0, 4.75, 0);
+    for (let i = 0; i < 8; i++) {
+      addMesh(cw, new THREE.BoxGeometry(0.35, 0.35, 0.25), i % 3 === 0 ? red : i % 3 === 1 ? gold : domeBlue, -1.0 + (i % 4) * 0.65, 2.0 + Math.floor(i / 4) * 3.2, 0.8);
+    }
+    root.add(cw);
+  }
+
+  // Masjid Fatimatuzzahra (w219612469, photos #02 & #10)
+  const mafaza = byId.get('w219612469');
+  if (mafaza) {
+    const mRes = addPolyBuilding('landmark-masjid-fatimatuzzahra', mafaza, 7.6, cream, white, 0.6, 1);
+    if (mRes) {
+      const { grp, y, bounds } = mRes;
+      addMesh(grp, new THREE.SphereGeometry(Math.min(bounds.w, bounds.d) * 0.24, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), domeBlue, bounds.cx, y + 10.2, bounds.cz);
+      addMesh(grp, new THREE.CylinderGeometry(1.15, 1.55, 22.0, 8), white, bounds.cx - bounds.w * 0.3, y + 11.0, bounds.minZ + 3.0);
+      addMesh(grp, new THREE.SphereGeometry(1.35, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), domeBlue, bounds.cx - bounds.w * 0.3, y + 22.2, bounds.minZ + 3.0);
+    }
   }
 
   const board = (name, x, z, mat, height = 2.6, subtitle) => {
@@ -169,6 +324,11 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
   board('PUSAT KEGIATAN MAHASISWA', 1983, -1940, white, 2.0);
   board('FAKULTAS PETERNAKAN', 1996, -1952, gold, 2.0);
   board('FAKULTAS MIPA', 2046, -1836, red, 2.0);
+  // Verified 3D nameplates for OSM-named faculties (individual facades UNKNOWN)
+  board('FAKULTAS HUKUM', 1435, -2050, white, 1.8);
+  board('FAKULTAS EKONOMI DAN BISNIS', 1386, -2286, white, 1.8);
+  board('FAKULTAS PERTANIAN', 1990, -1725, white, 1.8);
+  board('FKIK UNSOED', 1925, -1637, white, 1.8);
 
   // Short frontage sections seen in photos #05 and #08–#12. Leave the mapped driveways open.
   const pickets = [];
@@ -207,7 +367,7 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
   const parkX = 1226, parkZ = -2194;
   const parkY = ground(parkX, parkZ);
   for (const [radius, height, y] of [[7, 0.52, 0.26], [5.6, 0.44, 0.74], [3.6, 1.8, 1.86]]) {
-    addMesh(root, new THREE.CylinderGeometry(radius, radius, height, 24), paving, parkX, parkY + y, parkZ);
+    addMesh(root, new THREE.CylinderGeometry(radius, radius, height, 6), y === 0.26 ? brick : paving, parkX, parkY + y, parkZ);
   }
   addMesh(root, new THREE.CylinderGeometry(3.5, 3.53, 0.4, 24), red, parkX, parkY + 2.69, parkZ);
   // Sculptural silhouette from the municipal-facing photo and Unsoed's published cover.

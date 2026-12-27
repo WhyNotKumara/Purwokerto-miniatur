@@ -15,6 +15,22 @@ Lambang kelembagaan Unsoed terverifikasi dari identitas resmi, termasuk palet ku
 - [Foto papan UNSOED di UPT Perpustakaan, terbit Juni 2025](https://www.pikiran-rakyat.com/pendidikan/pr-019409811/pendaftaran-jalur-mandiri-unsoed-2025-jadwal-syarat-dan-cara-daftar-lengkap)
 - [Citra Esri World Imagery](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer)
 
+## Pembaruan Part 3 (27 Desember 2026 — Resolusi Dua Gerbang `#05` vs `#13` & Kampus Timur Karangwangkal)
+
+Inspeksi ulang `bahan/kampus-ump-unsoed/unsoed-grendeng/00-readme.md` dan ke-13 foto primer membuktikan bahwa `#05` dan `#13` **BUKAN** versi lama/baru dari gerbang yang sama, melainkan **dua gerbang terpisah**:
+1. **Gerbang Barat / Utama (`#05` Mei 2026, Jl. Prof. DR. HR Bunyamin, akses `w190030594`):** busur merah-putih besar dengan rusuk putih dalam sekunder, motif wajik emas pada kaki busur merah, puncak segitiga + medali emas Unsoed, huruf timbul emas **`UNIVERSITAS JENDERAL SOEDIRMAN`**, dan videotron LED berpedestal abu-abu di kiri gerbang (`unsoed-west-gate-videotron`).
+2. **Gerbang Timur / Karangwangkal (`#13` Feb 2024, Jl. Dr. Soeparno, akses `w1251105140` mengarah lurus ke `ov_d307124c9b` `"MIPA FST Unsoed"`):** busur **abu-abu gelap** dengan motif oranye pada kaki busur, tulisan 3D **`UNIVERSITAS JENDERAL SOEDIRMAN`** + **`MERDEKA - MAJU - MENDUNIA`**, 2 totem direktori runcing berbingkai merah, **6 gunungan wayang emas** (3 kiri + 3 kanan), dan 3 palang parkir oranye-putih (`gerbang-lengkung-unsoed-karangwangkal`). Status pengecatan terbaru 2026 Gerbang Timur tetap **`UNKNOWN`**.
+
+Pembaruan bangunan mengikuti poligon OSM asli (`extrudePolygonMesh`, nol AABB overhang) dan disimpan di `UNSOED_UPGRADED_IDS` (`building-kit.js` melewati ekstrusi generik tanpa mengurangi hitungan **92.062** bangunan aktif):
+- **Graha Widyatama (`w190031944`, `#06`/`#07`):** ditambah kanopi horizontal merah, pos jaga beratap genteng terakota (`graha-widyatama-guardhouse`), dan pilar pagar *dusty-pink*.
+- **Taman Patung Jenderal Soedirman (`#04`):** alas bertingkat heksagonal + teras bata merah rendah.
+- **FISIP (`w219612464` depan 1 lantai oranye/terakota + `w219612474` belakang 5 lantai putih berlapis lis atap cokelat gelap, `#08`).**
+- **Masjid Fatimatuzzahra (`w219612469`, `#02`/`#10`):** aula krem, kubah biru-pucat, dan menara utara putih ramping.
+- **PKM (`w190159238`, `#10`):** paviliun limasan gelap rendah + dinding panjat tebing luar ruang (`pkm-rock-climbing-wall`).
+- **Fakultas Peternakan (`w190159327`, `#11`)** & **Fakultas MIPA (`ov_d307124c9b`, `#12`)** mengikuti poligon asli.
+- **Papan nama 3D terverifikasi tanpa mengarang fasad (`UNKNOWN`):** `FAKULTAS HUKUM` (`w196419613`), `FAKULTAS EKONOMI DAN BISNIS` (`w229842235`), `FAKULTAS PERTANIAN` (`w211827657`), dan `FKIK UNSOED` (`w190159204`).
+- **UNKNOWN tambahan:** fasad detail per gedung FH/FEB/Faperta/Biologi/FPIK/FK/RSGMP/IAB, status cat 2026 Gerbang Timur `#13`, sisi belakang Rektorat (`w190030574`) & Graha Widyatama, serta 4 persilangan air tanpa tag jembatan. (FT Unsoed di Blater Purbalingga di luar cakupan v0.1.)
+
 ## Tahap 2 / Bagian 3 — Unsoed Grendeng dan HR Bunyamin
 
 Inspeksi 26 Desember 2026. Foto primer adalah 13 berkas dan `00-readme.md` di `bahan/kampus-ump-unsoed/unsoed-grendeng/`. Foto digunakan untuk membandingkan bentuk dan lokasi. Citra satelit #01–#03 menunjukkan lintasan merah, kampus menyebar di sela permukiman dan sawah serta urutan Graha–FISIP–Rektorat menghadap HR Bunyamin. Street View #05 Mei 2026 menang atas warna abu-abu #13 Februari 2024. Foto #04 Januari 2024 memperlihatkan podium bertingkat dan gunungan di sisi patung; foto resmi Unsoed 2026 menguatkan keberadaan monumen. Foto #06–#08 Mei 2026 memperlihatkan limasan bertingkat gelap, gerbang Graha, halte dan pagar koridor. Foto #09 Maret 2024 menjadi referensi bentuk portal FIB, status ornamen persis pada 2026 belum diketahui. Foto #10–#12 Mei 2026 menunjukkan pagar merah-putih dan papan nama PKM, Peternakan, dan MIPA.

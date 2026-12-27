@@ -111,6 +111,11 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - **Purwokerto Selatan:** **Monumen Jenderal Gatot Soebroto** di bundaran `w181772829` pusat `[3687.15, 1613.25]` (183 m selatan RSUD Margono Soekarjo; alas segi lima, pedestal silinder ~5 m, patung berkuda perunggu + tongkat komando, pulau taman `r=9,8 m` lolos uji jarak bebas jalan) dan **Pengadilan Negeri Purwokerto Kelas I B** (`w850938460`, Jl. Gerilya No. 241, ~160 m timur Taman Kota Andhang Pangrenan, lolos uji bebas badan `Jl. Gerilya`).
     - **Riset & `UNKNOWN`:** `docs/research/koridor-gatot-subroto-berkoh-pn.md` mencatat sumber, koordinat, celah tagging OSM (`name` kosong pada tapak sekolah/Katedral/PN), serta detail warna/finial/sisi belakang yang tetap `UNKNOWN`.
     - **Verifikasi:** `npm run check` keluar `0` (`47/47` tes PASS termasuk uji `auditPlacements` nol tumpang-tindih jalan pada seluruh bangunan, gerbang, dan papan nama Part 2; lapisan poligon mengikuti tapak OSM asli sehingga SMAN 2, PN, dan Bruderan `0 m²` menimpa jalan; `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh; nol `Math.random`, nol shader patch baru, nol tekstur foto, nol signage PNG datar.
+39. **Part 3 — Unsoed Depan (Jl. HR Bunyamin) & Belakang (Jl. Dr. Soeparno Karangwangkal)** (27 Desember 2026):
+    - **Resolusi dua gerbang (`#05` vs `#13`):** `#05` Mei 2026 = **Gerbang Barat / Utama** merah-putih di HR Bunyamin (`w190030594`, ditambah rusuk putih dalam sekunder, motif wajik emas di kaki busur, & videotron LED pedestal abu-abu `unsoed-west-gate-videotron`); `#13` Feb 2024 = **Gerbang Timur / Karangwangkal** terpisah abu-abu gelap bermotif oranye di akses Jl. Dr. Soeparno (`w1251105140` mengarah lurus ke `ov_d307124c9b` FMIPA, dengan `MERDEKA - MAJU - MENDUNIA`, 2 totem direktori berbingkai merah, **6 gunungan wayang emas**, & 3 palang parkir oranye-putih). Status cat 2026 Gerbang Timur tetap `UNKNOWN`.
+    - **Upgrade poligon-mengikuti-OSM (nol AABB overhang, `UNSOED_UPGRADED_IDS` di `src/core/unsoed-grendeng.js` & `building-kit.js` tanpa mengurangi **92.062** bangunan):** **Graha Widyatama** (`w190031944`: kanopi merah, pos jaga terakota `graha-widyatama-guardhouse`, pilar *dusty-pink*), **Taman Patung Soedirman** (alas heksagonal bata merah), **FISIP** (`w219612464` depan 1 lantai oranye + `w219612474` belakang 5 lantai putih berlapis lis atap), **Masjid Fatimatuzzahra** (`w219612469`: kubah biru-pucat + menara utara putih), **PKM** (`w190159238` + dinding panjat tebing `pkm-rock-climbing-wall`), **Fapet** (`w190159327`), dan **FMIPA** (`ov_d307124c9b`).
+    - **Papan nama 3D tanpa mengarang fasad (`UNKNOWN`):** `FAKULTAS HUKUM`, `FAKULTAS EKONOMI DAN BISNIS`, `FAKULTAS PERTANIAN`, dan `FKIK UNSOED`.
+    - **Verifikasi:** `npm run check` keluar `0` (`48/48` tes PASS termasuk uji `auditPlacements` nol tumpang-tindih jalan di `tests/purwokerto-utara.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh.
 
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
@@ -181,7 +186,7 @@ Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 
 
 ## Langkah berikutnya yang persis
 
-1. Lanjut ke **Part 3** — pembaruan **Unsoed** depan (Jl. HR Bunyamin) dan belakang (Jl. Dr. Soeparno Karangwangkal) mengacu `bahan/kampus-ump-unsoed/unsoed-grendeng/` (`00-readme.md` + 13 foto; gerbang merah-putih Mei 2026 di barat dan gerbang lengkung abu-abu + 6 gunungan emas di timur Jl. Dr. Soeparno, sesuai hasil riset).
+1. Lanjut ke **Part 4** — **UIN Saizu Purwokerto (Kampus 1, Jl. A. Yani No. 40A, Purwanegara, Purwokerto Utara)** sesuai hasil riset #5/#11/#15 (Kampus 1: Rektorat, Masjid Darunnajah, Auditorium Utama, FTIK, FASYA, FEBI, FUAH, Pascasarjana, Perpustakaan 4 lantai, Student Center; tandai semua detail belum terbukti foto sebagai `UNKNOWN`; Dakwah & Saintek berada di Kampus 2 Purbalingga di luar v0.1).
 
 ## Aturan memperbarui file ini
 

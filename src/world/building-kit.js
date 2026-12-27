@@ -2,7 +2,7 @@ import { umpFrontage } from '../core/road-profile.js';
 import * as THREE from 'three';
 import { HARDWARE_PROFILE } from '../config.js';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
-import { GRAHA_WIDYATAMA_ID } from '../core/unsoed-grendeng.js';
+import { GRAHA_WIDYATAMA_ID, UNSOED_UPGRADED_IDS } from '../core/unsoed-grendeng.js';
 import { PURWOKERTO_TIMUR_UPGRADED_IDS } from './landmarks/alun-alun-landmarks.js';
 import { BERKOH_GERILYA_UPGRADED_IDS, GATOT_SUBROTO_UPGRADED_IDS } from './landmarks/civic-corridor-landmarks.js';
 import { UMP_UPGRADED_IDS } from './landmarks/outer-landmarks.js';
@@ -2056,7 +2056,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       if (
         (upgradedPwtTimurIds && (upgradedPwtTimurIds.has(b.id) || GATOT_SUBROTO_UPGRADED_IDS.has(b.id))) ||
         (upgradedPwtBaratIds && upgradedPwtBaratIds.has(b.id)) ||
-        (isPwtUtara && b.id === GRAHA_WIDYATAMA_ID) ||
+        (isPwtUtara && (b.id === GRAHA_WIDYATAMA_ID || UNSOED_UPGRADED_IDS.has(b.id))) ||
         (isPwtSelatan && BERKOH_GERILYA_UPGRADED_IDS.has(b.id)) ||
         (slug === 'dukuhwaluh' && UMP_UPGRADED_IDS.has(b.id))
       ) {
