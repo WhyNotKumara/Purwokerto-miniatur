@@ -99,33 +99,36 @@ function makeNameplateWall(text, x, y, z, ry, mats, line2 = '') {
   return g;
 }
 
-function addHipRoof(parent, cx, y, cz, w, d, h, mat) {
-  const geo = new THREE.ConeGeometry(Math.SQRT1_2, h, 4);
-  geo.rotateY(Math.PI / 4);
-  const roof = addBox(parent, geo, mat, cx, y + h * 0.5, cz);
-  roof.scale.set(w, 1.0, d);
-  return roof;
+function addSteppedPolyRoof(parent, ring, startY, tiers, mats) {
+  for (const [inset, h, mat] of tiers) {
+    const slab = extrudePolygonMesh(ring, startY, h, mat, inset, 12);
+    if (slab) parent.add(slab);
+    startY += h;
+  }
 }
 
 function buildFootprintBuilding(name, b, baseY, height, roofMat, wallMat, mats, insetM = 0.6) {
   const grp = new THREE.Group();
   grp.name = name;
-  const body = extrudePolygonMesh(b.r, baseY - 0.6, height + 0.6, wallMat, insetM, 12);
-  if (body) grp.add(body);
+  const lowH = Math.min(height * 0.44, 3.0);
+  const winH = Math.min(height * 0.30, 2.1);
+  const topH = Math.max(0.9, height - lowH - winH);
+
+  // Strictly polygon-following layers so rotated/L-shaped OSM footprints never overhang roads
+  const lowWall = extrudePolygonMesh(b.r, baseY - 0.6, lowH + 0.6, wallMat, insetM, 12);
+  const winBand = extrudePolygonMesh(b.r, baseY + lowH, winH, mats.darkRecess, insetM + 0.35, 12);
+  const topWall = extrudePolygonMesh(b.r, baseY + lowH + winH, topH, wallMat, insetM, 12);
+  const cornice = extrudePolygonMesh(b.r, baseY + height, 0.32, mats.white, Math.max(0.35, insetM - 0.12), 12);
+  for (const m of [lowWall, winBand, topWall, cornice]) if (m) grp.add(m);
 
   const bounds = ringBounds(insetPolygonRing(b.r, insetM));
-  // Recessed perimeter window bands (dark shadow slot + vertical pilaster ribs)
-  const winW = Math.max(3.5, bounds.w - 2.4);
-  const winD = Math.max(3.5, bounds.d - 2.4);
-  const bandY = baseY + Math.min(height * 0.52, 3.6);
-  const bandH = Math.min(height * 0.36, 2.5);
-  addBox(grp, new THREE.BoxGeometry(bounds.w - 0.6, bandH, winD), mats.darkRecess, bounds.cx, bandY, bounds.cz);
-  addBox(grp, new THREE.BoxGeometry(winW, bandH, bounds.d - 0.6), mats.darkRecess, bounds.cx, bandY, bounds.cz);
-
-  // Subtle overhanging cornice + exact-fit hipped clay-tile roof
-  addBox(grp, new THREE.BoxGeometry(bounds.w + 0.9, 0.34, bounds.d + 0.9), mats.white, bounds.cx, baseY + height + 0.17, bounds.cz);
-  const roofH = Math.max(2.4, Math.min(5.2, Math.min(bounds.w, bounds.d) * 0.22));
-  addHipRoof(grp, bounds.cx, baseY + height + 0.34, bounds.cz, bounds.w + 1.0, bounds.d + 1.0, roofH, roofMat);
+  const roofH = Math.max(2.0, Math.min(4.0, Math.min(bounds.w, bounds.d) * 0.18));
+  addSteppedPolyRoof(grp, b.r, baseY + height + 0.32, [
+    [insetM, roofH * 0.28, roofMat],
+    [insetM + 1.2, roofH * 0.26, roofMat],
+    [insetM + 2.5, roofH * 0.24, roofMat],
+    [insetM + 3.8, roofH * 0.22, mats.terracottaDark],
+  ], mats);
   return { grp, bounds };
 }
 
@@ -185,15 +188,13 @@ export function buildGatotSubrotoCorridor(districtData, sampler, textures) {
       const pz = bounds.minZ + 3.2 + (i / 3) * Math.max(4, bounds.d - 6.4);
       addBox(grp, new THREE.CylinderGeometry(0.28, 0.34, 4.2, 8), mats.wood, bounds.minX + 0.45, ky + 2.1, pz);
     }
-    // 3-tier broken-slope tajug roof
-    for (const [lift, scale, h, mat] of [
-      [4.3, 1.06, 2.4, mats.terracotta],
-      [6.2, 0.72, 2.6, mats.terracottaDark],
-      [8.3, 0.42, 3.0, mats.terracottaDark],
-    ]) {
-      addHipRoof(grp, bounds.cx, ky + lift, bounds.cz, bounds.w * scale, bounds.d * scale, h, mat);
-    }
-    addCrossFinial(grp, bounds.cx, ky + 11.2, bounds.cz, 2.6, mats.gold);
+    // 3-tier broken-slope tajug roof following exact OSM polygon
+    addSteppedPolyRoof(grp, katB.r, ky + 4.3, [
+      [0.45, 1.9, mats.terracotta],
+      [1.75, 2.2, mats.terracottaDark],
+      [3.1, 2.4, mats.terracottaDark],
+    ], mats);
+    addCrossFinial(grp, bounds.cx, ky + 10.8, bounds.cz, 2.6, mats.gold);
     grp.add(makeNameplateWall('KATEDRAL KRISTUS RAJA', bounds.minX - 1.2, ky, bounds.cz, -Math.PI / 2, mats));
     root.add(grp);
   }
@@ -223,16 +224,17 @@ export function buildGatotSubrotoCorridor(districtData, sampler, textures) {
     const { grp, bounds } = buildFootprintBuilding('landmark-sman-2-purwokerto', sman2B, y2, 6.4, mats.terracottaDark, mats.cream, mats, 0.6);
     const gate = new THREE.Group();
     gate.name = 'sman2-arched-wuwungan-gate';
-    gate.position.set(bounds.cx, y2, bounds.maxZ + 1.8);
+    gate.position.set(191.2, y2, -398.4);
     gate.rotation.y = -0.24;
-    addBox(gate, new THREE.BoxGeometry(1.1, 4.4, 1.1), mats.white, -3.4, 2.2, 0);
-    addBox(gate, new THREE.BoxGeometry(1.1, 4.4, 1.1), mats.white, 3.4, 2.2, 0);
-    addBox(gate, new THREE.BoxGeometry(7.9, 1.0, 1.25), mats.cream, 0, 4.6, 0);
-    const gateRoofGeo = new THREE.ConeGeometry(Math.SQRT1_2, 1.5, 4);
+    addBox(gate, new THREE.BoxGeometry(0.95, 4.2, 0.95), mats.white, -3.0, 2.1, 0);
+    addBox(gate, new THREE.BoxGeometry(0.95, 4.2, 0.95), mats.white, 3.0, 2.1, 0);
+    addBox(gate, new THREE.BoxGeometry(7.0, 0.95, 1.1), mats.cream, 0, 4.4, 0);
+    const gateRoofGeo = new THREE.ConeGeometry(Math.SQRT1_2, 1.35, 4);
     gateRoofGeo.rotateY(Math.PI / 4);
-    addBox(gate, gateRoofGeo, mats.terracottaDark, 0, 5.85, 0).scale.set(8.2, 1.0, 2.8);
+    addBox(gate, gateRoofGeo, mats.terracottaDark, 0, 5.55, 0).scale.set(7.4, 1.0, 2.4);
     grp.add(gate);
-    grp.add(makeNameplateWall('SMAN 2 PURWOKERTO', bounds.cx + 5.6, y2, bounds.maxZ + 1.4, -0.24, mats));
+    // Keep nameplate west of Jalan Kasatrian (w189331286)
+    grp.add(makeNameplateWall('SMAN 2 PURWOKERTO', 191.2, y2, -400.6, -0.24, mats));
     root.add(grp);
   }
 
@@ -313,13 +315,14 @@ export function buildBerkohGerilyaLandmarks(districtData, sampler, textures) {
   if (pnB) {
     const py = sampler.getTerrainHeight(pnB.cx, pnB.cz) + 0.15;
     const { grp, bounds } = buildFootprintBuilding('landmark-pengadilan-negeri', pnB, py, 8.6, mats.terracottaDark, mats.white, mats, 0.7);
-    // Formal north portico facing Jl. Gerilya
+    // Formal north portico tucked flush inside east-center frontage clearing Jl. Gerilya curve
+    const px = bounds.cx + 2.0;
+    const frontZ = bounds.minZ + 1.2;
     for (let i = -2; i <= 2; i++) {
-      addBox(grp, new THREE.CylinderGeometry(0.32, 0.38, 5.2, 8), mats.white, bounds.cx + i * 4.2, py + 2.6, bounds.minZ - 0.8);
+      addBox(grp, new THREE.CylinderGeometry(0.32, 0.38, 5.2, 8), mats.white, px + i * 4.2, py + 2.6, frontZ);
     }
-    addBox(grp, new THREE.BoxGeometry(19.6, 0.65, 2.6), mats.cream, bounds.cx, py + 5.4, bounds.minZ - 0.8);
-    // Front courtyard nameplate wall (strictly south of w193066613 edge at z~1719.7)
-    grp.add(makeNameplateWall('PENGADILAN NEGERI PURWOKERTO', bounds.cx, py, bounds.minZ - 3.6, Math.PI, mats, 'KELAS I B'));
+    addBox(grp, new THREE.BoxGeometry(19.2, 0.65, 2.2), mats.cream, px, py + 5.4, frontZ);
+    grp.add(makeNameplateWall('PENGADILAN NEGERI PURWOKERTO', px, py, frontZ - 1.6, Math.PI, mats, 'KELAS I B'));
     root.add(grp);
   }
 
