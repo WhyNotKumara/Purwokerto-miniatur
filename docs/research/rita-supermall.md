@@ -1,5 +1,7 @@
 # Riset Tier A — Rita SuperMall Purwokerto (& Rencana Swiss-Belhotel)
 
+**27 Desember 2026 — pembaruan Part 1 dari foto primer `#05` April 2026.** Signage 3D utara dipisah warnanya mengikuti `#05`: `RITA` merah dan `SuperMall` biru (bersama emblem biru-merah). Dinding sisi barat atas dilapisi panel beton polos pucat sesuai sisi kanan foto `#05`, seluruhnya tetap di dalam poligon OSM 14 titik `w196614979` tanpa mengganggu jalan belakang maupun rangka struktur atas terbuka yang belum beroperasi. Rincian struktur rangka belakang, nama resmi jalan servis belakang, dan elevasi selatan/timur rinci tetap **`UNKNOWN`**.
+
 **26 Desember 2026, pembaruan dari foto primer #05 April 2026.** Dari plaza bendera utara Alun-alun tampak kaca biru, tulisan Rita, dan rangka terbuka lantai atas di belakang massa utama. Model menampilkan balok dan tiang dalam batas atap tanpa menambahkan tenant atau menara hotel aktif. Susunan pasti struktur belakang, detail mekanikal atap dan akses interior tetap **UNKNOWN**. Jalan Brigadir Jenderal Slamet Riyadi di belakang mall (`w182797766`) tetap jalur tersendiri di luar volume baru.
 
 Tanggal riset: `2026-12-25` (pembaruan riset kondisi terbaru 2024–2026)

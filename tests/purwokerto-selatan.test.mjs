@@ -36,3 +36,37 @@ test('Kranji wearing course overlaps the west approach while retaining the surve
   assert.ok(surface.at(-2) < -154.5 && surface.at(-1) < 178.9);
   assert.equal(bridgeSurfacePath(approach), approach.p);
 });
+
+test('Part 1 Alun-alun landmarks keep Apr 2026 assemblies and clear Jl. Masjid', async () => {
+  const { buildAlunAlunLandmarks } = await import('../src/world/landmarks/alun-alun-landmarks.js');
+  const { roadSurfaceWidth } = await import('../src/core/road-profile.js');
+  const bespoke = JSON.parse(fs.readFileSync(new URL('../public/data/bespoke-shapes.json', import.meta.url)));
+  const sampler = { getTerrainHeight: () => 0 };
+  const { group: root } = buildAlunAlunLandmarks(bespoke, sampler, {});
+  const byName = (name) => root.getObjectByName(name);
+  assert.ok(byName('alun-dry-fountain-strip'));
+  assert.ok(byName('masjid-courtyard-arched-canopy'));
+  assert.ok(byName('pendopo-bulletin-canopy'));
+  assert.ok(byName('pendopo-guardhouse'));
+  const ritaSign = byName('rita-north-channel-sign');
+  assert.ok(ritaSign);
+  const signColors = new Set();
+  ritaSign.traverse((o) => { if (o.isMesh) signColors.add('#' + o.material.color.getHexString()); });
+  assert.ok(signColors.has('#c92824') && signColors.has('#1b6eb8'), `expected red RITA + blue SuperMall, got ${[...signColors]}`);
+  assert.ok(byName('rita-rangka-belakang-belum-selesai'));
+  const makam = byName('landmark-makam-ragasemangsang');
+  assert.equal(makam.position.x, -350.8);
+  assert.equal(makam.position.z, -14.4);
+  const jlMasjid = atlas.roads.find((r) => r.id === 'w188861358');
+  const canopy = byName('masjid-courtyard-arched-canopy');
+  const westEdgeRoad = Math.min(...jlMasjid.p.filter((_, i) => i % 2 === 0)) - roadSurfaceWidth(jlMasjid) / 2;
+  let canopyMaxX = -Infinity;
+  canopy.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.updateWorldMatrix(true, false);
+    obj.geometry.computeBoundingBox();
+    const box = obj.geometry.boundingBox.clone().applyMatrix4(obj.matrixWorld);
+    if (box.max.x > canopyMaxX) canopyMaxX = box.max.x;
+  });
+  assert.ok(canopyMaxX < westEdgeRoad, `canopy maxX ${canopyMaxX} must clear Jl. Masjid edge ${westEdgeRoad}`);
+});

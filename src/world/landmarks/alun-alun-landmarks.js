@@ -735,6 +735,37 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     }
     grp.add(pos);
 
+    // SW corner zebra crossing & 3 orange/chevron water barriers (Apr 2026 photo #02)
+    const barrierOrangeMat = new THREE.MeshStandardMaterial({ color: '#d44c22', roughness: 0.62 });
+    for (let zi = 0; zi < 6; zi++) {
+      addMesh(grp, new THREE.BoxGeometry(0.62, 0.05, 3.2), brightWhiteMat, -522.4 + zi * 1.15, deckTopY - 0.18, 86.2, 0, -0.22);
+    }
+    for (const bx of [-518.5, -513.0, -507.5]) {
+      const bz = 84.8 + (bx + 518.5) * 0.22;
+      addMesh(grp, new THREE.BoxGeometry(1.5, 0.85, 0.55), barrierOrangeMat, bx, deckTopY + 0.32, bz, 0, -0.22);
+      addMesh(grp, new THREE.BoxGeometry(0.95, 0.2, 0.58), darkIronMat, bx, deckTopY + 0.58, bz, 0, -0.22);
+    }
+
+    // Flush dry-fountain grate strip (air mancur kering; exact nozzle count/active state UNKNOWN)
+    const fountainGrp = new THREE.Group();
+    fountainGrp.name = 'alun-dry-fountain-strip';
+    fountainGrp.position.set(b.cx - 4.0, deckTopY + 0.03, 90.2);
+    fountainGrp.rotation.y = -0.22;
+    addMesh(fountainGrp, new THREE.BoxGeometry(16.4, 0.06, 2.8), slateMat, 0, 0.02, 0);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 8; c++) {
+        addMesh(
+          fountainGrp,
+          new THREE.CylinderGeometry(0.14, 0.16, 0.07, 10),
+          darkIronMat,
+          -6.3 + c * 1.8,
+          0.035,
+          -0.65 + r * 1.3
+        );
+      }
+    }
+    grp.add(fountainGrp);
+
     // Ceremonial flagpole on northern axial plaza
     const flagX = b.cx + 1.0;
     const flagZ = b.cz - 42.0;
@@ -743,7 +774,9 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
       addMesh(grp, new THREE.BoxGeometry(w, 0.25, d), slateMat, flagX, lawnTop + lift, flagZ);
     }
     const bollardMat = new THREE.MeshStandardMaterial({ color: '#b74034', roughness: 0.8 });
-    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.5), goldMat, flagX, deckTopY + 0.06, flagZ - 8.8);
+    const tactileYellowMat = new THREE.MeshStandardMaterial({ color: '#d9ad26', roughness: 0.78 });
+    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.42), tactileYellowMat, flagX, deckTopY + 0.06, flagZ - 8.75);
+    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.24), goldMat, flagX, deckTopY + 0.06, flagZ - 9.12);
     for (let i = -7; i <= 7; i++) {
       addMesh(grp, new THREE.CylinderGeometry(0.11, 0.14, 0.88, 8), bollardMat, flagX + i * 1.42, deckTopY + 0.44, flagZ - 7.3);
       addMesh(grp, new THREE.CylinderGeometry(0.118, 0.121, 0.09, 8), creamMat, flagX + i * 1.42, deckTopY + 0.70, flagZ - 7.3);
@@ -761,8 +794,22 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     vGrp.position.set(vx, deckTopY, vz);
     vGrp.rotation.y = -0.68;
     addMesh(vGrp, new THREE.BoxGeometry(3.6, 0.8, 2.2), concreteMat, 0, 0.4, 0);
-    addMesh(vGrp, new THREE.CylinderGeometry(0.32, 0.38, 4.4, 8), darkIronMat, -1.1, 2.8, 0);
-    addMesh(vGrp, new THREE.CylinderGeometry(0.32, 0.38, 4.4, 8), darkIronMat, 1.1, 2.8, 0);
+    // Curved white vertical-slat backdrop behind the red-framed videotron (Apr 2026 photo #03)
+    for (let si = 0; si < 13; si++) {
+      const a = -0.82 + (si / 12) * 1.64;
+      addMesh(
+        vGrp,
+        new THREE.BoxGeometry(0.28, 7.6, 0.55),
+        brightWhiteMat,
+        Math.sin(a) * 6.4,
+        3.9,
+        -1.2 - Math.cos(a) * 1.4,
+        0,
+        a
+      );
+    }
+    addMesh(vGrp, new THREE.CylinderGeometry(0.32, 0.38, 4.4, 8), bollardMat, -1.5, 2.8, 0);
+    addMesh(vGrp, new THREE.CylinderGeometry(0.32, 0.38, 4.4, 8), bollardMat, 1.5, 2.8, 0);
     addMesh(vGrp, new THREE.BoxGeometry(7.6, 4.6, 0.65), bollardMat, 0, 6.8, 0);
     addMesh(vGrp, new THREE.BoxGeometry(6.9, 3.9, 0.14), videotronMat, 0, 6.8, 0.34);
     grp.add(vGrp);
@@ -791,7 +838,10 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     const g = new THREE.Group();
     g.name = 'landmark-makam-ragasemangsang';
     g.position.set(x, sampler.getTerrainHeight(x, z) + 0.34, z);
-    const wall = new THREE.MeshStandardMaterial({ color: '#b6b2a6', roughness: 0.95 });
+    const wall = new THREE.MeshStandardMaterial({ color: '#d4d0c5', roughness: 0.94 });
+    const friezeMat = new THREE.MeshStandardMaterial({ color: '#2b2e33', roughness: 0.88 });
+    const trimWhiteMat = new THREE.MeshStandardMaterial({ color: '#ede9df', roughness: 0.84 });
+    const signRedBorderMat = new THREE.MeshStandardMaterial({ color: '#b42f2a', roughness: 0.72 });
     const facade = new THREE.Shape();
     facade.moveTo(-0.75, 0); facade.lineTo(-0.35, 0); facade.lineTo(-0.35, 0.85);
     facade.quadraticCurveTo(-0.35, 1.2, 0, 1.2);
@@ -805,6 +855,19 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
       addMesh(g, new THREE.BoxGeometry(0.15, 1.58, 1.85), wall, side * 0.67, 0.87, 0);
       addMesh(g, new THREE.BoxGeometry(0.03, 0.14, 0.24), darkRecessMat, side * 0.75, 0.68, -0.18);
     }
+    // Dark charcoal upper frieze band with white molding border (Apr 2026 photo #08)
+    addMesh(g, new THREE.BoxGeometry(1.53, 0.30, 2.02), friezeMat, 0, 1.44, 0);
+    addMesh(g, new THREE.BoxGeometry(1.56, 0.045, 2.05), trimWhiteMat, 0, 1.60, 0);
+    addMesh(g, new THREE.BoxGeometry(1.56, 0.045, 2.05), trimWhiteMat, 0, 1.28, 0);
+    // Small white/red 3D nameplate on front narrow end (origin remains local legend / UNKNOWN)
+    addMesh(g, new THREE.BoxGeometry(0.84, 0.28, 0.04), signRedBorderMat, 0, 1.44, 1.02);
+    addMesh(g, new THREE.BoxGeometry(0.76, 0.21, 0.04), brightWhiteMat, 0, 1.44, 1.03);
+    const makamTop = make3DChannelSign('MAKAM', 0.046, 0.015, darkIronMat);
+    makamTop.position.set(0, 1.46, 1.055);
+    g.add(makamTop);
+    const makamBot = make3DChannelSign('RAGASEMANGSANG', 0.042, 0.015, signRedBorderMat);
+    makamBot.position.set(0, 1.38, 1.055);
+    g.add(makamBot);
     addMesh(g, new THREE.BoxGeometry(1.5, 0.14, 2), slateMat, 0, 1.73, 0);
     addMesh(g, new THREE.BoxGeometry(1.5, 0.12, 2), concreteMat, 0, 0.04, 0);
     root.add(g);
@@ -825,14 +888,58 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     const apron = extrudePolygonMesh(ring, baseY, Math.max(0.7, apronTop - baseY), pavingMat, 0.8, 10);
     if (apron) grp.add(apron);
 
-    // Low compound wall & ceremonial east gate facing Alun-alun (Jl. Masjid)
-    const wallRim = extrudePolygonRim(ring, apronTop, 1.15, 0.45, creamMat, 0.9, 8);
+    // Low black plinth compound wall + east fence with gray pillars, gold mini-domes & white/gold grille (Apr 2026 photo #04)
+    const plinthBlackMat = new THREE.MeshStandardMaterial({ color: '#22262b', roughness: 0.76 });
+    const pillarGrayMat = new THREE.MeshStandardMaterial({ color: '#7d8288', roughness: 0.72 });
+    const canopyDarkMat = new THREE.MeshStandardMaterial({ color: '#2c3136', roughness: 0.68, metalness: 0.24, side: THREE.DoubleSide });
+    const wallRim = extrudePolygonRim(ring, apronTop, 0.56, 0.42, plinthBlackMat, 0.9, 8);
     if (wallRim) grp.add(wallRim);
     const gateX = Math.max(...ring.filter((_, i) => i % 2 === 0)) - 0.9;
     addMesh(grp, new THREE.BoxGeometry(1.1, 4.2, 1.1), whiteMat, gateX, apronTop + 2.1, 38.2);
     addMesh(grp, new THREE.BoxGeometry(1.1, 4.2, 1.1), whiteMat, gateX, apronTop + 2.1, 46.8);
     addMesh(grp, new THREE.BoxGeometry(1.4, 0.9, 10.2), greenTrimMat, gateX, apronTop + 4.5, 42.5);
     addMesh(grp, new THREE.BoxGeometry(1.6, 0.35, 10.6), goldMat, gateX, apronTop + 5.1, 42.5);
+    // East frontage fence pillars with gold mini-domes + white/gold wrought-iron grille bays
+    const fenceBayRanges = [[22.0, 36.8], [48.2, 70.6]];
+    for (const [z0, z1] of fenceBayRanges) {
+      const bayCount = Math.max(1, Math.round((z1 - z0) / 5.4));
+      const dz = (z1 - z0) / bayCount;
+      for (let bi = 0; bi <= bayCount; bi++) {
+        const pz = z0 + bi * dz;
+        addMesh(grp, new THREE.BoxGeometry(0.68, 2.35, 0.68), pillarGrayMat, gateX - 0.1, apronTop + 1.25, pz);
+        addMesh(grp, new THREE.SphereGeometry(0.28, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), goldMat, gateX - 0.1, apronTop + 2.48, pz);
+        if (bi < bayCount) {
+          const midZ = pz + dz * 0.5;
+          addMesh(grp, new THREE.BoxGeometry(0.08, 0.1, dz - 0.6), goldMat, gateX - 0.1, apronTop + 1.85, midZ);
+          addMesh(grp, new THREE.BoxGeometry(0.08, 0.08, dz - 0.6), whiteMat, gateX - 0.1, apronTop + 0.68, midZ);
+          for (let gi = -2; gi <= 2; gi++) {
+            addMesh(grp, new THREE.BoxGeometry(0.06, 1.25, 0.06), whiteMat, gateX - 0.1, apronTop + 1.25, midZ + gi * (dz * 0.16));
+          }
+          addMesh(grp, new THREE.TorusGeometry(dz * 0.34, 0.045, 5, 12, Math.PI), whiteMat, gateX - 0.1, apronTop + 1.85, midZ, 0, Math.PI / 2, 0);
+        }
+      }
+    }
+    // Dark arched corrugated courtyard canopy strictly inside east apron (clears Jl. Masjid!)
+    const canopyGrp = new THREE.Group();
+    canopyGrp.name = 'masjid-courtyard-arched-canopy';
+    const canopyX = gateX - 2.35;
+    const canopyGeo = new THREE.CylinderGeometry(1.75, 1.75, 24.0, 14, 1, true, 0, Math.PI);
+    canopyGeo.rotateZ(Math.PI / 2);
+    canopyGeo.rotateY(Math.PI / 2);
+    const canopyShell = addMesh(
+      canopyGrp,
+      canopyGeo,
+      canopyDarkMat,
+      canopyX,
+      apronTop + 4.35,
+      43.0
+    );
+    canopyShell.scale.set(1.0, 0.72, 1.0);
+    for (const cz of [32.0, 39.0, 46.0, 54.0]) {
+      addMesh(canopyGrp, new THREE.CylinderGeometry(0.1, 0.12, 4.35, 6), darkIronMat, canopyX - 1.55, apronTop + 2.18, cz);
+      addMesh(canopyGrp, new THREE.CylinderGeometry(0.1, 0.12, 4.35, 6), darkIronMat, canopyX + 1.55, apronTop + 2.18, cz);
+    }
+    grp.add(canopyGrp);
 
     // Symmetrical cream/white prayer hall strictly inside w193845415 (x: -600..-554, z: 24..64)
     const hallCx = -577.5;
@@ -953,17 +1060,59 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     // Flanking manicured lawn strips along the axial approach
     addMesh(grp, new THREE.BoxGeometry(8.5, 0.18, 36.0), grassMat, cx - 10.0, apronTop + 0.09, -60.0);
     addMesh(grp, new THREE.BoxGeometry(8.5, 0.18, 36.0), grassMat, cx + 10.0, apronTop + 0.09, -60.0);
-    // Ceremonial gate facing Jl. Kabupaten (z = -35)
-    addMesh(grp, new THREE.BoxGeometry(10.0, 1.3, 0.55), whiteMat, cx - 9.8, apronTop + 0.65, -35.0);
-    addMesh(grp, new THREE.BoxGeometry(10.0, 1.3, 0.55), whiteMat, cx + 9.8, apronTop + 0.65, -35.0);
-    addMesh(grp, new THREE.BoxGeometry(1.5, 3.8, 1.5), slateMat, cx - 4.8, apronTop + 1.9, -35.0);
-    addMesh(grp, new THREE.BoxGeometry(1.5, 3.8, 1.5), slateMat, cx + 4.8, apronTop + 1.9, -35.0);
-    addMesh(grp, new THREE.ConeGeometry(1.3, 1.1, 4), tileDarkMat, cx - 4.8, apronTop + 4.35, -35.0, 0, Math.PI / 4, 0);
-    addMesh(grp, new THREE.ConeGeometry(1.3, 1.1, 4), tileDarkMat, cx + 4.8, apronTop + 4.35, -35.0, 0, Math.PI / 4, 0);
+    // Ceremonial gate & baluster fence facing Jl. Kabupaten (Apr 2026 photo #06)
+    const fenceRedMat = new THREE.MeshStandardMaterial({ color: '#b82a2a', roughness: 0.66 });
     for (const side of [-1, 1]) {
-      addMesh(grp, new THREE.BoxGeometry(10, 0.16, 0.62), concreteMat, cx + side * 9.8, apronTop + 0.22, -35);
-      addMesh(grp, new THREE.BoxGeometry(10, 0.18, 0.64), tileMat, cx + side * 9.8, apronTop + 1.3, -35);
+      const fx = cx + side * 9.8;
+      // Low plinth + bright red cornice coping + white vertical balusters
+      addMesh(grp, new THREE.BoxGeometry(10.0, 0.52, 0.55), whiteMat, fx, apronTop + 0.26, -35.0);
+      addMesh(grp, new THREE.BoxGeometry(10.1, 0.2, 0.64), fenceRedMat, fx, apronTop + 1.56, -35.0);
+      for (let bi = -8; bi <= 8; bi++) {
+        addMesh(grp, new THREE.BoxGeometry(0.14, 0.96, 0.14), brightWhiteMat, fx + bi * 0.56, apronTop + 1.0, -35.0);
+      }
+      // Shorter outer charcoal gate pillar with red pyramidal cap
+      addMesh(grp, new THREE.BoxGeometry(1.15, 2.85, 1.15), slateMat, cx + side * 14.9, apronTop + 1.42, -35.0);
+      addMesh(grp, new THREE.ConeGeometry(1.02, 0.72, 4), fenceRedMat, cx + side * 14.9, apronTop + 3.2, -35.0, 0, Math.PI / 4, 0);
+      // Taller inner twin charcoal stone pillars with open white/red-trimmed lantern caps
+      const px = cx + side * 4.8;
+      addMesh(grp, new THREE.BoxGeometry(1.85, 0.75, 1.85), slateMat, px, apronTop + 0.38, -35.0);
+      addMesh(grp, new THREE.BoxGeometry(1.45, 4.15, 1.45), slateMat, px, apronTop + 2.75, -35.0);
+      addMesh(grp, new THREE.BoxGeometry(1.65, 0.26, 1.65), brightWhiteMat, px, apronTop + 4.92, -35.0);
+      for (const lx of [-0.46, 0.46]) for (const lz of [-0.46, 0.46]) {
+        addMesh(grp, new THREE.BoxGeometry(0.14, 0.82, 0.14), brightWhiteMat, px + lx, apronTop + 5.42, -35.0 + lz);
+      }
+      addMesh(grp, new THREE.ConeGeometry(1.22, 0.85, 4), fenceRedMat, px, apronTop + 6.22, -35.0, 0, Math.PI / 4, 0);
     }
+    // Left red pyramidal/joglo bulletin canopy (Kantor Bupati Banyumas)
+    const kioskGrp = new THREE.Group();
+    kioskGrp.name = 'pendopo-bulletin-canopy';
+    kioskGrp.position.set(cx - 10.6, apronTop, -39.0);
+    addMesh(kioskGrp, new THREE.BoxGeometry(3.4, 2.1, 0.42), slateMat, 0, 1.05, 0);
+    addMesh(kioskGrp, new THREE.BoxGeometry(2.8, 0.55, 0.46), fenceRedMat, 0, 1.55, 0);
+    for (const kx of [-1.7, 1.7]) for (const kz of [-0.95, 0.95]) {
+      addMesh(kioskGrp, new THREE.BoxGeometry(0.18, 2.7, 0.18), brightWhiteMat, kx, 1.35, kz);
+    }
+    addMesh(kioskGrp, new THREE.ConeGeometry(2.9, 1.35, 4), fenceRedMat, 0, 3.35, 0, 0, Math.PI / 4, 0);
+    grp.add(kioskGrp);
+    // Right white guardhouse with terracotta hip roof + boom barrier
+    const guardGrp = new THREE.Group();
+    guardGrp.name = 'pendopo-guardhouse';
+    guardGrp.position.set(cx + 9.2, apronTop, -40.2);
+    addMesh(guardGrp, new THREE.BoxGeometry(4.2, 2.7, 3.2), brightWhiteMat, 0, 1.35, 0);
+    addMesh(guardGrp, new THREE.BoxGeometry(3.2, 0.95, 0.35), darkRecessMat, 0, 1.55, 1.52);
+    addMesh(guardGrp, new THREE.BoxGeometry(0.35, 0.95, 2.0), darkRecessMat, -2.02, 1.55, 0);
+    const guardRoof = addMesh(guardGrp, new THREE.ConeGeometry(3.2, 1.35, 4), tileMat, 0, 3.35, 0, 0, Math.PI / 4, 0);
+    guardRoof.scale.set(1.15, 1.0, 0.9);
+    grp.add(guardGrp);
+    // Red-white boom barrier arm across entrance driveway
+    addMesh(grp, new THREE.BoxGeometry(0.35, 1.15, 0.35), fenceRedMat, cx + 3.85, apronTop + 0.58, -37.2);
+    const armGrp = new THREE.Group();
+    armGrp.position.set(cx + 3.7, apronTop + 1.05, -37.2);
+    armGrp.rotation.z = 0.12;
+    for (let ai = 0; ai < 6; ai++) {
+      addMesh(armGrp, new THREE.BoxGeometry(1.18, 0.11, 0.08), ai % 2 === 0 ? fenceRedMat : brightWhiteMat, -0.6 - ai * 1.18, 0, 0);
+    }
+    grp.add(armGrp);
     const bkadX = -439;
     const bkadY = sampler.getTerrainHeight(bkadX, -33);
     addMesh(grp, new THREE.BoxGeometry(18, 1.85, 0.68), darkIronMat, bkadX, bkadY + 0.92, -33);
@@ -1140,16 +1289,22 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     }
     grp.add(entGrp);
 
-    // The front sign is open-mounted red serif lettering and a blue/red crest.
+    // The front sign is open-mounted: red RITA, blue/white SuperMall, and blue/red crest (Apr 2026 photo #05).
     const ritaSignNorth = new THREE.Group();
     ritaSignNorth.name = 'rita-north-channel-sign';
-    const signGeo = new TextGeometry('RITA SuperMall', {
-      font: new FontLoader().parse(ritaTypeface), size: 3, depth: 0.35, curveSegments: 5,
-    });
-    signGeo.computeBoundingBox();
-    const signWidth = signGeo.boundingBox.max.x - signGeo.boundingBox.min.x;
+    const ritaFont = new FontLoader().parse(ritaTypeface);
+    const ritaWordGeo = new TextGeometry('RITA', { font: ritaFont, size: 3, depth: 0.35, curveSegments: 5 });
+    const superWordGeo = new TextGeometry('SuperMall', { font: ritaFont, size: 3, depth: 0.35, curveSegments: 5 });
+    ritaWordGeo.computeBoundingBox();
+    superWordGeo.computeBoundingBox();
+    const ritaW = ritaWordGeo.boundingBox.max.x - ritaWordGeo.boundingBox.min.x;
+    const superW = superWordGeo.boundingBox.max.x - superWordGeo.boundingBox.min.x;
+    const wordGap = 1.4;
+    const signWidth = ritaW + wordGap + superW;
     const signRed = new THREE.MeshStandardMaterial({ color: '#c92824', roughness: 0.37, metalness: 0.12 });
-    addMesh(ritaSignNorth, signGeo, signRed, -signWidth * 0.5 + 2, 0.25, 0.16);
+    const signBlue = new THREE.MeshStandardMaterial({ color: '#1b6eb8', roughness: 0.36, metalness: 0.14 });
+    addMesh(ritaSignNorth, ritaWordGeo, signRed, -signWidth * 0.5 + 2, 0.25, 0.16);
+    addMesh(ritaSignNorth, superWordGeo, signBlue, -signWidth * 0.5 + 2 + ritaW + wordGap, 0.25, 0.16);
     const crest = new THREE.Shape();
     crest.moveTo(0.0, 0.1);
     crest.bezierCurveTo(0.18, 1.68, 1.93, 3.08, 3.45, 2.69);
@@ -1173,6 +1328,10 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     ritaSignNorth.position.set(entX, roofY + 1.34, entZ - 1.65);
     ritaSignNorth.rotation.y = Math.PI + northAng;
     grp.add(ritaSignNorth);
+
+    // Bare pale-concrete upper west side wall visible from Alun-alun north plaza (Apr 2026 photo #05)
+    const westWallAng = Math.atan2(-5.1, 48.3);
+    addMesh(grp, new THREE.BoxGeometry(0.9, 15.2, 44.5), concreteMat, -526.8, groundY + 12.2, 198.0, 0, westWallAng, 0);
 
     // RICH 5TH FACADE (ROOFTOP at roofY — NOT a blank white slab!)
     // 1) Textured flat concrete roof deck inside exact polygon

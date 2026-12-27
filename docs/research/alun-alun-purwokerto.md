@@ -1,5 +1,13 @@
 # Riset Tier A — Alun-alun Purwokerto, Pendopo Si Panji & Masjid Agung Baitussalam
 
+## Pembaruan Part 1 (27 Desember 2026 — paritas foto primer Apr 2026)
+
+Inspeksi ulang `bahan/alun-alun-rita/00-readme.md` dan 8 foto Google Maps satelit/Street View April 2026 (`#01`–`#08`, hanya referensi visual, bukan tekstur):
+- **Alun-alun Purwokerto (`#01`, `#02`, `#03`, `#05`):** Lapangan rumput hijau menyatu tanpa jalur kuadran maupun kolam tengah tinggi. Sisi selatan ditambah strip pelat nozel *air mancur kering* datar (jumlah eksak nozel dan status aktif April 2026 tetap **`UNKNOWN`**), zebra cross dan 3 *water barrier* oranye di sudut barat daya depan pos beratap biru, latar lengkung bilah putih vertikal di belakang videotron berbingkai & berpilar merah (`KAB. BANYUMAS`), serta jalur kuning tunanetra di trotoar utara depan bollard merah bermotif batik.
+- **Pendopo Si Panji & BKAD (`#06`, `#07`):** Pagar depan Jl. Kabupaten diperbarui menjadi pagar baluster putih vertikal dengan lis merah terang, pilar batu gelap kembar beratap lentera mini putih-merah dan pilar luar beratap merah, kanopi papan pengumuman merah beratap limas/joglo di kiri gerbang, serta pos jaga putih beratap genteng terakota + palang pintu merah-putih di kanan. Elevasi belakang dan sayap samping kompleks Setda di luar pagar tetap **`UNKNOWN`**.
+- **Masjid Agung Baitussalam (`#01`, `#04`):** Tetap 2 kubah utama (barat perak stainless steel, timur hijau beton pucat) + 1 menara putih segi delapan berkubah hijau di sisi utara. Ditambah kanopi lengkung gelap bergelombang di halaman depan (strictly di dalam `mosqueApronRing`, bebas dari badan Jl. Masjid) serta pagar keliling berplint hitam dengan pilar abu-abu berkubah emas mini dan kisi besi lengkung putih-emas. Fasad barat/belakang dan gang utara tetap **`UNKNOWN`**.
+- **Makam Ragasemangsang (`#08`):** Tetap persis di tengah pertigaan Jl. Kabupaten × Jl. Raga Semangsang (`[-350.8, -14.4]`). Diperbarui dengan frieze atas arang gelap berlis putih dan papan nama kecil putih-merah 3D `MAKAM RAGASEMANGSANG`. Asal-usul penghuni tetap **legenda warga** (`UNKNOWN`).
+
 ## Verifikasi foto primer Tahap 3, 26 Desember 2026
 
 `bahan/alun-alun-rita/00-readme.md` dan delapan foto April 2026 diperiksa. #01/#05 menunjukkan rumput menyatu dan podium bendera utara, sehingga jalur tengah dan air mancur model lama dihilangkan. #02/#03 menunjukkan huruf PURWOKERTO dan KAB. BANYUMAS, pos beratap biru, videotron berbingkai merah dan beringin sisi tenggara. Model pos hanya memakai warna mural yang terlihat; isi mural kecil, konten layar, dan pola bollard eksak **UNKNOWN**. #04 menguatkan dua kubah dan trotoar di depan masjid. #06/#07 menguatkan pilar batu, pagar putih lis merah, dan papan BKAD hitam berhuruf emas.
