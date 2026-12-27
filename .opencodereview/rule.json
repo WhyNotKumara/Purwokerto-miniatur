@@ -1,0 +1,46 @@
+{
+  "rules": [
+    {
+      "path": "src/world/landmarks/**/*.js",
+      "rule": "Verify PurwokertoSim landmark invariants: (1) Signage must be 3D geometry (TextGeometry or make3DChannelSign), never flat PNG sticker planes. (2) Photos/videos in bahan/ or web search are visual references only, never embedded as textures or distributed as assets. (3) Upgraded buildings must follow exact OSM polygons (extrudePolygonMesh) rather than oversized AABB boxes/cones, and every building, gate pier, canopy, and nameplate must have 0.0 m2 at-grade road overlap via auditPlacements. (4) Makam Ragasemangsang stays strictly centered at [-350.8, -14.4] (pertigaan Jl. Kabupaten x Jl. Raga Semangsang) with lanes split around it. (5) Rita SuperMall rear road stays open and detached. (6) Exclude Gacoan and Dikichi signage. (7) Do not modify UMP Dukuhwaluh without an explicit order. (8) Mark unproven details UNKNOWN instead of fabricating architecture, tenants, or elevations. (9) Reuse existing owners and shared helpers (check scripts/who-owns.mjs; zero owner duplication).",
+      "merge_system_rule": true
+    },
+    {
+      "path": "src/**/*.js",
+      "rule": "Verify PurwokertoSim core/runtime invariants: (1) Strictly deterministic: ZERO Math.random (use seeded mulberry32 + hashString). (2) ZERO new shader patch literals. (3) ZERO Jakarta/JakSim domain leaks (no RDTR DKI, TransJakarta, KRL, MRT). (4) Baturraden remains disabled/archived in v0.1 without deleting its data, and Gunung Slamet remains the north backdrop. (5) Default render mode remains 'ilustrasi' for integrated-GPU laptops. (6) Keep code minimal and clean (Ponytail simplicity: no speculative abstractions, dead code, or duplicated logic). (7) Road and bridge upgrades must maintain Indonesian left-hand-drive traffic offsets and clear all OSM building footprints.",
+      "merge_system_rule": true
+    },
+    {
+      "path": "scripts/**/*.{js,mjs,py}",
+      "rule": "Verify data pipeline invariants: (1) data/raw/** OSM, Overture, HDX boundary, and Copernicus DEM files are immutable (preserve exact LF bytes via .gitattributes and SHA-256 manifest). (2) Active building count across the 5 v0.1 districts must NEVER drop below 92,062. (3) Lifecycle filtering (disused, abandoned, demolished, razed, construction) happens only during compilation and is reported per district. (4) Never fabricate bridges for waterway crossings lacking an OSM bridge tag (report them as UNKNOWN). (5) Keep scripts deterministic (zero Math.random).",
+      "merge_system_rule": true
+    },
+    {
+      "path": "tests/**/*.{js,mjs}",
+      "rule": "Verify test suite invariants: (1) Tests must remain deterministic and self-contained without network access. (2) Preserve raw SHA-256 manifest, active >= 92,062 buildings, Baturraden disabled, and zero Math.random / shader-patch checks. (3) New landmarks, gates, nameplates, and road upgrades must include auditPlacements clearance assertions.",
+      "merge_system_rule": true
+    },
+    {
+      "path": "docs/**/*.md",
+      "rule": "Verify documentation invariants: (1) Record photo source, viewpoint, and date (official bahan/ photos override web search on conflict). (2) Explicitly mark every unproven detail, OSM name-tag gap, or conflicting source as UNKNOWN. (3) Treat Makam Ragasemangsang origin stories strictly as legenda warga, never proven fact. (4) Keep HANDOFF.md, docs/08-handoff.md, and the Obsidian vault 08-handoff.md synchronized whenever a stage finishes.",
+      "merge_system_rule": true
+    },
+    {
+      "path": "HANDOFF.md",
+      "rule": "Verify all three handoff files (HANDOFF.md, docs/08-handoff.md, and Obsidian vault 08-handoff.md) stay synchronized with exact commit hashes, active building counts (>= 92,062), explicit UNKNOWNs, and accurate next steps.",
+      "merge_system_rule": true
+    }
+  ],
+  "exclude": [
+    "data/raw/**",
+    "public/data/**",
+    "dist/**",
+    "node_modules/**",
+    "bahan/**",
+    "_reference/**",
+    "docs/screenshots/**",
+    "**/*.png",
+    "**/*.jpg",
+    "**/*.jpeg"
+  ]
+}

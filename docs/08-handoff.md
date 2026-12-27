@@ -130,6 +130,10 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - **Model & integrasi (tanpa duplikasi dek / z-fighting):** `landmark-jembatan-sorjem` di `src/world/landmarks/purwokerto-barat-landmarks.js` melengkapi dek `buildRiverBridges()` (`11,7 m`) dengan fascia beton luar (`±6,02 m`), 4 balok girder beton bawah dek, 2 tiang pilar mengapit alur Kali Banjaran (`t=0,28`, `0,88`), dinding sayap abutment, pagar ganda abu-abu baja, garis tepi putih padat (`district-builder.js`), dan plakat 3D `JEMBATAN SORJEM` / `17-8-1967` (tanpa memodelkan `+390 M` yang bertentangan elevasi ~75 mdpl). Kendaraan lajur kiri & pejalan kaki trotoar (`±5,03 m`) berjalan di atas dek melalui `pilot-streetscape.js`.
     - **Riset & `UNKNOWN`:** `docs/research/jembatan-sorjem.md` mencatat seluruh `UNKNOWN` (konfirmasi akhir `w190006884` vs `w188869091`, bentuk bawah dek girder vs arch/box-culvert, dimensi survei eksak, pagar, dan tata letak tenda Warung Nasi Rames Sorjem).
     - **Verifikasi:** `npm run check` keluar `0` (`52/52` tes PASS termasuk uji `Jembatan Sorjem` di `tests/purwokerto-barat.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Menambahkan `with { type: 'json' }` & guard `typeof document === 'undefined'` agar `purwokerto-barat-landmarks.js` dapat diuji langsung di Node. Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh.
+43. **Part 7 — Alibaba Open Code Review (`.opencodereview/rule.json`, mode delegasi tanpa provider baru)** (27 Desember 2026):
+    - Menambahkan `.opencodereview/rule.json` (skema resmi `rules[{path, rule, merge_system_rule: true}]` + `exclude[]`, nol provider/API key) yang mengunci seluruh invarian PurwokertoSim (`Math.random`, shader patch, `92.062` bangunan aktif, `Baturraden` nonaktif, pengecualian `Gacoan` & `Dikichi`, `UMP` tidak disentuh, `UNKNOWN`, signage 3D bukan PNG, `Makam Ragasemangsang` `[-350.8, -14.4]`, jalan belakang Rita terbuka, dan `auditPlacements` nol tumpang-tindih jalan).
+    - Menambahkan panduan singkat `.opencodereview/README.md` untuk mode delegasi (`ocr delegate preview --format json`, `ocr delegate rule --format json`, `ocr rules check`). Status CLI lokal: **`ocr` belum terpasang di PATH** (tidak di-install paksa tanpa perintah eksplisit Paduka Raja).
+    - **Verifikasi:** `npm run check` keluar `0` (`53/53` tes PASS termasuk `tests/part7-opencodereview.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Seluruh **Step 0 + Part 1–7** selesai terverifikasi dalam commit lokal saja (**BELUM di-push**); **UMP tidak disentuh**; **92.062** bangunan aktif utuh; Baturraden nonaktif.
 
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
@@ -200,7 +204,7 @@ Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 
 
 ## Langkah berikutnya yang persis
 
-1. Lanjut ke **Part 7** — konfigurasi **Alibaba Open Code Review** (`.opencodereview/rule.json` & panduan mode delegasi tanpa menambah provider baru, mengacu skema terverifikasi `rules[{path,rule,merge_system_rule}]` + `exclude` di #15).
+1. **Step 0 dan Parts 1–7 selesai dan terverifikasi lokal (BELUM di-push).** Tunggu arahan Paduka Raja untuk: (a) meninjau & menyetujui `git push origin main` bila diinginkan, (b) foto langsung penutup item `UNKNOWN` (bawah Jembatan Sorjem / `w190006884` vs `w188869091`, UIN Saizu Kampus 1, koridor Gatot Subroto / PN Purwokerto / bundaran Berkoh, status cat 2026 Gerbang Timur Unsoed, dan konflik jalur sepeda Jl. RA. Wiriatmaja), serta (c) pemasangan opsional CLI `ocr` bila ingin menjalankan `ocr delegate preview`/`rule` secara lokal. **UMP Dukuhwaluh tetap tidak disentuh** sampai ada perintah eksplisit baru.
 
 ## Aturan memperbarui file ini
 
