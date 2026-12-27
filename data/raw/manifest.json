@@ -1,0 +1,199 @@
+{
+  "schema": "purwokertosim.raw-manifest.v1",
+  "note": "Do NOT edit any file listed here. Raw OSM, HDX boundaries, and Copernicus DEM are immutable sources.",
+  "files": {
+    "data/raw/boundaries/id3302740_purwokerto_utara.geojson": {
+      "kind": "hdx-admin-boundary",
+      "sourceUrl": "https://raw.githubusercontent.com/JfrAziz/indonesia-district/master/id33_jawa_tengah/id3302_banyumas/id3302740_purwokerto_utara.geojson",
+      "bytes": 45924,
+      "sha256": "c000456f471f7d7752a5f5dd5cae25d2d19ba74ee012eb8e9b9c765bbc8937f8",
+      "downloadedAt": "2026-12-25T09:58:48.603Z",
+      "license": "CC BY-IGO (HDX cod-ab-idn via JfrAziz/indonesia-district)",
+      "featureCount": 7
+    },
+    "data/raw/boundaries/id3302720_purwokerto_barat.geojson": {
+      "kind": "hdx-admin-boundary",
+      "sourceUrl": "https://raw.githubusercontent.com/JfrAziz/indonesia-district/master/id33_jawa_tengah/id3302_banyumas/id3302720_purwokerto_barat.geojson",
+      "bytes": 55709,
+      "sha256": "9d875d7dbb4732840ac6f013ceff4616331b8d1f7239832d17cef553349c22c7",
+      "downloadedAt": "2026-12-25T09:58:49.317Z",
+      "license": "CC BY-IGO (HDX cod-ab-idn via JfrAziz/indonesia-district)",
+      "featureCount": 8
+    },
+    "data/raw/boundaries/id3302710_purwokerto_selatan.geojson": {
+      "kind": "hdx-admin-boundary",
+      "sourceUrl": "https://raw.githubusercontent.com/JfrAziz/indonesia-district/master/id33_jawa_tengah/id3302_banyumas/id3302710_purwokerto_selatan.geojson",
+      "bytes": 51158,
+      "sha256": "98b37b9f47e76ac889c2b1aeea0c9a82da7a8a5013a8f0e5b0d8ac50ecf45215",
+      "downloadedAt": "2026-12-25T09:58:50.024Z",
+      "license": "CC BY-IGO (HDX cod-ab-idn via JfrAziz/indonesia-district)",
+      "featureCount": 7
+    },
+    "data/raw/boundaries/id3302730_purwokerto_timur.geojson": {
+      "kind": "hdx-admin-boundary",
+      "sourceUrl": "https://raw.githubusercontent.com/JfrAziz/indonesia-district/master/id33_jawa_tengah/id3302_banyumas/id3302730_purwokerto_timur.geojson",
+      "bytes": 43881,
+      "sha256": "9ba2c058771b2e7fcc17c2479b77cfa26e77dbb57d43e7c8845688514830ca93",
+      "downloadedAt": "2026-12-25T09:58:51.000Z",
+      "license": "CC BY-IGO (HDX cod-ab-idn via JfrAziz/indonesia-district)",
+      "featureCount": 6
+    },
+    "data/raw/boundaries/id3302220_kembaran.geojson": {
+      "kind": "hdx-admin-boundary",
+      "sourceUrl": "https://raw.githubusercontent.com/JfrAziz/indonesia-district/master/id33_jawa_tengah/id3302_banyumas/id3302220_kembaran.geojson",
+      "bytes": 62178,
+      "sha256": "913d331600a045ef0b5ae0fec235e2051f8fc748302b15f2fd60c94d555614e5",
+      "downloadedAt": "2026-12-25T09:58:51.355Z",
+      "license": "CC BY-IGO (HDX cod-ab-idn via JfrAziz/indonesia-district)",
+      "featureCount": 16
+    },
+    "data/raw/boundaries/id3302200_baturraden.geojson": {
+      "kind": "hdx-admin-boundary",
+      "sourceUrl": "https://raw.githubusercontent.com/JfrAziz/indonesia-district/master/id33_jawa_tengah/id3302_banyumas/id3302200_baturraden.geojson",
+      "bytes": 101607,
+      "sha256": "484e13c08bd8c5d26b5a32f5629b44da812529b5e7b22c5cca6727da5d554134",
+      "downloadedAt": "2026-12-25T09:58:52.349Z",
+      "license": "CC BY-IGO (HDX cod-ab-idn via JfrAziz/indonesia-district)",
+      "featureCount": 12
+    },
+    "data/raw/osm/landmarks.raw.json": {
+      "kind": "osm-landmarks",
+      "sourceUrl": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+      "bytes": 5174,
+      "sha256": "5b11516242f188b9f711a17e6ee43e7de1b7ffca0fb0ce0535372f43b252d540",
+      "downloadedAt": "2026-12-25T09:59:03.485Z",
+      "elementCount": 7
+    },
+    "data/raw/osm/purwokerto-utara.raw.json": {
+      "kind": "osm-region",
+      "sourceUrl": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+      "bytes": 22200107,
+      "sha256": "f626d3fce40f36deb9e534a1f8cbc278913bfb0080df62ab94560c03763e29b0",
+      "downloadedAt": "2026-12-25T09:59:32.013Z",
+      "region": "purwokerto-utara",
+      "bbox": {
+        "s": -7.41875,
+        "w": 109.21454,
+        "n": -7.38126,
+        "e": 109.26194
+      },
+      "elementCount": 35550,
+      "bytesMB": 21.17
+    },
+    "data/raw/osm/purwokerto-barat.raw.json": {
+      "kind": "osm-region",
+      "sourceUrl": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+      "bytes": 17614497,
+      "sha256": "ab3b41f2b1d1f9c7e479673380275c72aa89f75494564699a1d294cce69bbe45",
+      "downloadedAt": "2026-12-25T09:59:50.539Z",
+      "region": "purwokerto-barat",
+      "bbox": {
+        "s": -7.43787,
+        "w": 109.19011,
+        "n": -7.40732,
+        "e": 109.23432
+      },
+      "elementCount": 28639,
+      "bytesMB": 16.8
+    },
+    "data/raw/osm/purwokerto-selatan.raw.json": {
+      "kind": "osm-region",
+      "sourceUrl": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+      "bytes": 29855600,
+      "sha256": "ff14de77c1912539685aa0d3dd56f50d2883692c76a06bac41d5da269d88243d",
+      "downloadedAt": "2026-12-25T10:00:10.534Z",
+      "region": "purwokerto-selatan",
+      "bbox": {
+        "s": -7.47931,
+        "w": 109.21418,
+        "n": -7.42641,
+        "e": 109.27268
+      },
+      "elementCount": 48507,
+      "bytesMB": 28.47
+    },
+    "data/raw/osm/purwokerto-timur.raw.json": {
+      "kind": "osm-region",
+      "sourceUrl": "https://overpass-api.de/api/interpreter",
+      "bytes": 20687658,
+      "sha256": "c86554a7a8cccc202b460b5e9457bdccd4fee02498a09d1caa4af5e101f0142a",
+      "downloadedAt": "2026-12-25T10:01:11.250Z",
+      "region": "purwokerto-timur",
+      "bbox": {
+        "s": -7.43761,
+        "w": 109.22547,
+        "n": -7.40659,
+        "e": 109.27358
+      },
+      "elementCount": 32645,
+      "bytesMB": 19.73
+    },
+    "data/raw/osm/dukuhwaluh.raw.json": {
+      "kind": "osm-region",
+      "sourceUrl": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+      "bytes": 4304089,
+      "sha256": "3b8a5776f62848ef5a67c292bb6f1a1c53fd1f5ce603e410ce2bb06101d74dd9",
+      "downloadedAt": "2026-12-25T10:01:34.351Z",
+      "region": "dukuhwaluh",
+      "bbox": {
+        "s": -7.42186,
+        "w": 109.26035,
+        "n": -7.4002,
+        "e": 109.27717
+      },
+      "elementCount": 6912,
+      "bytesMB": 4.1
+    },
+    "data/raw/osm/baturraden.raw.json": {
+      "kind": "osm-region",
+      "sourceUrl": "https://overpass-api.de/api/interpreter",
+      "bytes": 22895863,
+      "sha256": "c2867cb8f02a393a8946e1a3dedf71102b444bdc882d50b5906b17c09ebca6c2",
+      "downloadedAt": "2026-12-25T10:02:46.745Z",
+      "region": "baturraden",
+      "bbox": {
+        "s": -7.39985,
+        "w": 109.19396,
+        "n": -7.24612,
+        "e": 109.24696
+      },
+      "elementCount": 35695,
+      "bytesMB": 21.84
+    },
+    "data/raw/dem/Copernicus_DSM_COG_10_S08_00_E109_00_DEM.tif": {
+      "kind": "copernicus-dem-glo30-geotiff",
+      "sourceUrl": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S08_00_E109_00_DEM/Copernicus_DSM_COG_10_S08_00_E109_00_DEM.tif",
+      "bytes": 37366881,
+      "sha256": "5da4c2e5f8cb559a322700d6d3a318b0c331992043118be21e7c5c21a155c003",
+      "downloadedAt": "2026-12-25T10:07:39.674Z"
+    },
+    "data/raw/copernicus-dem.raw.json": {
+      "kind": "copernicus-dem",
+      "sourceUrl": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S08_00_E109_00_DEM/Copernicus_DSM_COG_10_S08_00_E109_00_DEM.tif",
+      "bytes": 79964,
+      "sha256": "6c50981c0404743530a803765e1d9226c971e0fd790a8996d9ab1cc92952b55c",
+      "downloadedAt": "2026-12-25T10:07:41.175176Z",
+      "grid": "96x120",
+      "minElevationM": 13,
+      "maxElevationM": 3398.88
+    },
+    "data/raw/overture/buildings-banyumas.raw.geojson": {
+      "kind": "overture-buildings",
+      "sourceUrl": "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/2026-12-16.0/theme=buildings/type=building/part-00322-59e9fc1e-a284-58b4-8fde-a282226a55e2-c000.zstd.parquet",
+      "release": "2026-12-16.0",
+      "bbox": {
+        "west": 109.188,
+        "south": -7.482,
+        "east": 109.285,
+        "north": -7.24
+      },
+      "license": "ODbL (Overture Maps Foundation Buildings theme; GERS IDs CDLA-Permissive-2.0)",
+      "featureCount": 245296,
+      "bytes": 89576206,
+      "bytesMB": 89.58,
+      "sha256": "cb0f601a1bfef3d7112269a545135a693951a323df11ba5b4309fc1640b0db29",
+      "downloadedAt": "2026-12-25T11:42:58.103Z"
+    }
+  },
+  "updatedAt": "2026-12-25T11:42:58.104Z"
+}

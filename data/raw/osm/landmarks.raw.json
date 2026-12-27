@@ -1,0 +1,265 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.4 2390de5a",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-25T09:57:06Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 4627043392,
+  "lat": -7.4254865,
+  "lon": 109.2304148,
+  "tags": {
+    "addr:housenumber": "296",
+    "addr:street": "Jalan Jenderal Sudirman",
+    "name": "Rita SuperMall Purwokerto",
+    "opening_hours": "Mo-Su 09:30-21:30",
+    "shop": "department_store"
+  }
+},
+{
+  "type": "node",
+  "id": 5963919037,
+  "lat": -7.2414693,
+  "lon": 109.2149699,
+  "tags": {
+    "ele": "3428",
+    "name": "Gunung Slamet",
+    "name:en": "Slamet",
+    "name:id": "Gunung Slamet",
+    "natural": "volcano",
+    "prominence": "3284",
+    "source": "gunungbagging.com",
+    "volcano:status": "active",
+    "wikidata": "Q580131",
+    "wikimedia_commons": "Category:Mount Slamet",
+    "wikipedia": "en:Mount Slamet"
+  }
+},
+{
+  "type": "node",
+  "id": 12048382009,
+  "lat": -7.4194647,
+  "lon": 109.2218425,
+  "tags": {
+    "addr:district": "Banyumas",
+    "addr:province": "Jawa Tengah",
+    "addr:street": "Jalan Pemuda",
+    "addr:subdistrict": "Purwokerto Barat",
+    "alt_name": "Stasiun Purwokerto",
+    "ele": "75",
+    "name": "Purwokerto",
+    "name:id": "Purwokerto",
+    "name:zh": "普禾加多",
+    "network": "KAI",
+    "network:wikidata": "Q2745027",
+    "operator": "KAI",
+    "operator:website": "https://www.kai.id",
+    "operator:wikidata": "Q2745027",
+    "public_transport": "station",
+    "railway": "station",
+    "railway:ref": "PWT",
+    "train": "yes",
+    "wikidata": "Q2161545",
+    "wikipedia": "id:Stasiun Purwokerto"
+  }
+},
+{
+  "type": "way",
+  "id": 774902102,
+  "center": {
+    "lat": -7.4244887,
+    "lon": 109.2301130
+  },
+  "nodes": [
+    7229519395,
+    7229519394,
+    8304921582,
+    8304921583,
+    7229519393,
+    8304921584,
+    8304921585,
+    7229519392,
+    8304921581,
+    8304921579,
+    8304921580,
+    8304921592,
+    8304921591,
+    8304921586,
+    8304921590,
+    8304921589,
+    8304921588,
+    8304921587,
+    7229519395
+  ],
+  "tags": {
+    "addr:city": "Purwokerto",
+    "addr:district": "Purwokerto Timur",
+    "addr:province": "Jawa Tengah",
+    "designation": "Alun-Alun Kota Purwokerto",
+    "leisure": "park",
+    "name": "Alun Alun Purwokerto"
+  }
+},
+{
+  "type": "way",
+  "id": 916796106,
+  "center": {
+    "lat": -7.3055505,
+    "lon": 109.2311610
+  },
+  "nodes": [
+    8515162347,
+    8515162348,
+    8515162349,
+    8515162350,
+    8515162351,
+    8515162352,
+    8515162353,
+    8515162354,
+    8515162355,
+    11015522103,
+    8515162356,
+    8515162357,
+    8515162358,
+    8515162359,
+    8515162360,
+    8515162361,
+    8515162362,
+    8515162363,
+    8515162364,
+    8515162365,
+    8515162366,
+    8515162367,
+    11015522109,
+    8515162368,
+    8515162369,
+    11015522111,
+    8515162370,
+    8515162371,
+    8515162372,
+    8515162373,
+    8515162374,
+    8515162375,
+    8515162376,
+    8515162377,
+    8515162378,
+    8515162379,
+    8515162380,
+    8515162381,
+    8515162382,
+    8515162383,
+    8515162384,
+    8515162385,
+    8515162386,
+    8515162387,
+    8515162388,
+    8515162347
+  ],
+  "tags": {
+    "access": "customers",
+    "charge": "5000",
+    "fee": "yes",
+    "garden:type": "botanical",
+    "leisure": "garden",
+    "name": "Kebun Raya Baturraden"
+  }
+},
+{
+  "type": "way",
+  "id": 988461595,
+  "center": {
+    "lat": -7.3123040,
+    "lon": 109.2277820
+  },
+  "nodes": [
+    11015522139,
+    11015521531,
+    11015521530,
+    11015521529,
+    11015521528,
+    11015521527,
+    11015479158,
+    11015521532,
+    11015479155,
+    11015479156,
+    11015479154,
+    13616249596,
+    11015479157,
+    13616249597,
+    13616249598,
+    11015521534,
+    11015479153,
+    11015479152,
+    11015479151,
+    11015479150,
+    11015479149,
+    9136525159,
+    9136525160,
+    9136525161,
+    9136525162,
+    11015521542,
+    11015521541,
+    11015521540,
+    11015521539,
+    11015521538,
+    11015521533,
+    11015521536,
+    11015521537,
+    11015521535,
+    11015522139
+  ],
+  "tags": {
+    "addr:city": "Purwokerto",
+    "addr:postcode": "53151",
+    "addr:street": "Jalan Raya Baturraden",
+    "description": "Lokawisata Baturraden is Natural Tourist Spot in Banyumas Regency",
+    "email": "lokawisatabaturraden@gmail.com",
+    "leisure": "park",
+    "name": "Lokawisata Baturraden",
+    "opening_hours": "Mo-Su 07:00-17:00",
+    "operator": "Dinas Pemuda Olahraga Budaya Pariwisata Banyumas"
+  }
+},
+{
+  "type": "way",
+  "id": 1320772638,
+  "center": {
+    "lat": -7.4131334,
+    "lon": 109.2729995
+  },
+  "nodes": [
+    12222676914,
+    12222676913,
+    12222676912,
+    12222676911,
+    12222676910,
+    12222676909,
+    12222676908,
+    12222676907,
+    12222676906,
+    12222676905,
+    12222676904,
+    12222676903,
+    12222676902,
+    12222676901,
+    12222632500,
+    12222632499,
+    12222632498,
+    12222632497,
+    12222632496,
+    12222632495,
+    12222632494,
+    12222676914
+  ],
+  "tags": {
+    "amenity": "university",
+    "name": "Universitas Muhammadiyah Purwokerto"
+  }
+}
+
+  ]
+}
