@@ -88,3 +88,75 @@ test('Graha Widyatama resolves to one existing footprint suitable for replacemen
   assert.equal(graha.id, 'w190031944');
   assert.ok(pointInFlatRing(graha.cx, graha.cz, graha.r));
 });
+
+test('UIN Saizu Kampus 1 assemblies keep zero at-grade road overlap', async () => {
+  const { buildUinSaizuPurwokerto } = await import('../src/world/landmarks/outer-landmarks.js');
+  const root = buildUinSaizuPurwokerto(district, { getTerrainHeight: () => 0 }, {});
+  for (const name of [
+    'gerbang-uin-saizu',
+    'uin-saizu-nameplate',
+    'uin-saizu-rektorat',
+    'uin-saizu-perpustakaan',
+    'uin-saizu-akademik-a',
+    'uin-saizu-akademik-b',
+    'uin-saizu-akademik-c',
+    'uin-saizu-masjid-darunnajah',
+  ]) {
+    assert.ok(root.getObjectByName(name), `missing ${name}`);
+  }
+  const roads = district.roads.filter((r) => !r.underground).map((r) => ({ ...r, kind: 'road', width: roadSurfaceWidth(r) }));
+  const boxOf = (m) => {
+    m.updateWorldMatrix(true, false);
+    const pos = m.geometry.getAttribute('position');
+    const e = m.matrixWorld.elements;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i) * e[0] + pos.getY(i) * e[4] + pos.getZ(i) * e[8] + e[12];
+      const vz = pos.getX(i) * e[2] + pos.getY(i) * e[6] + pos.getZ(i) * e[10] + e[14];
+      if (vx < x0) x0 = vx; if (vx > x1) x1 = vx;
+      if (vz < z0) z0 = vz; if (vz > z1) z1 = vz;
+    }
+    return [x0, z0, x1, z0, x1, z1, x0, z1];
+  };
+  // Check nameplate wall & gate ground piers (y < 2.5) + all building ExtrudeGeometry vertices
+  const hits = [];
+  for (const name of [
+    'uin-saizu-nameplate',
+    'uin-saizu-rektorat',
+    'uin-saizu-perpustakaan',
+    'uin-saizu-akademik-a',
+    'uin-saizu-akademik-b',
+    'uin-saizu-akademik-c',
+    'uin-saizu-masjid-darunnajah',
+  ]) {
+    const grp = root.getObjectByName(name);
+    grp.traverse((m) => {
+      if (!m.isMesh) return;
+      m.updateWorldMatrix(true, false);
+      const pos = m.geometry.getAttribute('position');
+      const e = m.matrixWorld.elements;
+      if (m.geometry.type === 'ExtrudeGeometry') {
+        const seen = new Set();
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i) * e[0] + pos.getY(i) * e[4] + pos.getZ(i) * e[8] + e[12];
+          const vz = pos.getX(i) * e[2] + pos.getY(i) * e[6] + pos.getZ(i) * e[10] + e[14];
+          const key = `${Math.round(vx * 10)},${Math.round(vz * 10)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const res = auditPlacements([{ id: 'pt', r: [vx - 0.05, vz - 0.05, vx + 0.05, vz - 0.05, vx + 0.05, vz + 0.05, vx - 0.05, vz + 0.05] }], roads)[0];
+          if (res.atGrade.road > 0) hits.push({ name, vx: +vx.toFixed(1), vz: +vz.toFixed(1), roads: res.hits.map((h) => h.id) });
+        }
+      } else {
+        const res = auditPlacements([{ id: name, r: boxOf(m) }], roads)[0];
+        if (res.atGrade.road > 0) hits.push({ name, area: res.atGrade.road, roads: res.hits.map((h) => h.id) });
+      }
+    });
+  }
+  const gate = root.getObjectByName('gerbang-uin-saizu');
+  gate.traverse((m) => {
+    if (!m.isMesh || m.position.y > 4.0 || Math.abs(m.position.x) < 2.0) return;
+    const res = auditPlacements([{ id: 'pier', r: boxOf(m) }], roads)[0];
+    if (res.atGrade.road > 0) hits.push({ name: 'gerbang-uin-saizu-pier', area: res.atGrade.road, roads: res.hits.map((h) => h.id) });
+  });
+  assert.equal(hits.length, 0, `UIN Saizu road overlaps: ${JSON.stringify(hits.slice(0, 6))}`);
+});

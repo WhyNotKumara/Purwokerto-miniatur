@@ -6,7 +6,7 @@ import { stadiumTrack } from '../core/unsoed-grendeng.js';
 import { roadsAroundMakam } from '../core/makam-ragasemangsang.js';
 import { getUnderpassTrenchDepth, UNDERPASS_TRENCH_SPINE, UNDERPASS_ROAD_IDS, UNDERPASS_LEVELS, UNDERPASS_LANE_WIDTH } from '../core/underpass-jenderal-soedirman.js';
 import { buildDistrictChunks } from './building-kit.js';
-import { buildUnsoedGrendeng } from './landmarks/outer-landmarks.js';
+import { buildUinSaizuPurwokerto, buildUnsoedGrendeng } from './landmarks/outer-landmarks.js';
 import { buildBerkohGerilyaLandmarks, buildGatotSubrotoCorridor } from './landmarks/civic-corridor-landmarks.js';
 
 /**
@@ -704,7 +704,10 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
 
   // 1. ALL real OSM buildings partitioned into 1,000 m spatial chunks (NO cap!)
   const bldgRig = buildDistrictChunks(districtData, sampler, textures, mode);
-  if (slug === 'purwokerto-utara') group.add(buildUnsoedGrendeng(districtData, sampler, textures));
+  if (slug === 'purwokerto-utara') {
+    group.add(buildUnsoedGrendeng(districtData, sampler, textures));
+    group.add(buildUinSaizuPurwokerto(districtData, sampler, textures));
+  }
   if (slug === 'purwokerto-timur') group.add(buildGatotSubrotoCorridor(districtData, sampler, textures));
   if (slug === 'purwokerto-selatan') group.add(buildBerkohGerilyaLandmarks(districtData, sampler, textures));
   group.add(bldgRig.group);

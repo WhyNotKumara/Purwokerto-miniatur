@@ -116,6 +116,11 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - **Upgrade poligon-mengikuti-OSM (nol AABB overhang, `UNSOED_UPGRADED_IDS` di `src/core/unsoed-grendeng.js` & `building-kit.js` tanpa mengurangi **92.062** bangunan):** **Graha Widyatama** (`w190031944`: kanopi merah, pos jaga terakota `graha-widyatama-guardhouse`, pilar *dusty-pink*), **Taman Patung Soedirman** (alas heksagonal bata merah), **FISIP** (`w219612464` depan 1 lantai oranye + `w219612474` belakang 5 lantai putih berlapis lis atap), **Masjid Fatimatuzzahra** (`w219612469`: kubah biru-pucat + menara utara putih), **PKM** (`w190159238` + dinding panjat tebing `pkm-rock-climbing-wall`), **Fapet** (`w190159327`), dan **FMIPA** (`ov_d307124c9b`).
     - **Papan nama 3D tanpa mengarang fasad (`UNKNOWN`):** `FAKULTAS HUKUM`, `FAKULTAS EKONOMI DAN BISNIS`, `FAKULTAS PERTANIAN`, dan `FKIK UNSOED`.
     - **Verifikasi:** `npm run check` keluar `0` (`48/48` tes PASS termasuk uji `auditPlacements` nol tumpang-tindih jalan di `tests/purwokerto-utara.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh.
+40. **Part 4 — UIN Saizu Purwokerto (Kampus 1, Jl. A. Yani No. 40A, Purwanegara)** (27 Desember 2026):
+    - **Owner tunggal (tanpa duplikasi):** `buildUinSaizuPurwokerto` dan `UIN_SAIZU_UPGRADED_IDS` di `src/world/landmarks/outer-landmarks.js`, terhubung di `src/world/district-builder.js`, dilewati ekstrusi generiknya di `src/world/building-kit.js` tanpa mengurangi **92.062** bangunan aktif, dan terdaftar di `scripts/who-owns.mjs`.
+    - **Cakupan Kampus 1 (Dakwah & Saintek tetap di Kampus 2 Purbalingga, di luar v0.1):** Gerbang hijau-putih `gerbang-uin-saizu` (`UIN SAIZU PURWOKERTO`) melintang akses `w1247544515`, papan batu `uin-saizu-nameplate` (`UIN PROF. K.H. / SAIFUDDIN ZUHRI`), **Rektorat** (`w903201648`), **UPT Perpustakaan 4 lantai** (`w850898782`, ~14,4 m), tiga massa akademik (`w851169988`, `w870957478`, `w944496543`, tanpa papan fakultas karangan), serta **Masjid Darunnajah** (`w211665653`, kubah hijau + menara utara putih).
+    - **Riset & `UNKNOWN`:** `docs/research/uin-saizu.md` mendokumentasikan pemisahan Kampus 1 vs Kampus 2, celah tagging OSM (`zero` tag `name` pada tapak kampus), dan tabel `UNKNOWN` (pemetaan pasti tiap poligon, bentuk/warna gerbang & kubah, elevasi belakang/samping).
+    - **Verifikasi:** `npm run check` keluar `0` (`49/49` tes PASS termasuk uji `auditPlacements` nol tumpang-tindih jalan pada seluruh bangunan, papan nama, dan pilar gerbang UIN Saizu; `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh.
 
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
@@ -186,7 +191,7 @@ Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 
 
 ## Langkah berikutnya yang persis
 
-1. Lanjut ke **Part 4** — **UIN Saizu Purwokerto (Kampus 1, Jl. A. Yani No. 40A, Purwanegara, Purwokerto Utara)** sesuai hasil riset #5/#11/#15 (Kampus 1: Rektorat, Masjid Darunnajah, Auditorium Utama, FTIK, FASYA, FEBI, FUAH, Pascasarjana, Perpustakaan 4 lantai, Student Center; tandai semua detail belum terbukti foto sebagai `UNKNOWN`; Dakwah & Saintek berada di Kampus 2 Purbalingga di luar v0.1).
+1. Lanjut ke **Part 5** — perbaikan lebar jalan sempit di dekat Kantor BRI Purwokerto (`w188867662` **Jl. RA. Wiriatmaja / Jl. Bank** antara Museum BRI `w189537142` dan BRI KC `w189537446`, saat ini `highway=unclassified` dipetakan ke `residential` `4,5 m` tanpa trotoar/marka garis tengah).
 
 ## Aturan memperbarui file ini
 

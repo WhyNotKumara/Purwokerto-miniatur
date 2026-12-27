@@ -1623,3 +1623,129 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
 
   return { group: root, setDuskGlow };
 }
+
+// ---------------------------------------------------------------------------
+// UIN Prof. K.H. Saifuddin Zuhri (UIN Saizu Purwokerto — Kampus 1, Jl. A. Yani No. 40A)
+// Note: Kampus 2 Purbalingga (Dakwah & Saintek) lies outside v0.1 scope.
+// Exact building-to-faculty mapping, rear/side facades & dome colors stay UNKNOWN
+// in docs/research/uin-saizu.md (zero OSM name tags on campus footprints).
+// ---------------------------------------------------------------------------
+
+export const UIN_SAIZU_UPGRADED_IDS = Object.freeze(new Set([
+  'w903201648', // Front institutional/Rektorat anchor facing Jl. A. Yani
+  'w850898782', // 4-floor UPT Perpustakaan height candidate
+  'w851169988', // Kampus 1 academic block
+  'w870957478', // Kampus 1 academic block
+  'w944496543', // Kampus 1 academic block
+  'w211665653', // Masjid Darunnajah candidate (near-square interior footprint)
+]));
+
+export function buildUinSaizuPurwokerto(district, sampler, textures) {
+  const root = new THREE.Group();
+  root.name = 'landmark-uin-saizu-purwokerto';
+  const ground = (x, z) => sampler.getTerrainHeight(x, z);
+  const byId = new Map((district.buildings || []).map((b) => [b.id, b]));
+
+  const white = new THREE.MeshStandardMaterial({ color: '#f2f0e8', roughness: 0.78 });
+  const cream = new THREE.MeshStandardMaterial({ color: '#e8e0cc', roughness: 0.82 });
+  const green = new THREE.MeshStandardMaterial({ color: '#1d6b3b', roughness: 0.62 });
+  const stone = new THREE.MeshStandardMaterial({ color: '#3b423e', roughness: 0.84 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#d7b04e', roughness: 0.36, metalness: 0.68 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#2b4d52', roughness: 0.44, metalness: 0.28 });
+  const roofGreen = makeTileMaterial(textures, '#23593a');
+  const roofDark = makeTileMaterial(textures, '#343b37');
+
+  const addCampusPoly = (name, b, height, wallMat, roofMat, floors, insetM = 0.6) => {
+    if (!b || !b.r) return null;
+    const grp = new THREE.Group();
+    grp.name = name;
+    const y = ground(b.cx, b.cz);
+    const body = extrudePolygonMesh(b.r, y - 0.8, height + 0.8, wallMat, insetM, 12);
+    if (body) grp.add(body);
+    for (let f = 0; f < floors; f++) {
+      const fy = y + ((f + 0.5) * height) / floors;
+      const win = extrudePolygonMesh(b.r, fy - 0.55, 1.05, glass, insetM + 0.28, 12);
+      if (win) grp.add(win);
+    }
+    const trim = extrudePolygonMesh(b.r, y + height, 0.34, green, Math.max(0.35, insetM - 0.12), 12);
+    if (trim) grp.add(trim);
+    let ry = y + height + 0.34;
+    for (const [dIn, rh] of [[0.15, 0.85], [1.3, 0.8], [2.6, 0.75]]) {
+      const slab = extrudePolygonMesh(b.r, ry, rh, roofMat, insetM + dIn, 12);
+      if (slab) grp.add(slab);
+      ry += rh;
+    }
+    root.add(grp);
+    return { grp, y, bounds: ringBounds(insetPolygonRing(b.r, insetM)) };
+  };
+
+  // Front entrance gate spanning driveway w1247544515 east of Jl. Jenderal Ahmad Yani (w190210958)
+  const driveway = (district.roads || []).find((r) => r.id === 'w1247544515');
+  if (driveway && driveway.p.length >= 4) {
+    const [x0, z0, x1, z1] = driveway.p;
+    const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const t = 12.0 / len;
+    const gx = x0 + (x1 - x0) * t;
+    const gz = z0 + (z1 - z0) * t;
+    const gate = new THREE.Group();
+    gate.name = 'gerbang-uin-saizu';
+    gate.position.set(gx, ground(gx, gz), gz);
+    gate.rotation.y = Math.atan2(x0 - x1, z0 - z1);
+    const halfSpan = 3.8;
+    for (const side of [-1, 1]) {
+      addMesh(gate, new THREE.BoxGeometry(1.15, 5.2, 1.35), green, side * halfSpan, 2.6, 0);
+      addMesh(gate, new THREE.BoxGeometry(1.32, 0.42, 1.5), cream, side * halfSpan, 5.25, 0);
+    }
+    addMesh(gate, new THREE.BoxGeometry(halfSpan * 2 + 1.4, 1.15, 1.25), green, 0, 5.15, 0);
+    addMesh(gate, new THREE.BoxGeometry(halfSpan * 2 + 1.6, 0.24, 1.4), gold, 0, 5.82, 0);
+    const sign = make3DChannelSign('UIN SAIZU PURWOKERTO', 0.34, 0.08, gold);
+    sign.position.set(0, 4.98, 0.66);
+    gate.add(sign);
+    root.add(gate);
+  }
+
+  // Front stone nameplate wall on lawn island between w1247544515 and w211568655
+  const np = new THREE.Group();
+  np.name = 'uin-saizu-nameplate';
+  np.position.set(-381.0, ground(-381.0, -1482.5), -1482.5);
+  np.rotation.y = -Math.PI / 2;
+  addMesh(np, new THREE.BoxGeometry(10.8, 2.1, 0.52), stone, 0, 1.05, 0);
+  addMesh(np, new THREE.BoxGeometry(11.0, 0.22, 0.6), green, 0, 2.2, 0);
+  const npLine1 = make3DChannelSign('UIN PROF. K.H.', 0.28, 0.06, gold);
+  npLine1.position.set(0, 1.35, 0.28);
+  np.add(npLine1);
+  const npLine2 = make3DChannelSign('SAIFUDDIN ZUHRI', 0.28, 0.06, white);
+  npLine2.position.set(0, 0.72, 0.28);
+  np.add(npLine2);
+  root.add(np);
+
+  // Front institutional/Rektorat anchor (w903201648)
+  const rek = addCampusPoly('uin-saizu-rektorat', byId.get('w903201648'), 10.6, white, roofGreen, 3, 0.6);
+  if (rek) {
+    const rs = make3DChannelSign('REKTORAT UIN SAIZU', 0.34, 0.08, gold, stone);
+    rs.position.set(rek.bounds.minX - 0.85, rek.y + 3.2, rek.bounds.cz);
+    rs.rotation.y = -Math.PI / 2;
+    rek.grp.add(rs);
+  }
+
+  // Verified 4-floor UPT Perpustakaan height candidate & institutional academic blocks (exact mapping UNKNOWN)
+  addCampusPoly('uin-saizu-perpustakaan', byId.get('w850898782'), 14.4, cream, roofDark, 4, 0.6);
+  addCampusPoly('uin-saizu-akademik-a', byId.get('w851169988'), 10.2, white, roofDark, 3, 0.6);
+  addCampusPoly('uin-saizu-akademik-b', byId.get('w870957478'), 10.8, cream, roofGreen, 3, 0.6);
+  addCampusPoly('uin-saizu-akademik-c', byId.get('w944496543'), 10.4, white, roofDark, 3, 0.6);
+
+  // Masjid Darunnajah candidate (w211665653 near-square interior footprint; exact mapping/dome color UNKNOWN)
+  const masjid = addCampusPoly('uin-saizu-masjid-darunnajah', byId.get('w211665653'), 8.2, cream, white, 1, 0.6);
+  if (masjid) {
+    const { grp, y, bounds } = masjid;
+    addMesh(grp, new THREE.SphereGeometry(Math.min(bounds.w, bounds.d) * 0.24, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), green, bounds.cx, y + 10.8, bounds.cz);
+    addMesh(grp, new THREE.CylinderGeometry(1.1, 1.45, 19.5, 8), white, bounds.minX + 2.6, y + 9.75, bounds.minZ + 2.6);
+    addMesh(grp, new THREE.SphereGeometry(1.25, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), green, bounds.minX + 2.6, y + 19.7, bounds.minZ + 2.6);
+    const ms = make3DChannelSign('MASJID DARUNNAJAH', 0.26, 0.06, gold, stone);
+    ms.position.set(bounds.minX - 0.75, y + 1.2, bounds.cz);
+    ms.rotation.y = -Math.PI / 2;
+    grp.add(ms);
+  }
+
+  return root;
+}
