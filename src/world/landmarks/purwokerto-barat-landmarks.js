@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
-import optimerBoldTypeface from 'three/examples/fonts/optimer_bold.typeface.json';
+import optimerBoldTypeface from 'three/examples/fonts/optimer_bold.typeface.json' with { type: 'json' };
 import { clamp, hashString, mulberry32 } from '../../core/math.js';
 import { underpassDepthAtArcS, UNDERPASS_CUM_DIST, UNDERPASS_TRENCH_SPINE, UNDERPASS_TOTAL_S, UNDERPASS_EAST_PORTAL_S, UNDERPASS_WEST_PORTAL_S, UNDERPASS_LEVELS } from '../../core/underpass-jenderal-soedirman.js';
 import {
@@ -126,6 +126,7 @@ function minTerrainAlongRing(ringFlat, sampler) {
 }
 
 function makeBatuKaliTexture(aniso = 16) {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
@@ -171,6 +172,7 @@ function makeBatuKaliTexture(aniso = 16) {
 }
 
 function makeGreenMuralTexture(aniso = 16) {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
@@ -238,6 +240,7 @@ function makeGreenMuralTexture(aniso = 16) {
 }
 
 function makeSolarPanelTexture(aniso = 16) {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -275,6 +278,7 @@ function makeSolarPanelTexture(aniso = 16) {
 }
 
 function makeStripedCurbTexture(colorA, colorB, aniso = 16) {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 32;
@@ -295,6 +299,7 @@ function makeStripedCurbTexture(colorA, colorB, aniso = 16) {
 }
 
 function makeRibbedMetalTexture(aniso = 16) {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -1626,6 +1631,97 @@ export function buildPurwokertoBaratLandmarks(bespokeShapes, pbPayload, sampler,
     }
 
     root.add(brGrp);
+  }
+
+  // =========================================================================
+  // 3B. JEMBATAN SORJEM (w190006884, Jl. Pemuda over Kali Banjaran w189808494)
+  //     Clean enhancement AROUND buildRiverBridges() 11.7 m deck (zero z-fighting):
+  //     outer fascia, underside girders, twin guardrails, 2 piers straddling the
+  //     active river crossing (t ≈ 0.647), abutments, and 3D plaque ("17-8-1967";
+  //     suspicious "+390 M" deliberately omitted as unverified).
+  //     Warung layout & truss/arch underside remain UNKNOWN (no fabrication).
+  // =========================================================================
+  {
+    const ax = -1250.0, az = -581.5;
+    const bx = -1212.9, bz = -598.1;
+    const brLen = Math.hypot(bx - ax, bz - az);
+    const ux = (bx - ax) / brLen;
+    const uz = (bz - az) / brLen;
+    const nx = -uz;
+    const nz = ux;
+    const brAng = -Math.atan2(bz - az, bx - ax);
+
+    const sjGrp = new THREE.Group();
+    sjGrp.name = 'landmark-jembatan-sorjem';
+    const halfW = 6.02; // sits cleanly outside buildRiverBridges 11.7 m deck (+/-5.85 m)
+    const segs = 6;
+    for (let s = 0; s < segs; s++) {
+      const t0 = s / segs, t1 = (s + 1) / segs, tm = (t0 + t1) * 0.5;
+      const sl = brLen / segs;
+      const mx = ax + (bx - ax) * tm, mz = az + (bz - az) * tm;
+      const y0 = sampler.getTerrainHeight(ax + (bx - ax) * t0, az + (bz - az) * t0);
+      const y1 = sampler.getTerrainHeight(ax + (bx - ax) * t1, az + (bz - az) * t1);
+      const ym = (y0 + y1) * 0.5;
+      const pitch = Math.atan2(y1 - y0, sl);
+      for (const side of [-1, 1]) {
+        const fx = mx + nx * side * halfW, fz = mz + nz * side * halfW;
+        addMesh(sjGrp, new THREE.BoxGeometry(sl + 0.12, 0.78, 0.30), concreteLightMat, fx, ym - 0.16, fz, 0, brAng, pitch);
+        addMesh(sjGrp, new THREE.BoxGeometry(sl + 0.12, 0.20, 0.44), concreteMat, fx, ym + 1.22, fz, 0, brAng, pitch);
+        addMesh(sjGrp, new THREE.BoxGeometry(sl + 0.06, 0.07, 0.07), slateSteelMat, fx, ym + 1.66, fz, 0, brAng, pitch);
+        addMesh(sjGrp, new THREE.BoxGeometry(sl + 0.06, 0.05, 0.05), slateSteelMat, fx, ym + 1.44, fz, 0, brAng, pitch);
+      }
+      // 4 underside concrete girder beams spanning below deck
+      for (const gOff of [-4.2, -1.4, 1.4, 4.2]) {
+        addMesh(sjGrp, new THREE.BoxGeometry(sl + 0.1, 0.65, 0.38), concreteDarkMat, mx + nx * gOff, ym - 0.72, mz + nz * gOff, 0, brAng, pitch);
+      }
+    }
+
+    const postCount = Math.round(brLen / 4.5);
+    for (let i = 0; i <= postCount; i++) {
+      const t = i / postCount;
+      const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+      const py = sampler.getTerrainHeight(px, pz);
+      for (const side of [-1, 1]) {
+        addMesh(sjGrp, new THREE.BoxGeometry(0.10, 0.50, 0.10), slateSteelMat, px + nx * side * halfW, py + 1.45, pz + nz * side * halfW, 0, brAng, 0);
+      }
+    }
+
+    // 2 slim concrete piers straddling Kali Banjaran flow (channel crosses at t ≈ 0.647)
+    for (const t of [0.28, 0.88]) {
+      const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+      const py = sampler.getTerrainHeight(px, pz);
+      addMesh(sjGrp, new THREE.BoxGeometry(1.1, 0.9, 10.6), concreteDarkMat, px, py - 1.15, pz, 0, brAng, 0);
+      for (const off of [-3.4, 3.4]) {
+        addMesh(sjGrp, new THREE.CylinderGeometry(0.55, 0.65, 5.2, 8), concreteMat, px + nx * off, py - 4.1, pz + nz * off);
+      }
+    }
+
+    // Concrete abutment wing-walls at both bridge ends
+    for (const [t, dirSign] of [[0.0, -1], [1.0, 1]]) {
+      const ex = ax + (bx - ax) * t, ez = az + (bz - az) * t;
+      const ey = sampler.getTerrainHeight(ex, ez);
+      for (const side of [-1, 1]) {
+        addMesh(sjGrp, new THREE.BoxGeometry(2.2, 2.2, 0.52), concreteDarkMat,
+          ex + nx * side * (halfW + 0.25) + ux * dirSign * 0.9, ey - 0.1, ez + nz * side * (halfW + 0.25) + uz * dirSign * 0.9, 0, brAng, 0);
+      }
+    }
+
+    // 3D relief plaque on west parapet end-post (17-8-1967 historical inscription; no "+390 M")
+    const ey0 = sampler.getTerrainHeight(ax, az);
+    const plaque = new THREE.Group();
+    plaque.name = 'jembatan-sorjem-plaque';
+    plaque.position.set(ax + nx * halfW - ux * 0.4, ey0 + 1.12, az + nz * halfW - uz * 0.4);
+    plaque.rotation.y = brAng - Math.PI / 2;
+    addMesh(plaque, new THREE.BoxGeometry(1.45, 0.72, 0.28), concreteDarkMat, 0, 0.36, 0);
+    const l1 = make3DChannelSign('JEMBATAN SORJEM', 0.085, 0.025, concreteLightMat);
+    l1.position.set(0, 0.44, 0.16);
+    plaque.add(l1);
+    const l2 = make3DChannelSign('17-8-1967', 0.085, 0.025, concreteLightMat);
+    l2.position.set(0, 0.20, 0.16);
+    plaque.add(l2);
+    sjGrp.add(plaque);
+
+    root.add(sjGrp);
   }
 
   // =========================================================================

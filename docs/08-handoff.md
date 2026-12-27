@@ -125,6 +125,11 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - **Akar masalah:** `w188867662` (di antara BRI KC `w189537446` & Museum BRI `w189537142`, tercatat di `purwokerto-barat.json`) bertag OSM `highway=unclassified, lanes=2, sidewalk=both, surface=asphalt, oneway=no`, namun dipetakan ke `residential` `4,5 m` tanpa trotoar, marka, PJU, maupun kendaraan.
     - **Perbaikan (`src/core/road-profile.js`, `src/world/district-builder.js`, `src/world/pilot-streetscape.js`, `src/main.js`):** lebar jalur ditingkatkan ke **`8,0 m`** aspal gelap + trotoar dua sisi (total **`9,5 m`**, lolos uji `auditPlacements` nol tumpang-tindih terhadap seluruh 18.806 bangunan `purwokerto-barat.json` termasuk BRI KC `23,64 m` dan Museum BRI `25,16 m`), marka tengah putus-putus & garis tepi putih padat, PJU dua sisi (`±4,4 m`), serta lalu lintas dua arah **lajur kiri** (angkot + mobil, `briRoadLaneOffset`). Tidak mengecat jalur sepeda hijau karena konflik tag OSM vs *shared road* (`UNKNOWN`).
     - **Verifikasi:** `npm run check` keluar `0` (`51/51` tes PASS termasuk `tests/part5-bri-road.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh.
+42. **Part 6 — Jembatan Sorjem di Stasiun Purwokerto (`w190006884`, Jl. Pemuda × Kali Banjaran)** (27 Desember 2026):
+    - **Identifikasi berbasis bukti (`bahan/stasiun-tugu/03` & `05`, OSM):** `w190006884` (`Jalan Pemuda`, `secondary`, `40,64 m`, `layer=1`, `bridge=yes`) berpotongan langsung dengan sungai `w189808494` (Kali Banjaran, `t ≈ 0,647`) dan tercatat di `wi.spine.bridges`. Kandidat pembanding `w188869091` (Jl. Kober) memiliki 0 sungai/rel di OSM sehingga tidak dikarang sungai/rel fiktif.
+    - **Model & integrasi (tanpa duplikasi dek / z-fighting):** `landmark-jembatan-sorjem` di `src/world/landmarks/purwokerto-barat-landmarks.js` melengkapi dek `buildRiverBridges()` (`11,7 m`) dengan fascia beton luar (`±6,02 m`), 4 balok girder beton bawah dek, 2 tiang pilar mengapit alur Kali Banjaran (`t=0,28`, `0,88`), dinding sayap abutment, pagar ganda abu-abu baja, garis tepi putih padat (`district-builder.js`), dan plakat 3D `JEMBATAN SORJEM` / `17-8-1967` (tanpa memodelkan `+390 M` yang bertentangan elevasi ~75 mdpl). Kendaraan lajur kiri & pejalan kaki trotoar (`±5,03 m`) berjalan di atas dek melalui `pilot-streetscape.js`.
+    - **Riset & `UNKNOWN`:** `docs/research/jembatan-sorjem.md` mencatat seluruh `UNKNOWN` (konfirmasi akhir `w190006884` vs `w188869091`, bentuk bawah dek girder vs arch/box-culvert, dimensi survei eksak, pagar, dan tata letak tenda Warung Nasi Rames Sorjem).
+    - **Verifikasi:** `npm run check` keluar `0` (`52/52` tes PASS termasuk uji `Jembatan Sorjem` di `tests/purwokerto-barat.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Menambahkan `with { type: 'json' }` & guard `typeof document === 'undefined'` agar `purwokerto-barat-landmarks.js` dapat diuji langsung di Node. Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh.
 
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
@@ -195,7 +200,7 @@ Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 
 
 ## Langkah berikutnya yang persis
 
-1. Lanjut ke **Part 6** — **Jembatan Sorjem di Stasiun Purwokerto** (`w190006884` **Jl. Pemuda × Kali Banjaran** per #11/#18, dengan catatan transparan konflik `w188869091` Jl. Kober & detail `UNKNOWN`: profil bawah dek, lebar survei eksak, pagar, dan posisi warung).
+1. Lanjut ke **Part 7** — konfigurasi **Alibaba Open Code Review** (`.opencodereview/rule.json` & panduan mode delegasi tanpa menambah provider baru, mengacu skema terverifikasi `rules[{path,rule,merge_system_rule}]` + `exclude` di #15).
 
 ## Aturan memperbarui file ini
 

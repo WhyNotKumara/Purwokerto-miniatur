@@ -758,8 +758,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
         pushDashedCenterline(yellow, yellowUv, r.p, 4, 4, 0.24, 0.46, sampler);
         continue;
       }
-      if (isUpgradedBriRoad(r)) {
-        // Solid white edge lines along both sides of Jalan RA. Wiriatmaja (Jalan Bank)
+      if (isUpgradedBriRoad(r) || r.id === 'w190006884') {
+        // Solid white edge lines along both sides of Jalan RA. Wiriatmaja & Jembatan Sorjem (w190006884)
         const edgeOff = rw * 0.5 - 0.18;
         pushTexturedRibbon(dashPos, dashUv, r.p, 0.16, 0.44, sampler, 12, null, 34, edgeOff);
         pushTexturedRibbon(dashPos, dashUv, r.p, 0.16, 0.44, sampler, 12, null, 34, -edgeOff);
