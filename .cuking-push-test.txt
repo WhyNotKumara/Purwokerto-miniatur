@@ -1,0 +1,2 @@
+Tes koneksi push dari Cuking Plenger, 2026-12-27 12:35 WIB.
+File ini hanya bukti jalur push VM ke repo bekerja. Boleh dihapus kapan saja.
