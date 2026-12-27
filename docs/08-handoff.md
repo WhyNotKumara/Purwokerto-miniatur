@@ -105,6 +105,12 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - **Rita SuperMall (`w196614979`):** tetap poligon OSM 14 titik (jalan belakang terbuka), dinding tirai kaca biru, kanopi *spider-fitting*, dan rangka atas belum selesai; warna signage 3D dipisah (`RITA` merah `#c92824`, `SuperMall` biru `#1b6eb8`) dan dinding beton polos atas sisi barat ditambahkan sesuai foto `#05`. Elevasi selatan/timur rinci & nama jalan belakang tetap `UNKNOWN`.
     - **Makam Ragasemangsang:** tetap persis di simpul `[-350.8, -14.4]` (`w189196128` × `w189170975`); ditambah frieze atas arang gelap berlis putih dan papan nama kecil putih-merah 3D `MAKAM RAGASEMANGSANG`. Asal-usul penghuni tetap **legenda warga** (`UNKNOWN`).
     - **Verifikasi:** `npm run check` keluar `0` (`44/44` tes PASS termasuk uji `tests/purwokerto-selatan.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden tetap nonaktif; UMP tidak disentuh; nol `Math.random`, nol shader patch baru, nol tekstur foto, nol signage PNG datar.
+38. **Part 2 — Koridor Jl. Jenderal Gatot Subroto, Sekolah, Gereja, Tugu Pembangunan, Monumen Jenderal Gatot Soebroto (Berkoh) & Pengadilan Negeri Purwokerto** (27 Desember 2026):
+    - **Owner baru tunggal (tanpa duplikasi):** `src/world/landmarks/civic-corridor-landmarks.js` (`buildGatotSubrotoCorridor`, `buildBerkohGerilyaLandmarks`), terhubung di `src/world/district-builder.js`, dilewati ekstrusi generiknya di `src/world/building-kit.js` tanpa mengurangi hitungan **92.062** bangunan aktif, dan terdaftar di `scripts/who-owns.mjs`. Seluruh helper poligon/signage 3D dipakai ulang dari `alun-alun-landmarks.js`.
+    - **Purwokerto Timur:** **Tugu Pembangunan** (`w1146029535`, pusat bundaran aktual `[357.45, -264.45]`, alas `r<=3,7 m` lolos uji jarak bebas jalan), **GKI Gatot Subroto** (`w868733420`), **Katedral Kristus Raja** (`w1081304008`, Jl. Gereja No. 3, atap tajug 3 tingkat *Joglo Trajumas/Tikelan*), **SMP Susteran** (`w851198687`), **SMP Bruderan** (`w851282136`), **SMAN 2** (`w189646092`, gerbang lengkung + *wuwungan* `sman2-arched-wuwungan-gate`), dan **SMAN 1** (`w189646767`). Perbaikan atap limasan menggunakan geometri piramida terotasi sebelum skala sehingga tidak miring/melebihi tapak.
+    - **Purwokerto Selatan:** **Monumen Jenderal Gatot Soebroto** di bundaran `w181772829` pusat `[3687.15, 1613.25]` (183 m selatan RSUD Margono Soekarjo; alas segi lima, pedestal silinder ~5 m, patung berkuda perunggu + tongkat komando, pulau taman `r=9,8 m` lolos uji jarak bebas jalan) dan **Pengadilan Negeri Purwokerto Kelas I B** (`w850938460`, Jl. Gerilya No. 241, ~160 m timur Taman Kota Andhang Pangrenan, lolos uji bebas badan `Jl. Gerilya`).
+    - **Riset & `UNKNOWN`:** `docs/research/koridor-gatot-subroto-berkoh-pn.md` mencatat sumber, koordinat, celah tagging OSM (`name` kosong pada tapak sekolah/Katedral/PN), serta detail warna/finial/sisi belakang yang tetap `UNKNOWN`.
+    - **Verifikasi:** `npm run check` keluar `0` (`46/46` tes PASS termasuk `tests/part2-civic-corridor.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Total bangunan aktif tetap **92.062**; Baturraden nonaktif; UMP tidak disentuh; nol `Math.random`, nol shader patch baru, nol tekstur foto, nol signage PNG datar.
 
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
@@ -175,7 +181,7 @@ Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 
 
 ## Langkah berikutnya yang persis
 
-1. Lanjut ke **Part 2** — koridor **Jl. Jenderal Gatot Subroto** (SMP Susteran, SMP Bruderan, SMAN 1, SMAN 2, GKI Gatot Subroto `w868733420`, Katedral Kristus Raja), **Tugu Pembangunan** (`w1146029535`), **Monumen Jenderal Gatot Soebroto** (verifikasi bundaran `w181772829` vs `w25376012`), dan **Pengadilan Negeri Purwokerto** (Jl. Gerilya No. 241), sesuai hasil riset & inventaris OSM (semua detail tanpa bukti foto tetap ditandai `UNKNOWN`).
+1. Lanjut ke **Part 3** — pembaruan **Unsoed** depan (Jl. HR Bunyamin) dan belakang (Jl. Dr. Soeparno Karangwangkal) mengacu `bahan/kampus-ump-unsoed/unsoed-grendeng/` (`00-readme.md` + 13 foto; gerbang merah-putih Mei 2026 di barat dan gerbang lengkung abu-abu + 6 gunungan emas di timur Jl. Dr. Soeparno, sesuai hasil riset).
 
 ## Aturan memperbarui file ini
 

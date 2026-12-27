@@ -4,6 +4,7 @@ import { HARDWARE_PROFILE } from '../config.js';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
 import { GRAHA_WIDYATAMA_ID } from '../core/unsoed-grendeng.js';
 import { PURWOKERTO_TIMUR_UPGRADED_IDS } from './landmarks/alun-alun-landmarks.js';
+import { BERKOH_GERILYA_UPGRADED_IDS, GATOT_SUBROTO_UPGRADED_IDS } from './landmarks/civic-corridor-landmarks.js';
 import { UMP_UPGRADED_IDS } from './landmarks/outer-landmarks.js';
 
 /**
@@ -2053,9 +2054,10 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       // Shared contract with alun-alun-landmarks.js & purwokerto-barat-landmarks.js:
       // skip generic box extrusion for bespoke upgraded landmarks while preserving exact count.
       if (
-        (upgradedPwtTimurIds && upgradedPwtTimurIds.has(b.id)) ||
+        (upgradedPwtTimurIds && (upgradedPwtTimurIds.has(b.id) || GATOT_SUBROTO_UPGRADED_IDS.has(b.id))) ||
         (upgradedPwtBaratIds && upgradedPwtBaratIds.has(b.id)) ||
         (isPwtUtara && b.id === GRAHA_WIDYATAMA_ID) ||
+        (isPwtSelatan && BERKOH_GERILYA_UPGRADED_IDS.has(b.id)) ||
         (slug === 'dukuhwaluh' && UMP_UPGRADED_IDS.has(b.id))
       ) {
         renderedBuildings++;

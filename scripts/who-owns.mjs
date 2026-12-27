@@ -36,6 +36,8 @@ const BESPOKE_OWNERS = [
   { match: /\bump\b|dukuhwaluh|ahmad dahlan|fachruddin|ukhuwah/, name: 'Kampus I UMP Dukuhwaluh & Masjid K.H. Ahmad Dahlan', id: 'w1320772638,w211424676,w863181568', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/ump-dukuhwaluh.md' },
   { match: /unsoed|rektorat|graha widyatama|soesilo soedarman|w190030574|w190031944/, name: 'Unsoed Grendeng, Rektorat, Graha Widyatama dan stadion', id: 'w190030574,w190031944,w191195967,w1312239169', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/unsoed.md' },
   { match: /lokawisata|kebun raya|pancuran|baturraden|gumawang|teratai baturraden/, name: 'Lokawisata & Kebun Raya Baturraden', id: 'w988461595,w916796106', owner: 'src/world/landmarks/outer-landmarks.js', research: 'docs/research/lokawisata-baturraden.md' },
+  { match: /gatot subroto|tugu pembangunan|gki gatot|katedral kristus raja|susteran|bruderan|sman 1|sman 2|w1146029535|w868733420/, name: 'Koridor Jl. Jenderal Gatot Subroto, Tugu Pembangunan, Gereja & Sekolah', id: 'w1146029535,w868733420,w1081304008,w851198687,w851282136,w189646092,w189646767', owner: 'src/world/landmarks/civic-corridor-landmarks.js', research: 'docs/research/koridor-gatot-subroto-berkoh-pn.md' },
+  { match: /berkoh|gatot soebroto|pengadilan negeri|gerilya|w181772829|w850938460/, name: 'Monumen Jenderal Gatot Soebroto (Berkoh) & Pengadilan Negeri Purwokerto', id: 'w181772829,w850938460', owner: 'src/world/landmarks/civic-corridor-landmarks.js', research: 'docs/research/koridor-gatot-subroto-berkoh-pn.md' },
 ];
 for (const b of BESPOKE_OWNERS) {
   if (b.match.test(q)) {
