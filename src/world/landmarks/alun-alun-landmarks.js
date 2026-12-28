@@ -769,17 +769,19 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     // Ceremonial flagpole on northern axial plaza
     const flagX = b.cx + 1.0;
     const flagZ = b.cz - 42.0;
+    // North access path from Jl. Kabupaten to the flag steps (photo 05).
+    addMesh(grp, new THREE.BoxGeometry(23, 0.33, 12), pavingMat, flagX, deckTopY + 0.16, flagZ - 11);
     addMesh(grp, new THREE.BoxGeometry(14.8, 0.28, 10.8), pavingMat, flagX, lawnTop + 0.12, flagZ);
     for (const [w, d, lift] of [[10.4, 7.6, 0.43], [8.6, 6.0, 0.68], [6.8, 4.5, 0.93]]) {
       addMesh(grp, new THREE.BoxGeometry(w, 0.25, d), slateMat, flagX, lawnTop + lift, flagZ);
     }
     const bollardMat = new THREE.MeshStandardMaterial({ color: '#b74034', roughness: 0.8 });
     const tactileYellowMat = new THREE.MeshStandardMaterial({ color: '#d9ad26', roughness: 0.78 });
-    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.42), tactileYellowMat, flagX, deckTopY + 0.06, flagZ - 8.75);
-    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.24), goldMat, flagX, deckTopY + 0.06, flagZ - 9.12);
+    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.42), tactileYellowMat, flagX, lawnTop + 0.07, flagZ - 8.75);
+    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.24), goldMat, flagX, lawnTop + 0.07, flagZ - 9.12);
     for (let i = -7; i <= 7; i++) {
-      addMesh(grp, new THREE.CylinderGeometry(0.11, 0.14, 0.88, 8), bollardMat, flagX + i * 1.42, deckTopY + 0.44, flagZ - 7.3);
-      addMesh(grp, new THREE.CylinderGeometry(0.118, 0.121, 0.09, 8), creamMat, flagX + i * 1.42, deckTopY + 0.70, flagZ - 7.3);
+      addMesh(grp, new THREE.CylinderGeometry(0.11, 0.14, 0.88, 8), bollardMat, flagX + i * 1.42, lawnTop + 0.47, flagZ - 7.3);
+      addMesh(grp, new THREE.CylinderGeometry(0.118, 0.121, 0.09, 8), creamMat, flagX + i * 1.42, lawnTop + 0.73, flagZ - 7.3);
     }
     addMesh(grp, new THREE.CylinderGeometry(0.09, 0.22, 17.5, 8), brightWhiteMat, flagX, lawnTop + 9.6, flagZ);
     addMesh(grp, new THREE.SphereGeometry(0.24, 8, 8), goldMat, flagX, lawnTop + 18.4, flagZ);
@@ -877,9 +879,9 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
   // =========================================================================
   {
     const ring = mosqueApronRing(getShapeRing(bespokeShapes, 'w193845415'));
-    const { minY, meanY } = minTerrainAlongRing(ring, sampler);
+    const { minY, maxY } = minTerrainAlongRing(ring, sampler);
     const baseY = minY - 0.8;
-    const apronTop = meanY + 0.45;
+    const apronTop = maxY + 0.18;
 
     const grp = new THREE.Group();
     grp.name = 'landmark-masjid-baitussalam';
@@ -900,24 +902,28 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     addMesh(grp, new THREE.BoxGeometry(1.4, 0.9, 10.2), greenTrimMat, gateX, apronTop + 4.5, 42.5);
     addMesh(grp, new THREE.BoxGeometry(1.6, 0.35, 10.6), goldMat, gateX, apronTop + 5.1, 42.5);
     // East frontage fence pillars with gold mini-domes + white/gold wrought-iron grille bays
-    const fenceBayRanges = [[22.0, 36.8], [48.2, 70.6]];
-    for (const [z0, z1] of fenceBayRanges) {
+    const fenceBayRanges = [[22.0, 36.8, -549.7], [48.2, 70.6, -551.5]];
+    for (const [z0, z1, fenceX] of fenceBayRanges) {
       const bayCount = Math.max(1, Math.round((z1 - z0) / 5.4));
       const dz = (z1 - z0) / bayCount;
       for (let bi = 0; bi <= bayCount; bi++) {
         const pz = z0 + bi * dz;
-        addMesh(grp, new THREE.BoxGeometry(0.68, 2.35, 0.68), pillarGrayMat, gateX - 0.1, apronTop + 1.25, pz);
-        addMesh(grp, new THREE.SphereGeometry(0.28, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), goldMat, gateX - 0.1, apronTop + 2.48, pz);
+        addMesh(grp, new THREE.BoxGeometry(0.68, 2.35, 0.68), pillarGrayMat, fenceX - 0.1, apronTop + 1.25, pz);
+        addMesh(grp, new THREE.SphereGeometry(0.28, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), goldMat, fenceX - 0.1, apronTop + 2.48, pz);
         if (bi < bayCount) {
           const midZ = pz + dz * 0.5;
-          addMesh(grp, new THREE.BoxGeometry(0.08, 0.1, dz - 0.6), goldMat, gateX - 0.1, apronTop + 1.85, midZ);
-          addMesh(grp, new THREE.BoxGeometry(0.08, 0.08, dz - 0.6), whiteMat, gateX - 0.1, apronTop + 0.68, midZ);
+          addMesh(grp, new THREE.BoxGeometry(0.08, 0.1, dz - 0.6), goldMat, fenceX - 0.1, apronTop + 1.85, midZ);
+          addMesh(grp, new THREE.BoxGeometry(0.08, 0.08, dz - 0.6), whiteMat, fenceX - 0.1, apronTop + 0.68, midZ);
           for (let gi = -2; gi <= 2; gi++) {
-            addMesh(grp, new THREE.BoxGeometry(0.06, 1.25, 0.06), whiteMat, gateX - 0.1, apronTop + 1.25, midZ + gi * (dz * 0.16));
+            addMesh(grp, new THREE.BoxGeometry(0.06, 1.25, 0.06), whiteMat, fenceX - 0.1, apronTop + 1.25, midZ + gi * (dz * 0.16));
           }
-          addMesh(grp, new THREE.TorusGeometry(dz * 0.34, 0.045, 5, 12, Math.PI), whiteMat, gateX - 0.1, apronTop + 1.85, midZ, 0, Math.PI / 2, 0);
+          addMesh(grp, new THREE.TorusGeometry(dz * 0.34, 0.045, 5, 12, Math.PI), whiteMat, fenceX - 0.1, apronTop + 1.85, midZ, 0, Math.PI / 2, 0);
         }
       }
+    }
+    // Return both fence runs to the projecting gate inside the eastern apron.
+    for (const [x, z] of [[-549.8, 36.8], [-551.6, 48.2]]) {
+      addMesh(grp, new THREE.BoxGeometry(gateX - x, 1.6, 0.22), whiteMat, (x + gateX) / 2, apronTop + 0.8, z);
     }
     // Dark arched corrugated courtyard canopy strictly inside east apron (clears Jl. Masjid!)
     const canopyGrp = new THREE.Group();
@@ -1047,9 +1053,9 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
   // =========================================================================
   {
     const ring = getShapeRing(bespokeShapes, 'w190870205');
-    const { minY, meanY } = minTerrainAlongRing(ring, sampler);
+    const { minY, maxY } = minTerrainAlongRing(ring, sampler);
     const baseY = minY - 0.8;
-    const apronTop = meanY + 0.45;
+    const apronTop = maxY + 0.18;
     const cx = -474.6;
 
     const grp = new THREE.Group();
@@ -1209,9 +1215,9 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
   {
     const ring = getShapeRing(bespokeShapes, 'w196614979');
     const b = ringBounds(ring);
-    const { minY, meanY } = minTerrainAlongRing(ring, sampler);
+    const { minY, maxY } = minTerrainAlongRing(ring, sampler);
     const baseY = minY - 1.0;
-    const groundY = meanY + 0.35;
+    const groundY = maxY + 0.18;
     const mallH = 20.0; // 4-5 above-ground retail/CGV floors (~20 m)
     const roofY = groundY + mallH;
 
@@ -1269,10 +1275,10 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     }
 
     // Spider-fitting glass entrance canopy facing North (Jl. Jend. Soedirman / Alun-alun)
-    // North edge runs roughly [-494.6, 136.9] -> [-429.5, 142.9] (~-8.6 deg)
-    const northAng = -0.15;
+    // Match the north facade between the two central w196614979 vertices.
+    const northAng = -Math.atan2(142.9 - 137, -429.5 + 466);
     const entX = -460.5;
-    const entZ = 141.6;
+    const entZ = 137 + (entX + 466) * Math.tan(-northAng) + 1.35;
     const entGrp = new THREE.Group();
     entGrp.position.set(entX, groundY, entZ);
     entGrp.rotation.y = northAng;
@@ -1531,9 +1537,9 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
   {
     const ring = getShapeRing(bespokeShapes, 'w194870438');
     const b = ringBounds(ring);
-    const { minY, meanY } = minTerrainAlongRing(ring, sampler);
+    const { minY, maxY } = minTerrainAlongRing(ring, sampler);
     const baseY = minY - 0.8;
-    const groundY = meanY + 0.4;
+    const groundY = maxY + 0.18;
     const stadiumAng = -0.154; // matches exact OSM oval orientation
 
     const grp = new THREE.Group();

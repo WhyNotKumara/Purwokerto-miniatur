@@ -611,7 +611,7 @@ export function buildPurwokertoBaratLandmarks(bespokeShapes, pbPayload, sampler,
       if (lz <= 90) {
         const midZ = lz + 3.25;
         addMesh(eastWingGrp, new THREE.BoxGeometry(0.32, 2.1, 3.6), darkRecessMat, eastFaceX - 0.15, 2.35, midZ);
-        addMesh(eastWingGrp, new THREE.BoxGeometry(0.18, 1.9, 3.4), blueGlassMat, eastFaceX - 0.08, 2.35, midZ);
+        addMesh(eastWingGrp, new THREE.BoxGeometry(0.18, 1.9, 3.4), blueGlassMat, eastFaceX - 0.04, 2.35, midZ);
         // Projecting concrete sill & lintel creating >=0.55 m crisp shadow reveal
         addMesh(eastWingGrp, new THREE.BoxGeometry(0.68, 0.18, 3.9), brightWhiteMat, eastFaceX + 0.18, 3.46, midZ);
         addMesh(eastWingGrp, new THREE.BoxGeometry(0.64, 0.16, 3.9), concreteMat, eastFaceX + 0.16, 1.26, midZ);

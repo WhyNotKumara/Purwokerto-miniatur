@@ -102,10 +102,10 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
     const y = ground(b.cx, b.cz);
     const body = extrudePolygonMesh(b.r, y - 0.8, height + 0.8, wallMat, insetM, 12);
     if (body) grp.add(body);
-    // Recessed window / dark floor skirt bands strictly following polygon b.r
+    // Keep glazing just outside the solid walls, inside the surveyed footprint.
     for (let f = 0; f < floors; f++) {
       const fy = y + ((f + 0.52) * height) / floors;
-      const win = extrudePolygonMesh(b.r, fy - 0.55, 1.05, glass, insetM + 0.25, 12);
+      const win = extrudePolygonMesh(b.r, fy - 0.55, 1.05, glass, insetM - 0.08, 12);
       if (win) grp.add(win);
       if (floors >= 3 && f < floors - 1) {
         const skirt = extrudePolygonMesh(b.r, y + ((f + 1) * height) / floors - 0.2, 0.36, darkRoof, Math.max(0.22, insetM - 0.28), 12);
@@ -262,7 +262,7 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
     // Terracotta-roofed guardhouse + dusty-pink fence piers (May 2026 photos #06/#07)
     const gwGuard = new THREE.Group();
     gwGuard.name = 'graha-widyatama-guardhouse';
-    gwGuard.position.set(1204, y, -2564);
+    gwGuard.position.set(1204, ground(1204, -2564), -2564);
     addMesh(gwGuard, new THREE.BoxGeometry(3.6, 2.5, 3.0), cream, 0, 1.25, 0);
     addMesh(gwGuard, new THREE.ConeGeometry(Math.SQRT1_2, 1.25, 4).rotateY(Math.PI / 4), terracotta, 0, 3.12, 0).scale.set(4.1, 1, 3.5);
     hall.add(gwGuard);
@@ -304,11 +304,11 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
     }
   }
 
-  const board = (name, x, z, mat, height = 2.6, subtitle, groupName = '') => {
+  const board = (name, x, z, mat, height = 2.6, subtitle, groupName = '', yaw = -Math.PI / 2) => {
     const group = new THREE.Group();
     if (groupName) group.name = groupName;
     group.position.set(x, ground(x, z), z);
-    group.rotation.y = -Math.PI / 2;
+    group.rotation.y = yaw;
     const text = make3DChannelSign(name, 0.5, 0.15, mat);
     addMesh(group, new THREE.BoxGeometry(Math.max(10, name.length * 0.49), height, 0.66), stone, 0, height / 2, 0);
     text.position.set(0, height * (subtitle ? 0.57 : 0.44), 0.35);
@@ -322,8 +322,10 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
   };
   board('GRAHA WIDYATAMA', 1189, -2544, gold, 2.6, 'PROF. RUBIJANTO MISMAN');
   board('FAKULTAS ILMU SOSIAL DAN ILMU POLITIK', 1193, -2444, white, 2.0);
-  board('PUSAT KEGIATAN MAHASISWA', 1983, -1940, white, 2.0);
-  board('FAKULTAS PETERNAKAN', 1996, -1952, gold, 2.0);
+  // Opposite verges of Jl. Soeparno w190002399, photos #10–11.
+  const towardPkm = Math.atan2(-39.1, 17.8);
+  board('PUSAT KEGIATAN MAHASISWA', 1983, -1940, white, 2.0, '', 'unsoed-board-pkm', towardPkm + Math.PI);
+  board('FAKULTAS PETERNAKAN', 1996, -1952, gold, 2.0, '', 'unsoed-board-fapet', towardPkm);
   board('FAKULTAS MIPA', 2046, -1836, red, 2.0);
   // Verified 3D nameplates for OSM-named faculties (individual facades UNKNOWN)
   board('FAKULTAS HUKUM', 1435, -2050, white, 1.8, '', 'unsoed-board-fh');
@@ -807,10 +809,18 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
       addMesh(basin, new THREE.CylinderGeometry(9.72, 9.72, 0.56, 48), grassMat, 0, 0.42, 0);
       addMesh(basin, new THREE.CylinderGeometry(7.53, 7.63, 0.21, 48), whiteMat, 0, 0.73, 0);
       addMesh(basin, new THREE.CylinderGeometry(7.34, 7.34, 0.11, 48), waterPoolMat, 0, 0.815, 0);
-      for (let i = 0; i < 48; i++) {
-        const a = i * Math.PI / 24;
-        addMesh(basin, new THREE.BoxGeometry(1.28, 0.47, 0.39), i % 2 ? whiteMat : darkIronMat,
-          9.74 * Math.sin(a), 0.44, 9.74 * Math.cos(a), 0, a);
+      const curbBlock = new THREE.BoxGeometry(1.28, 0.47, 0.39);
+      const matrix = new THREE.Matrix4();
+      for (const [offset, mat] of [darkIronMat, whiteMat].entries()) {
+        const curb = new THREE.InstancedMesh(curbBlock, mat, 24);
+        curb.name = 'kerb-kolam-ump';
+        curb.castShadow = curb.receiveShadow = true;
+        for (let i = 0; i < curb.count; i++) {
+          const a = (2 * i + offset) * Math.PI / 24;
+          matrix.makeRotationY(a).setPosition(9.74 * Math.sin(a), 0.44, 9.74 * Math.cos(a));
+          curb.setMatrixAt(i, matrix);
+        }
+        basin.add(curb);
       }
       for (let i = 0; i < 12; i++) {
         const a = i * Math.PI / 6;
@@ -1664,7 +1674,7 @@ export function buildUinSaizuPurwokerto(district, sampler, textures) {
     if (body) grp.add(body);
     for (let f = 0; f < floors; f++) {
       const fy = y + ((f + 0.5) * height) / floors;
-      const win = extrudePolygonMesh(b.r, fy - 0.55, 1.05, glass, insetM + 0.28, 12);
+      const win = extrudePolygonMesh(b.r, fy - 0.55, 1.05, glass, insetM - 0.08, 12);
       if (win) grp.add(win);
     }
     const trim = extrudePolygonMesh(b.r, y + height, 0.34, green, Math.max(0.35, insetM - 0.12), 12);

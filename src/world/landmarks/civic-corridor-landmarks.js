@@ -23,6 +23,10 @@ export const TUGU_PEMBANGUNAN_CENTER = Object.freeze([357.45, -264.45]);
 export const MONUMEN_GATOT_SOEBROTO_CENTER = Object.freeze([3687.15, 1613.25]);
 
 export const GATOT_SUBROTO_UPGRADED_IDS = Object.freeze(new Set([
+  'w851621400',  // Masjid 17 dome footprint
+  'w851621399',  // South frontage
+  'ov_717b24b1e0', // East annex
+  'w189647157',  // Margono Geriatri / Paviliun Abiyasa
   'w868733420',  // GKI Gatot Subroto
   'w1081304008', // Katedral Kristus Raja (Jl. Gereja No. 3; OSM name blank)
   'w851198687',  // SMP Susteran Purwokerto (OSM name blank)
@@ -137,11 +141,88 @@ function addCrossFinial(parent, x, y, z, h, mat) {
   addBox(parent, new THREE.BoxGeometry(h * 0.58, 0.18, 0.18), mat, x, y + h * 0.72, z);
 }
 
+function addDoktorAngkaLandmarks(root, byId, sampler, mats) {
+  // Muhammadiyah documents a 24 m square hall. OSM traces the dome separately.
+  const dome = byId.get('w851621400');
+  if (dome) {
+    const hall = new THREE.Group();
+    hall.name = 'landmark-masjid-17';
+    hall.position.set(dome.cx, sampler.getTerrainHeight(dome.cx, dome.cz), dome.cz);
+    hall.rotation.y = Math.atan2(2, 32.1);
+    const slab = new THREE.BoxGeometry(24, 0.38, 24);
+    addBox(hall, new THREE.BoxGeometry(23.5, 11.4, 23.5), mats.white, 0, 5, 0);
+    for (const y of [2.8, 6.8, 10.8]) addBox(hall, slab, mats.slate, 0, y, 0);
+    const window = new THREE.BoxGeometry(1.35, 4.9, 0.5);
+    for (let side = 0; side < 4; side++) {
+      const wall = new THREE.Group();
+      wall.rotation.y = side * Math.PI / 2;
+      const count = side === 0 ? 2 : 5;
+      for (let i = 0; i < count; i++) {
+        const x = side === 0 ? (i ? 9 : -9) : (i - 2) * 4;
+        addBox(wall, window, mats.darkRecess, x, 6.7, 11.75);
+      }
+      hall.add(wall);
+    }
+    const radius = ringBounds(insetPolygonRing(dome.r, 0)).w / 2;
+    addBox(hall, new THREE.CylinderGeometry(radius, radius, 1.2, 32), mats.concrete, 0, 11.5, 0);
+    addBox(hall, new THREE.SphereGeometry(radius, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      mats.white, 0, 12.1, 0);
+    const doorway = new THREE.BoxGeometry(3.5, 3.7, 0.55);
+    const arch = new THREE.TorusGeometry(1.75, 0.23, 6, 20, Math.PI);
+    const glazing = new THREE.CircleGeometry(1.75, 20, 0, Math.PI);
+    for (const x of [-4.2, 0, 4.2]) {
+      addBox(hall, doorway, mats.darkRecess, x, 4.8, 11.86);
+      addBox(hall, arch, mats.white, x, 6.65, 12.22);
+      addBox(hall, glazing, mats.darkRecess, x, 6.65, 12.1);
+    }
+    const number = make3DChannelSign('17', 1.4, 0.18, mats.gold);
+    number.position.set(0, 9.5, 12.1);
+    hall.add(number);
+    const step = new THREE.BoxGeometry(12, 0.18, 0.42);
+    for (let i = 0; i < 17; i++) {
+      addBox(hall, step, mats.terracotta, 0, 0.19 + i * 0.17, 18.5 - i * 0.4);
+    }
+    root.add(hall);
+  }
+
+  for (const id of ['w851621399', 'ov_717b24b1e0']) {
+    const b = byId.get(id);
+    if (!b) continue;
+    const y = sampler.getTerrainHeight(b.cx, b.cz);
+    const roof = extrudePolygonMesh(b.r, y + b.h, 0.3, mats.concrete, 0.45);
+    roof.name = 'masjid-17-' + id;
+    root.add(roof);
+    for (let i = 0; i < b.r.length; i += 2) {
+      const x = b.r[i] * 0.83 + b.cx * 0.17;
+      const z = b.r[i + 1] * 0.83 + b.cz * 0.17;
+      addBox(root, new THREE.BoxGeometry(0.48, b.h + 0.6, 0.48), mats.white, x, y + b.h / 2 - 0.3, z);
+    }
+  }
+
+  const ward = byId.get('w189647157');
+  if (ward) {
+    const y = sampler.getTerrainHeight(ward.cx, ward.cz);
+    const { grp } = buildFootprintBuilding('landmark-margono-abiyasa', ward, y, ward.h,
+      mats.terracotta, mats.cream, mats, 0.8);
+    const porch = new THREE.Group();
+    porch.position.set(-317, sampler.getTerrainHeight(-317, -823), -823);
+    porch.rotation.y = -0.08;
+    addBox(porch, new THREE.BoxGeometry(11.5, 0.48, 7), mats.white, 0, 4.5, 0);
+    for (const x of [-5, 5]) {
+      addBox(porch, new THREE.BoxGeometry(0.55, 5, 0.55), mats.cream, x, 2, -2.9);
+    }
+    grp.add(porch);
+    root.add(grp);
+  }
+}
+
 export function buildGatotSubrotoCorridor(districtData, sampler, textures) {
   const root = new THREE.Group();
   root.name = 'part2-gatot-subroto-corridor';
   const mats = makeMaterials(textures);
   const byId = new Map((districtData.buildings || []).map((b) => [b.id, b]));
+
+  addDoktorAngkaLandmarks(root, byId, sampler, mats);
 
   // 1. Tugu Pembangunan Purwokerto (roundabout w1146029535 center, base radius <= 3.6 m)
   {
