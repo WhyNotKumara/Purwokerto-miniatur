@@ -158,15 +158,6 @@ html, body, #app {
   font-size: 9px;
   color: rgba(206, 226, 214, 0.88);
 }
-.map-label.slamet {
-  height: 22px;
-  padding: 0 9px;
-  background: rgba(16, 24, 28, 0.78);
-  border-color: rgba(196, 245, 82, 0.5);
-  color: #ffffff;
-  font-size: 10.5px;
-  font-weight: 700;
-}
 
 /* HUD root */
 #hud-root {

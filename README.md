@@ -1,15 +1,14 @@
 # PurwokertoSim v0.1
 
-Simulasi kota diorama miniatur 3D enam wilayah di Banyumas:
+Simulasi kota diorama miniatur 3D lima wilayah aktif di Banyumas:
 
 - **Purwokerto Utara** (Kecamatan)
 - **Purwokerto Barat** (Kecamatan)
 - **Purwokerto Selatan** (Kecamatan)
 - **Purwokerto Timur** (Kecamatan)
 - **Dukuhwaluh** (Desa di Kecamatan Kembaran)
-- **Baturraden** (Kecamatan di kaki Gunung Slamet)
 
-Ditambah **Gunung Slamet** sebagai latar utara wajib dari data elevasi Copernicus DEM.
+Baturraden dan latar Gunung Slamet dinonaktifkan sementara. Data enam wilayah dan elevasi Copernicus tetap tersedia.
 
 ## Struktur Proyek
 

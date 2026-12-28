@@ -1,3 +1,4 @@
+import { clipNetwork } from './core/clip-network.js';
 import * as THREE from 'three';
 import {
   ACTIVE_DISTRICT_SLUGS,
@@ -66,32 +67,8 @@ function computeActiveBounds(districts, marginM = 250) {
   return [minX - marginM, minZ - marginM, maxX + marginM, maxZ + marginM];
 }
 
-function clipPolylineToBounds(ptsFlat, bounds) {
-  const [minX, minZ, maxX, maxZ] = bounds;
-  const inBox = (x, z) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
-  const chunks = [];
-  let cur = [];
-  const n = Math.floor(ptsFlat.length / 2);
-  for (let i = 0; i < n; i++) {
-    const x = ptsFlat[i * 2];
-    const z = ptsFlat[i * 2 + 1];
-    if (inBox(x, z)) {
-      cur.push(x, z);
-    } else if (cur.length >= 4) {
-      chunks.push(cur);
-      cur = [];
-    } else {
-      cur = [];
-    }
-  }
-  if (cur.length >= 4) chunks.push(cur);
-  return chunks;
-}
-
 function filterActiveWorldIndex(worldIndex) {
   const activeDistricts = (worldIndex.districts || []).filter((d) => isDistrictActive(d.slug));
-  const hasDisabled = activeDistricts.length < (worldIndex.districts || []).length;
-  if (!hasDisabled) return worldIndex;
 
   const activeBounds = computeActiveBounds(activeDistricts, 250);
   const [minX, minZ, maxX, maxZ] = activeBounds;
@@ -110,27 +87,11 @@ function filterActiveWorldIndex(worldIndex) {
     return false;
   });
 
-  const waterways = [];
-  for (const wt of spine.waterways || []) {
-    if (!wt.p || wt.p.length < 4) continue;
-    const clipped = clipPolylineToBounds(wt.p, activeBounds);
-    for (const seg of clipped) {
-      waterways.push({ ...wt, p: seg });
-    }
-  }
-
   return {
     ...worldIndex,
     _activeBounds: activeBounds,
     districts: activeDistricts,
-    spine: {
-      ...spine,
-      roads,
-      bridges,
-      rails,
-      waterways,
-      riverAreas,
-    },
+    spine: clipNetwork({ ...spine, roads, bridges, rails, riverAreas }, activeBounds),
   };
 }
 
@@ -145,7 +106,7 @@ const URBAN_CORE_SLUGS = new Set([
 const PWT_TIMUR_PRIORITY_TERTIARY_RE = /soeharso|suharso|soeparno|d(?:r|okt(?:o|e)r)\.?\s*angka/i;
 const PWT_BARAT_PRIORITY_TERTIARY_RE = /pemuda|kober|stasiun|patimura|yos\s*sudarso/i;
 
-function computePresetCamera(presetId, sampler) {
+function computePresetCamera(presetId, sampler, bounds) {
   const alunY = sampler.getTerrainHeight(-510, 15);
   const ritaY = sampler.getTerrainHeight(-465, 185);
   const terY = sampler.getTerrainHeight(-202.4, 812.7);
@@ -169,14 +130,6 @@ function computePresetCamera(presetId, sampler) {
     case 'unsoed':
       // 46 deg WSW oblique framing Rektorat Unsoed & koridor Jl. HR Bunyamin
       return makeObliquePreset([1226, unsoedY + 6, -2157], -62, 46, 135, true);
-    case 'alun-slamet':
-      // Looking north over Alun-alun & Pendopo with full Gunung Slamet summit peak framed cleanly in both Ortho & Persp
-      return {
-        pos: [-220, alunY + 1520, 6200],
-        target: [-540, alunY + 1220, -6000],
-        halfH: 3044,
-        shadows: true,
-      };
     case 'teratai':
       // 46 deg SE oblique framing Menara Pandang Teratai (114 m) & Jl. Bung Karno
       return makeObliquePreset([-210, terY + 42, 795], 45, 46, 175, true);
@@ -193,14 +146,14 @@ function computePresetCamera(presetId, sampler) {
       // 48 deg SE oblique framing Stadion Gelora Satria + Gerbang Utama Jl. Prof. Dr. Suharso + Sasana Krida Raga
       return makeObliquePreset([1768, gorY + 10, -915], 38, 48, 195, true);
     case 'overview':
-    default:
-      // Wide oblique 5-region panorama showing all 5 active urban/campus districts + Gunung Slamet north backdrop
-      return {
-        pos: [3200, 13400, 20000],
-        target: [300, 1250, -8800],
-        halfH: 7827,
-        shadows: false,
-      };
+    default: {
+      const [west, north, east, south] = bounds;
+      const x = (west + east) / 2;
+      const z = (north + south) / 2;
+      const aspect = window.innerWidth / window.innerHeight;
+      const halfH = Math.max((east - west) / aspect, (south - north) * 0.82) * 0.55;
+      return makeObliquePreset([x, sampler.getTerrainHeight(x, z), z], 0, 55, halfH, false);
+    }
   }
 }
 
@@ -266,7 +219,7 @@ async function boot() {
   const terrainData = await terrainRes.json();
   const bespokeShapes = await bespokeRes.json();
 
-  setProgress(24, 'Membangun terrain Copernicus, Gunung Slamet & tekstur prosedural...');
+  setProgress(24, 'Membangun terrain Copernicus & tekstur prosedural...');
   const maxAniso = engine.getMaxAnisotropy();
   const textures = createProceduralTextures(maxAniso);
   sampler = createTerrainSampler(terrainData, ELEVATION_SCALE);
@@ -290,7 +243,7 @@ async function boot() {
   engine.scene.add(outerLandmarkRig.group);
 
   // Default hero camera: Alun-alun Purwokerto 48 deg orthographic miniature diorama
-  const hero = computePresetCamera('alun', sampler);
+  const hero = computePresetCamera('alun', sampler, worldIndex._activeBounds);
   engine.setShadowsEnabled(hero.shadows);
   engine.flyTo(hero.pos, hero.target, 0, hero.halfH);
 
@@ -299,9 +252,12 @@ async function boot() {
   cloudRig.update(0, engine.getSunDirection(), currentPreset === 'overview', engine.getViewHalfH());
   engine.scene.add(cloudRig.group);
 
+  const showFacades = () => engine.getViewHalfH() <= 600;
+  let lastFacades = showFacades();
   const updateAllLod = (targetPos) => {
+    lastFacades = showFacades();
     for (const rig of districtRigs.values()) {
-      rig.updateLod(targetPos);
+      rig.updateLod(targetPos, lastFacades);
     }
     lastLodTarget.copy(targetPos);
   };
@@ -364,10 +320,9 @@ async function boot() {
     onPresetSelect(presetId) {
       currentPreset = presetId;
       hud.setPresetUi(presetId);
-      const p = computePresetCamera(presetId, sampler);
+      const p = computePresetCamera(presetId, sampler, worldIndex._activeBounds);
       engine.setShadowsEnabled(p.shadows);
       applyPresetVisibility(presetId);
-      updateAllLod(new THREE.Vector3(p.target[0], p.target[1], p.target[2]));
       engine.flyTo(p.pos, p.target, 700, p.halfH);
     },
     onToggleDistrict(slug, visible) {
@@ -415,7 +370,7 @@ async function boot() {
     setPreset: (id) => {
       currentPreset = id;
       hud.setPresetUi(id);
-      const p = computePresetCamera(id, sampler);
+      const p = computePresetCamera(id, sampler, worldIndex._activeBounds);
       engine.setShadowsEnabled(p.shadows);
       applyPresetVisibility(id);
       engine.flyTo(p.pos, p.target, 0, p.halfH);
@@ -468,7 +423,7 @@ async function boot() {
     getWorldInfo: () => ({
       version: worldIndex.version,
       districts: worldIndex.districts.map((d) => ({ slug: d.slug, name: d.name })),
-      slametSummit: worldIndex.slametSummit,
+      slametSummit: null,
     }),
   };
 
@@ -496,6 +451,7 @@ async function boot() {
     engine.update(now);
     const tgt = engine.getControls().target;
     if (
+      lastFacades !== showFacades() ||
       Number.isNaN(lastLodTarget.x) ||
       tgt.distanceToSquared(lastLodTarget) > 100 * 100
     ) {
@@ -533,22 +489,13 @@ async function boot() {
     const res = await fetch(d.file);
     if (!res.ok) continue;
     const rawPayload = await res.json();
-    const payload = worldIndex._activeBounds
-      ? {
-          ...rawPayload,
-          waterways: (rawPayload.waterways || []).flatMap((wt) =>
-            wt.p && wt.p.length >= 4
-              ? clipPolylineToBounds(wt.p, worldIndex._activeBounds).map((seg) => ({ ...wt, p: seg }))
-              : []
-          ),
-        }
-      : rawPayload;
+    const payload = clipNetwork(rawPayload, worldIndex._activeBounds);
 
     if (d.slug === 'dukuhwaluh') payload.roads = payload.roads.concat(umpApproaches(worldIndex.spine.roads));
     terrainRig.stampDistrictData(payload);
     const rig = buildDistrictLayer(payload, sampler, textures, engine.getVisualMode());
     rig.group.visible = districtVisible.get(d.slug) !== false;
-    rig.updateLod(engine.getControls().target);
+    rig.updateLod(engine.getControls().target, showFacades());
     engine.scene.add(rig.group);
     districtRigs.set(d.slug, rig);
 

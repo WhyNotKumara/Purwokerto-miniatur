@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { ACTIVE_DISTRICT_SLUGS, isDistrictActive } from '../src/config.js';
 
 /**
- * Headless Chrome WebGL2 verification of the active v0.1 diorama (5 regions + Gunung Slamet)
+ * Headless Chrome WebGL2 verification of the active v0.1 diorama (5 regions)
  * and Tier A sites. Optional positional arguments after the output directory and prefix select presets.
  */
 
@@ -112,6 +112,7 @@ async function main() {
       };
     }, expectedCount);
     console.log('[verify] Runtime status:', JSON.stringify(status, null, 2));
+    if (await page.locator('[data-preset="alun-slamet"]').count()) throw new Error("Unexpected mountain preset");
     if (!status.hasWebGL2) throw new Error('WebGL2 unavailable');
     if (status.mode !== 'ilustrasi') throw new Error(`Expected mode ilustrasi, got ${status.mode}`);
     const loadedCount = Array.isArray(status.loadedDistricts)
@@ -136,8 +137,8 @@ async function main() {
 
     const targets = [...SELECTED].filter((value) => /^point:[\w-]+:-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?(?::(?:plan|oblique(?:NE|NW|SE|SW)|grazing[NEWS])(?::\d+)?)?$/.test(value));
     const captures = [
-      { preset: 'overview', file: `${PREFIX}-overview-5wilayah-slamet.png` },
-      { preset: 'alun-slamet', file: `${PREFIX}-alun-slamet.png` },
+      { preset: 'gor', file: PREFIX + '-gor.png' },
+      { preset: 'overview', file: `${PREFIX}-overview-5wilayah.png` },
       { preset: 'bridge', file: `${PREFIX}-jembatan-kranji.png`, bridge: 'w189172332' },
       { preset: 'station', file: `${PREFIX}-stasiun-purwokerto.png`, target: [-1373, -537, 180, 'obliqueSE'] },
       { preset: 'tugu', file: `${PREFIX}-tugu-banjaran.png` },

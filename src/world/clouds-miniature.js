@@ -9,7 +9,7 @@ import { clamp, hashString, mulberry32 } from '../core/math.js';
  *
  * Gracefully hides in tight close-up architectural views (viewHalfH < 520 m) so clouds
  * never photobomb close hero landmarks, and fades in smoothly across mid-range, horizon
- * (alun-slamet), and 5-region overview views.
+ * and 5-region overview views.
  * Zero Math.random, zero shader patch keys — safe for 8 GB RAM integrated GPUs.
  */
 
@@ -108,7 +108,7 @@ export function buildMiniatureClouds(sampler) {
 
   // 14 stratified clusters over the 5 active urban/campus districts (cleanly inside the DEM slab)
   const URBAN_X_MIN = -3600;
-  const URBAN_X_MAX = 5000;
+  const URBAN_X_MAX = 4600;
   const URBAN_Z_MIN = -4400;
   const URBAN_Z_MAX = 2600;
   const URBAN_SPAN_X = URBAN_X_MAX - URBAN_X_MIN;
@@ -139,35 +139,6 @@ export function buildMiniatureClouds(sampler) {
         speedScale: 0.7 + rng() * 0.5,
       });
     }
-  }
-
-  // 6 northern foothill clouds cleanly inside the DEM slab flanking East & West of Gunung Slamet
-  const FLANK_SLOTS = [
-    [-4200, -10400],
-    [-3600, -14200],
-    [-3200, -7600],
-    [3200, -8400],
-    [3800, -13200],
-    [4400, -10200],
-  ];
-  for (const [fx, fz] of FLANK_SLOTS) {
-    const x0 = fx + (rng() - 0.5) * 650;
-    const z0 = fz + (rng() - 0.5) * 650;
-    const gH = sampler ? sampler.getTerrainHeight(x0, z0) : 0;
-    cloudData.push({
-      x0,
-      z0,
-      minX: -4800,
-      spanX: 9600,
-      minZ: -15800,
-      spanZ: 9200,
-      yClose: Math.max(520, gH + 380 + rng() * 140),
-      yMacro: 2050 + rng() * 480,
-      scale: 1.0 + rng() * 0.42,
-      macroScale: 6.0 + rng() * 2.3,
-      rotY: rng() * Math.PI * 2,
-      speedScale: 0.6 + rng() * 0.45,
-    });
   }
 
   const COUNT = cloudData.length;

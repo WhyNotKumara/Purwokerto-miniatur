@@ -2520,10 +2520,15 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     }
   }
 
-  function updateLod(targetPos) {
+  let lastX, lastZ, lastDetail;
+  function updateLod(targetPos, showFacadeDetail = true) {
     if (!targetPos) return;
     const tx = targetPos.x;
     const tz = targetPos.z;
+    if (tx === lastX && tz === lastZ && showFacadeDetail === lastDetail) return;
+    lastX = tx;
+    lastZ = tz;
+    lastDetail = showFacadeDetail;
     for (let i = 0; i < chunks.length; i++) {
       const ch = chunks[i];
       const dist = Math.hypot(ch.cx - tx, ch.cz - tz);
@@ -2537,7 +2542,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
         disposeReliefGroup(ch.windowRelief);
         ch.windowRelief = null;
       }
-      if (dist <= chunkSize * Math.SQRT1_2 + NEAR_RELIEF_RADIUS_M) {
+      if (showFacadeDetail && dist <= chunkSize * Math.SQRT1_2 + NEAR_RELIEF_RADIUS_M) {
         ch.windowRelief = buildFacadeRelief(ch, targetPos);
         if (ch.windowRelief) ch.group.add(ch.windowRelief);
       }

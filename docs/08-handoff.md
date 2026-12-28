@@ -3,7 +3,7 @@ tags:
   - proyek
   - purwokertosim
   - handoff
-diperbarui: 2026-12-27
+diperbarui: 2026-12-28
 ---
 
 # HANDOFF PurwokertoSim
@@ -12,9 +12,9 @@ File ini status bergerak proyek [[00-purwokertosim]]. AI mana pun yang melanjutk
 
 ## Tujuan proyek
 
-Simulasi kota miniatur seperti JakSim, versi Purwokerto. Cakupan aktif v0.1 adalah **lima wilayah**: **Purwokerto Timur, Purwokerto Barat, Purwokerto Selatan, Purwokerto Utara, dan Dukuhwaluh (termasuk UMP)** (total 43,08 km²), dengan **Gunung Slamet** sebagai latar utara dari data elevasi Copernicus. **Baturraden** (46,10 km² dari total 89,18 km²) dinonaktifkan sementara dari render, HUD, dan pemuatan wilayah v0.1 tanpa membuang datanya agar mudah diaktifkan kembali sebagai update versi berikutnya. Wilayah kecamatan lain menyusul ongoing setelah lima wilayah v0.1 selesai dan diterima Paduka Raja.
+Simulasi kota miniatur seperti JakSim, versi Purwokerto. Cakupan aktif v0.1 adalah **lima wilayah**: **Purwokerto Timur, Purwokerto Barat, Purwokerto Selatan, Purwokerto Utara, dan Dukuhwaluh (termasuk UMP)** (total 43,08 km²). Latar Gunung Slamet dinonaktifkan sementara. **Baturraden** (46,10 km² dari total 89,18 km²) dinonaktifkan sementara dari render, HUD, dan pemuatan wilayah v0.1 tanpa membuang datanya agar mudah diaktifkan kembali sebagai update versi berikutnya. Wilayah kecamatan lain menyusul ongoing setelah lima wilayah v0.1 selesai dan diterima Paduka Raja.
 
-Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update berikutnya menambah atau mengaktifkan kembali kecamatan satu per satu, tiap penambahan wilayah menaikkan versi dan dicatat di ketiga handoff. Gunung Slamet wajib ada sejak versi 0.1 sebagai latar utara dari data elevasi Copernicus, detail kawah dan jalur pendakian menyusul.
+Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update berikutnya menambah atau mengaktifkan kembali kecamatan satu per satu, tiap penambahan wilayah menaikkan versi dan dicatat di ketiga handoff.
 
 ## Sudah selesai
 
@@ -135,6 +135,10 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
     - Menambahkan panduan singkat `.opencodereview/README.md` untuk mode delegasi (`ocr delegate preview --format json`, `ocr delegate rule --format json`, `ocr rules check`). Status CLI lokal: **`ocr` belum terpasang di PATH** (tidak di-install paksa tanpa perintah eksplisit Paduka Raja).
     - **Verifikasi:** `npm run check` keluar `0` (`53/53` tes PASS termasuk `tests/part7-opencodereview.test.mjs`, `audit:perf --strict` OK, `audit:geo` OK, `vite build` OK). Seluruh **Step 0 + Part 1–7** selesai terverifikasi dalam commit lokal saja (**BELUM di-push**); **UMP tidak disentuh**; **92.062** bangunan aktif utuh; Baturraden nonaktif.
 
+### Prioritas 1 — 28 Desember 2026
+Papan mengikuti lima wilayah dengan margin 250 m. DEM utuh tetap dibaca. Jaringan garis dipotong di tepi papan. Ikhtisar kota menggantikan panorama gunung. Dinding dan atap tetap terlihat saat detail fasad dilepas pada tinggi pandangan di atas 1.200 m. Tajuk pohon dikelompokkan per kilometer untuk mengurangi render di luar kamera.
+Pemeriksaan lokal npm run check lulus 56 tes, dua audit dan build. Chrome memuat 92.062 bangunan, 34.090 pohon (sebelumnya 34.093), 202 kendaraan dan 693 pejalan kaki. Enam sudut diperiksa. Sampel 12 frame setelah zoom dan geser di Chrome headless 960×540, build lama ke baru, Alun-alun 4,3 ke 16,6 FPS, ikhtisar 6,2 ke 8,3 FPS dengan bingkai berubah, GOR 7,6 ke 18,6 FPS. Performa 30 FPS stabil belum tercapai.
+
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
 | Status | Wilayah | Luas (km²) | Bangunan OSM | Overture Enriched | Overture Added | Total Bangunan | Segmen Jalan OSM | Rel Aktif | Fitur Air | Jembatan OSM | Penyeberangan `UNKNOWN` | Disaring (Bgn / Jln / Rel / Ovt) |
@@ -152,7 +156,7 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 
 ## Sedang dikerjakan
 
-Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 4 ditutup pada branch `audit-peletakan-detailing-v01` dan menunggu persetujuan Paduka Raja.
+Prioritas 1 selesai untuk putaran awal. Tunggu peninjauan sebelum melanjutkan per kawasan.
 
 ## Belum dikerjakan
 
@@ -177,7 +181,7 @@ Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 
 - Rules AGENTS.md JakSim dipakai dengan konteks Purwokerto. Tools: Three.js, Vite, OSM, Overture Maps, elevasi Copernicus, deploy Vercel. Tidak download/install kode luar tanpa perintah eksplisit Paduka Raja.
 - Kerja utama di agy, Codex CLI agent kedua, pindah AI lewat ketiga file handoff yang selalu sinkron.
 - **25 Desember 2026 (Keputusan baru Paduka Raja):**
-  - **Baturraden dinonaktifkan sementara dari v0.1** (render, HUD, pemuatan wilayah) karena terlalu besar (46,10 km² dari 89,18 km²). Datanya tidak dibuang agar mudah diaktifkan kembali sebagai update versi berikutnya. **Gunung Slamet tetap menjadi latar utara v0.1** dari DEM Copernicus.
+  - **Baturraden dinonaktifkan sementara dari v0.1** (render, HUD, pemuatan wilayah) karena terlalu besar (46,10 km² dari 89,18 km²). Datanya tidak dibuang agar mudah diaktifkan kembali sebagai update versi berikutnya. Keputusan 28 Desember menggantikan aturan lama tentang latar utara. Gunung Slamet sementara dinonaktifkan, DEM disimpan.
   - **Wilayah aktif v0.1 menjadi 5 wilayah:** Purwokerto Timur, Purwokerto Barat, Purwokerto Selatan, Purwokerto Utara, dan Dukuhwaluh termasuk UMP. Tidak menambah kecamatan baru sebelum 5 wilayah ini diterima.
   - **Detailing dikerjakan per bagian secara berurutan:** Purwokerto Timur → Purwokerto Barat → Purwokerto Utara → Purwokerto Selatan → Dukuhwaluh & UMP. Satu bagian tuntas, diverifikasi (`npm run check`, screenshot bukti Mode Cerah miring beberapa sudut), commit bersih, ketiga handoff sinkron, lalu **berhenti dan laporkan untuk persetujuan** sebelum pindah ke bagian berikutnya.
   - **Riset foto asli wajib (2022–2026, utamakan 2026 bila ada):** foto hanya sebagai referensi riset, tidak ditempel jadi tekstur. Sumber dan tanggal foto dicatat di `docs/research/`. Bagian tanpa bukti ditandai `UNKNOWN`, dilarang menebak atau mengarang nama tenant/signage.
@@ -204,7 +208,9 @@ Lima bagian detailing v0.1 telah melewati verifikasi tahap masing-masing. Tahap 
 
 ## Langkah berikutnya yang persis
 
-1. **Step 0 dan Parts 1–7 selesai dan terverifikasi lokal (BELUM di-push).** Tunggu arahan Paduka Raja untuk: (a) meninjau & menyetujui `git push origin main` bila diinginkan, (b) foto langsung penutup item `UNKNOWN` (bawah Jembatan Sorjem / `w190006884` vs `w188869091`, UIN Saizu Kampus 1, koridor Gatot Subroto / PN Purwokerto / bundaran Berkoh, status cat 2026 Gerbang Timur Unsoed, dan konflik jalur sepeda Jl. RA. Wiriatmaja), serta (c) pemasangan opsional CLI `ocr` bila ingin menjalankan `ocr delegate preview`/`rule` secara lokal. **UMP Dukuhwaluh tetap tidak disentuh** sampai ada perintah eksplisit baru.
+1. Setelah persetujuan, mulai Prioritas 2 di GOR Satria. Verifikasi tapak, jarak antargedung, akses dan arah hadap dengan peta serta foto sebelum memoles fasad. Lanjut per kawasan sesuai urutan proyek.
+2. Landmark pilihan lainnya meliputi UNSOED Grendeng, UIN Saizu Purwanegara, Alun-alun, Rita Mall, gedung Bupati, Masjid Agung, Masjid 17, RSUD Margono (pastikan lokasi yang dimaksud), dan UMP Kampus I. Prioritas 3 meliputi jalan, marka, lampu lalu lintas dan penerangan malam.
+3. **Step 0 dan Parts 1–7 selesai dan terverifikasi lokal (BELUM di-push).** Tunggu arahan Paduka Raja untuk: (a) meninjau & menyetujui `git push origin main` bila diinginkan, (b) foto langsung penutup item `UNKNOWN` (bawah Jembatan Sorjem / `w190006884` vs `w188869091`, UIN Saizu Kampus 1, koridor Gatot Subroto / PN Purwokerto / bundaran Berkoh, status cat 2026 Gerbang Timur Unsoed, dan konflik jalur sepeda Jl. RA. Wiriatmaja), serta (c) pemasangan opsional CLI `ocr` bila ingin menjalankan `ocr delegate preview`/`rule` secara lokal. UMP masuk daftar Prioritas 2 pengguna.
 
 ## Aturan memperbarui file ini
 

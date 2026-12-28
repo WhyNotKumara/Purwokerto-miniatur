@@ -9,7 +9,7 @@ export const DEFAULT_VISUAL_MODE = 'ilustrasi';
 
 // Active v0.1 regions (5 districts). Baturraden is temporarily disabled from
 // runtime loading, rendering, and HUD while preserving its raw & compiled data
-// for a future version update. Gunung Slamet remains the northern DEM backdrop.
+// for a future version update. Gunung Slamet is archived with the full DEM.
 export const ACTIVE_DISTRICT_SLUGS = Object.freeze([
   'purwokerto-timur',
   'purwokerto-barat',

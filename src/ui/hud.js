@@ -3,7 +3,7 @@ import { APP_VERSION, DISTRICT_STYLE, isDistrictActive } from '../config.js';
 /**
  * Refined floating diorama HUD for PurwokertoSim v0.1:
  *   - Top-left: Floating PURWOKERTOSIM emblem pill + crisp breadcrumb & coordinates
- *   - Top-right: Floating minimalist scale bar (SKALA) & circular North compass (U · Slamet)
+ *   - Top-right: Floating minimalist scale bar (SKALA) & circular North compass (U)
  *   - Bottom-left: Compact dark-glass control dock (clock + time slider + LIVE + collapse,
  *                  Weather Cerah/Berawan/Hujan, Ortho/Persp & Ilustrasi/Realism toggles,
  *                  compact camera presets, collapsible active-region layer drawer)
@@ -75,13 +75,8 @@ const PRESET_META = Object.freeze({
     coord: '-7.40477°, 109.24554°',
     scale: '100 m',
   },
-  'alun-slamet': {
-    label: 'Alun-alun Purwokerto › Latar Utara Gunung Slamet',
-    coord: '-7.42449° → -7.24147°',
-    scale: '200 m',
-  },
   overview: {
-    label: 'Ikhtisar 5 Wilayah + Gunung Slamet (Utara)',
+    label: 'Ikhtisar 5 Wilayah',
     coord: '-7.42°, 109.23°',
     scale: '2 km',
   },
@@ -145,7 +140,7 @@ export function createHud(rootEl, labelLayerEl, options) {
   `;
   rootEl.appendChild(brand);
 
-  // Top-right floating minimalist scale bar + circular north compass (U · Slamet)
+  // Top-right floating minimalist scale bar + circular north compass (U)
   const topRight = document.createElement('div');
   topRight.className = 'hud-topright';
   topRight.innerHTML = `
@@ -154,7 +149,7 @@ export function createHud(rootEl, labelLayerEl, options) {
       <div class="scale-line"></div>
       <span class="scale-value" id="hud-scale-label">${PRESET_META.alun.scale}</span>
     </div>
-    <div class="compass-wrap" title="Utara ke Gunung Slamet">
+    <div class="compass-wrap" title="Utara">
       <div class="compass-dial" aria-hidden="true">
         <svg class="compass-needle" viewBox="0 0 24 24">
           <polygon points="12,3 14.8,12 12,10.2 9.2,12" fill="#c4f552"/>
@@ -162,7 +157,7 @@ export function createHud(rootEl, labelLayerEl, options) {
           <circle cx="12" cy="12" r="1.4" fill="#f4f7f5"/>
         </svg>
       </div>
-      <span class="compass-caption"><em>U</em> · Slamet</span>
+      <span class="compass-caption"><em>U</em></span>
     </div>
   `;
   rootEl.appendChild(topRight);
@@ -201,7 +196,6 @@ export function createHud(rootEl, labelLayerEl, options) {
         <button class="pill-btn" data-preset="dukuhwaluh">UMP</button>
         <button class="pill-btn" data-preset="unsoed">Unsoed</button>
         ${baturradenActive ? '<button class="pill-btn" data-preset="baturraden">Baturraden</button>' : ''}
-        <button class="pill-btn" data-preset="alun-slamet">+ Slamet</button>
         <button class="pill-btn" data-preset="overview">${activeCount} Wilayah</button>
         <button class="pill-btn" id="btn-drawer" title="Daftar lapisan ${activeCount} wilayah">☰ Layer</button>
       </div>
@@ -319,7 +313,7 @@ export function createHud(rootEl, labelLayerEl, options) {
     const meta = PRESET_META[activePreset];
     zoneLabelEl.textContent =
       activePreset === 'overview'
-        ? `Ikhtisar ${activeCount} Wilayah + Gunung Slamet (Utara)`
+        ? `Ikhtisar ${activeCount} Wilayah`
         : meta.label;
     coordLabelEl.textContent = meta.coord;
     scaleLabelEl.textContent = meta.scale;
@@ -359,24 +353,23 @@ export function createHud(rootEl, labelLayerEl, options) {
     z,
     yLift,
     scope,
-    { isSlamet = false, basePriority = 80, primaryFor = null } = {}
+    { basePriority = 80, primaryFor = null } = {}
   ) => {
     const el = document.createElement('div');
-    el.className = isSlamet ? 'map-label slamet' : 'map-label';
+    el.className = 'map-label';
     el.innerHTML = `${text}${sub ? `<span class="sub">${sub}</span>` : ''}`;
     el.style.display = 'none';
     labelLayerEl.appendChild(el);
     const estWidth = Math.ceil(
-      (text.length + (sub ? sub.length + 1 : 0)) * (isSlamet ? 6.4 : 5.9) + (isSlamet ? 22 : 18)
+      (text.length + (sub ? sub.length + 1 : 0)) * 5.9 + 18
     );
-    const estHeight = isSlamet ? 22 : 20;
+    const estHeight = 20;
     labelItems.push({
       el,
       x,
       z,
       yLift,
       scope,
-      isSlamet,
       basePriority,
       primaryFor,
       estWidth,
@@ -454,15 +447,6 @@ export function createHud(rootEl, labelLayerEl, options) {
     });
   }
 
-  // Gunung Slamet summit anchor (highest priority, visible in both close & macro views)
-  const sm = worldIndex.slametSummit;
-  if (sm) {
-    addLabel('▲ Gunung Slamet', `${Math.round(sm.elevationM)} mdpl · Utara`, sm.x, sm.z, 620, 'both', {
-      isSlamet: true,
-      basePriority: 100,
-    });
-  }
-
   function updateLabels(camera, sampler, THREE, targetPos = null) {
     if (!labelsVisible) return;
     const w = window.innerWidth;
@@ -490,7 +474,7 @@ export function createHud(rootEl, labelLayerEl, options) {
         item.el.style.display = 'none';
         continue;
       }
-      if (!isMacro && !item.isSlamet) {
+      if (!isMacro) {
         const horizDist = Math.hypot(item.x - tgtX, item.z - tgtZ);
         if (horizDist > CLOSE_LABEL_MAX_DIST) {
           item.el.style.display = 'none';
@@ -507,11 +491,7 @@ export function createHud(rootEl, labelLayerEl, options) {
       }
       const px = Math.round((v.x * 0.5 + 0.5) * w);
       const py = Math.round((-v.y * 0.5 + 0.5) * h);
-      const priority = item.isSlamet
-        ? 100
-        : item.primaryFor === activePreset || (activePreset === 'alun-slamet' && item.primaryFor === 'alun')
-          ? 95
-          : item.basePriority;
+      const priority = item.primaryFor === activePreset ? 95 : item.basePriority;
       const camDistSq =
         (item.x - camera.position.x) * (item.x - camera.position.x) +
         (item.z - camera.position.z) * (item.z - camera.position.z);

@@ -6,23 +6,7 @@ import { roadSurfaceWidth } from '../core/road-profile.js';
 import { roadsAroundMakam } from '../core/makam-ragasemangsang.js';
 import { buildUnderpassTerrainCuts } from '../core/underpass-jenderal-soedirman.js';
 
-/**
- * Copernicus DEM architectural diorama terrain with baked deterministic
- * procedural ground canvases (Macro 2048x2048 + Urban Core Detail 2048x2048).
- *
- * Eliminates flat pale beige voids and floating landPolys meshes by rasterizing
- * elevation biome ramps, multi-octave soil/canopy noise, contour lines, OSM
- * landuse polygons, road aprons/service pads, moist riverbanks, and subtle
- * ground-contact AO under all ~85,251 buildings directly onto GPU textures.
- *
- * Gunung Slamet renders as a pure natural volcanic DEM silhouette (no cartoon
- * summit pin). ZERO Math.random, ZERO shader-patch hooks.
- */
-
-// Urban core detail canvas bounds (10.25 km x 6.4 km covering 100% of all 4
-// Purwokerto kecamatans — west to Karanglewas/Patimura — + Dukuhwaluh).
-const URBAN_BOUNDS = Object.freeze([-4850, -3200, 5400, 3200]);
-
+// One urban ground layer keeps the DEM and district stamps on the same surface.
 function hash2D(ix, iy) {
   let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -565,15 +549,16 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
   const group = new THREE.Group();
   group.name = 'terrain-diorama';
 
-  const [x0, z0, x1, z1] = terrainData.bounds;
+  const bounds = worldIndex?._activeBounds ?? terrainData.bounds;
+  const [x0, z0, x1, z1] = bounds;
   const widthM = x1 - x0;
   const depthM = z1 - z0;
   const cx = (x0 + x1) * 0.5;
   const cz = (z0 + z1) * 0.5;
 
-  // Higher-resolution terrain mesh (192x240) for smoother Baturraden slopes & urban fidelity
-  const segX = Math.max(terrainData.grid.width - 1, 191);
-  const segZ = Math.max(terrainData.grid.height - 1, 239);
+  // Preserve the former urban overlay spacing when cropping the full DEM.
+  const segX = Math.ceil(widthM / 75);
+  const segZ = Math.ceil(depthM / 75);
   const w = segX + 1;
   const h = segZ + 1;
 
@@ -592,10 +577,9 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
   }
   geom.computeVertexNormals();
 
-  // 1. Macro Terrain Canvas (2048x2048 covering full DEM bounds)
   const texSize = 2048;
   const { canvas: macroCanvas, ctx: macroCtx } = makeOffscreenCanvas(texSize);
-  bakeElevationBase(macroCtx, texSize, terrainData.bounds, sampler, false);
+  bakeElevationBase(macroCtx, texSize, bounds, sampler, true);
   const macroSawah = makeSawahPattern(macroCtx);
 
   // Stamp subtle spine riverbanks from worldIndex onto macro canvas at boot
@@ -636,52 +620,7 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // 2. Urban Core Detail Overlay (2048x2048 draped cleanly over [-3200,-3200]..[5400,3200])
-  const [ux0, uz0, ux1, uz1] = URBAN_BOUNDS;
-  const uW = ux1 - ux0;
-  const uD = uz1 - uz0;
-  const uCx = (ux0 + ux1) * 0.5;
-  const uCz = (uz0 + uz1) * 0.5;
-
-  const { canvas: urbanCanvas, ctx: urbanCtx } = makeOffscreenCanvas(texSize);
-  bakeElevationBase(urbanCtx, texSize, URBAN_BOUNDS, sampler, true);
-  const urbanSawah = makeSawahPattern(urbanCtx);
-
-  const urbanTex = new THREE.CanvasTexture(urbanCanvas);
-  urbanTex.colorSpace = THREE.SRGBColorSpace;
-  urbanTex.generateMipmaps = true;
-  urbanTex.minFilter = THREE.LinearMipmapLinearFilter;
-  urbanTex.magFilter = THREE.LinearFilter;
-  urbanTex.anisotropy = aniso;
-  urbanTex.needsUpdate = true;
-
-  const uSegX = 136;
-  const uSegZ = 84;
-  const urbanGeom = new THREE.PlaneGeometry(uW, uD, uSegX, uSegZ);
-  urbanGeom.rotateX(-Math.PI / 2);
-  const uPos = urbanGeom.attributes.position;
-  for (let i = 0; i < uPos.count; i++) {
-    const wx = uCx + uPos.getX(i);
-    const wz = uCz + uPos.getZ(i);
-    uPos.setXYZ(i, wx, sampler.getTerrainHeight(wx, wz) + 0.06, wz);
-  }
-  urbanGeom.computeVertexNormals();
-
-  const urbanMat = new THREE.MeshStandardMaterial({
-    map: urbanTex,
-    color: isIlus ? '#ffffff' : '#e6ebe4',
-    roughness: isIlus ? 0.95 : 0.91,
-    metalness: 0.01,
-    polygonOffset: true,
-    polygonOffsetFactor: 0,
-    polygonOffsetUnits: -1,
-  });
-  const urbanMesh = new THREE.Mesh(urbanGeom, urbanMat);
-  urbanMesh.name = 'urban-core-detail-ground';
-  urbanMesh.receiveShadow = true;
-  group.add(urbanMesh);
-
-  // 3. Tabletop architectural diorama plinth skirt & solid underside cap
+  // Tabletop skirt and solid underside.
   const pal = PALETTE[mode];
   const baseY = -480;
   const skirtVerts = [];
@@ -731,8 +670,7 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
     x0 <= -1370 && x1 >= -1240 && z0 <= 140 && z1 >= 200;
   const allCuts = hasUnderpass ? [...riverCuts, ...buildUnderpassTerrainCuts()] : riverCuts;
 
-  cutTerrainChannels(geom, allCuts, terrainData.bounds, segX, segZ);
-  cutTerrainChannels(urbanGeom, allCuts, URBAN_BOUNDS, uSegX, uSegZ);
+  cutTerrainChannels(geom, allCuts, bounds, segX, segZ);
 
   const skirtGeom = new THREE.BufferGeometry();
   skirtGeom.setAttribute('position', new THREE.Float32BufferAttribute(skirtVerts, 3));
@@ -755,23 +693,10 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
   capMesh.position.set(cx, baseY, cz);
   group.add(capMesh);
 
-  // NOTE: Pure natural Gunung Slamet volcanic DEM silhouette — NO cartoon summit pin!
-
   function stampDistrictData(districtData) {
     if (!districtData) return;
-    // Stamp onto macro 2048x2048 canvas
-    rasterizeDistrictOntoCanvas(macroCtx, texSize, terrainData.bounds, districtData, macroSawah, false);
+    rasterizeDistrictOntoCanvas(macroCtx, texSize, bounds, districtData, macroSawah, true);
     macroTex.needsUpdate = true;
-
-    // Stamp onto urban core detail 2048x2048 canvas if district overlaps Purwokerto/Dukuhwaluh core
-    const c = districtData.centroid || [0, 0];
-    const inUrban =
-      districtData.slug !== 'baturraden' ||
-      (c[0] >= ux0 - 3000 && c[0] <= ux1 + 3000 && c[1] >= uz0 - 4000 && c[1] <= uz1 + 3000);
-    if (inUrban) {
-      rasterizeDistrictOntoCanvas(urbanCtx, texSize, URBAN_BOUNDS, districtData, urbanSawah, true);
-      urbanTex.needsUpdate = true;
-    }
   }
 
   function applyMode(nextMode) {
@@ -779,8 +704,6 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
     const ilus = nextMode === 'ilustrasi';
     terrainMat.color.set(ilus ? '#ffffff' : '#e6ebe4');
     terrainMat.roughness = ilus ? 0.95 : 0.91;
-    urbanMat.color.set(ilus ? '#ffffff' : '#e6ebe4');
-    urbanMat.roughness = ilus ? 0.95 : 0.91;
     skirtMat.color.set(p.plinthSide);
     capMat.color.set(p.plinthBottom);
   }

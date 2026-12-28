@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DISTRICT_STYLE, PALETTE } from '../config.js';
+import { DISTRICT_STYLE, HARDWARE_PROFILE, PALETTE } from '../config.js';
 import { clamp, hashString, mulberry32, pointInFlatRing } from '../core/math.js';
 import { bridgeSurfacePath, hasRoadSidewalks, isUpgradedBriRoad, roadSurfaceWidth, roadWidth } from '../core/road-profile.js';
 import { stadiumTrack } from '../core/unsoed-grendeng.js';
@@ -1249,7 +1249,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     });
 
     // Partition trees deterministically across 3 distinct tropical silhouettes (Angsana, Ketapang, Beringin)
-    const buckets = [[], [], []];
+    // Keep canopy batches local so Three.js can skip trees outside the camera and shadow frusta.
+    const buckets = new Map();
     const trunkMats = [];
     for (let i = 0; i < broadleafList.length; i++) {
       const tc = broadleafList[i];
@@ -1264,7 +1265,11 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
       const tiltZ = (rng() - 0.5) * 0.08;
       const colHex = BROADLEAF_PALETTE[Math.floor(rng() * BROADLEAF_PALETTE.length)];
       const colMul = 0.92 + rng() * 0.20;
-      buckets[variantIdx].push({ x: tc.x, y: ty - 0.35, z: tc.z, sxz, sy, rotY, tiltX, tiltZ, colHex, colMul });
+      const gx = Math.floor(tc.x / HARDWARE_PROFILE.chunkSizeM);
+      const gz = Math.floor(tc.z / HARDWARE_PROFILE.chunkSizeM);
+      const key = [gx, gz, variantIdx].join(':');
+      if (!buckets.has(key)) buckets.set(key, { v: variantIdx, list: [] });
+      buckets.get(key).list.push({ x: tc.x, y: ty - 0.35, z: tc.z, sxz, sy, rotY, tiltX, tiltZ, colHex, colMul });
       trunkMats.push({ x: tc.x, y: ty - 0.35, z: tc.z, sxz, sy, rotY, tiltX, tiltZ });
     }
 
@@ -1284,9 +1289,7 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
     group.add(trkInst);
 
     const variantNames = ['angsana', 'ketapang', 'beringin'];
-    for (let v = 0; v < 3; v++) {
-      const list = buckets[v];
-      if (!list.length) continue;
+    for (const { v, list } of buckets.values()) {
       const canInst = new THREE.InstancedMesh(canVariants[v], canMat, list.length);
       canInst.name = `trees-canopy-${variantNames[v]}-${slug}`;
       canInst.castShadow = true;
@@ -1346,8 +1349,8 @@ export function buildDistrictLayer(districtData, sampler, textures, mode = 'ilus
   const distCx = districtData.centroid ? districtData.centroid[0] : 0;
   const distCz = districtData.centroid ? districtData.centroid[1] : 0;
 
-  function updateLod(targetPos) {
-    bldgRig.updateLod(targetPos);
+  function updateLod(targetPos, showFacadeDetail = true) {
+    bldgRig.updateLod(targetPos, showFacadeDetail);
     if (!targetPos || !treeMeshes.length) return;
     const dist = Math.hypot(distCx - targetPos.x, distCz - targetPos.z);
     const castTreeShadow = dist <= (isBaturraden ? 5500 : 3200);
