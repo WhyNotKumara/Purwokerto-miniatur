@@ -24,7 +24,10 @@ function clipLine(feature, bounds) {
       enter = Math.max(enter, Math.min(a, b));
       exit = Math.min(exit, Math.max(a, b));
     }
-    if (enter >= exit) continue;
+    if (enter >= exit) {
+      run = null;
+      continue;
+    }
     const x = p[i], z = p[i + 1], dx = p[i + 2] - x, dz = p[i + 3] - z;
     if (!dx && !dz) continue;
     if (!run || enter > 0) {

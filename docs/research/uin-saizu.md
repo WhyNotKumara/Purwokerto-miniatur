@@ -53,3 +53,12 @@ Catatan: Belum ada folder `bahan/` untuk UIN Saizu; tidak ada tekstur foto atau 
 - `spektroom.co.id` (rencana Auditorium Utama)
 - `ump.ac.id` (penyebutan Masjid Darunnajah UIN Saizu)
 - Atlas OSM lokal: `public/data/districts/purwokerto-utara.json` (`w190210958`, `w1247544515`, `w211568655`, `w903201648`, `w850898782`, `w851169988`, `w870957478`, `w944496543`, `w211665653`)
+
+## Pembaruan Kompleks 1-Persil (28 Desember 2026 — Pagar Keliling, Pos Jaga, Parkir & Kanopi Buku Perpustakaan)
+
+Melengkapi blok Kampus 1 UIN Saizu Purwokerto (`Jl. Jenderal Ahmad Yani No. 40A`) agar utuh sebagai 1 kompleks kampus berpagar tanpa mengubah poligon OSM maupun inventaris **92.062** bangunan:
+- **Pagar keliling (`uin-saizu-perimeter-fence`):** tembok dasar krem, teralis besi gelap berlis hijau, serta pilar putih bertopi hijau di sepanjang muka Jl. A. Yani (mundur ≥ 8,2 m dari sumbu `w190210958`), batas selatan (`w726047184`), timur (menghindari `w726047185`, `w211568633`, `w726047186`), dan utara/barat koridor akademik–Masjid Darunnajah (menghindari `w211665628` dan rumah warga).
+- **Pos jaga (`uin-saizu-guardhouse`):** pos satpam krem-hijau di sisi selatan gerbang utama `gerbang-uin-saizu` (`w1247544515`).
+- **Kanopi buku terbuka UPT Perpustakaan (`uin-saizu-perpustakaan-canopy`):** portiko beratap dua sayap miring putih-hijau pada sisi barat `w850898782` (merujuk ciri khas kanopi buku terbuka pada dokumentasi resmi/video profil 2024–2026) beserta papan huruf 3D `PERPUSTAKAAN UIN SAIZU`.
+- **Halaman dalam & parkir (`uin-saizu-courtyard-plaza`):** parkir bermarka putih (`parkir-rektorat-uin`), taman rumput tengah (`taman-tengah-uin`), pelataran Perpustakaan (`pelataran-perpustakaan-uin`), pelataran Masjid Darunnajah (`pelataran-masjid-darunnajah`), jalur pejalan kaki (`jalur-utama-uin-saizu`, `jalur-akademik-uin-saizu` bebas dari `w211657005`), serta pohon peneduh deterministik.
+- **Verifikasi:** `0` benturan *at-grade* jalan OSM di `tests/purwokerto-utara.test.mjs`. Pemetaan pasti per fakultas selain Rektorat/Perpustakaan 4 lt/Masjid Darunnajah, warna cat tepat 2026 tiap sisi belakang, dan bentuk/warna kubah tetap **`UNKNOWN`**.

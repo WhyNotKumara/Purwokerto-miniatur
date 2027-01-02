@@ -1,10 +1,86 @@
+import {
+  getSignalCycleState,
+  signalPhase,
+  createSignalQueues,
+  SIGNALIZED_INTERSECTIONS,
+  SIGNAL_STOP_LINES,
+} from '../core/traffic-signals.js';
 import * as THREE from 'three';
+import { stationExitApproach, stationOffsetPath } from './district-builder.js';
+import { STATION_EXIT_CENTER, STATION_EXIT_TURN_RADIUS } from './landmarks/stasiun-purwokerto.js';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
 import { getUnderpassTrenchDepth, UNDERPASS_ROAD_IDS, UNDERPASS_LEVELS } from '../core/underpass-jenderal-soedirman.js';
-import { BRI_ROAD_ID, briRoadLaneOffset, isUpgradedBriRoad } from '../core/road-profile.js';
+import {
+  BRI_ROAD_ID,
+  briRoadLaneOffset,
+  computePedestrianWalkPosition,
+  isUpgradedBriRoad,
+  KOBER_APPROACH_IDS,
+  KOBER_BRIDGE_ID,
+  koberRoadOffset,
+  roadSurfaceWidth,
+  roadWidth,
+  sidewalkLateralOffset,
+  TUGU_CENTER,
+  TUGU_ROUNDABOUT_ID,
+} from '../core/road-profile.js';
 
-const TUGU_CENTER = Object.freeze([-1214.5, -22.3]);
-const TUGU_ROUNDABOUT_ID = 'w779485041';
+export { computePedestrianWalkPosition, sidewalkLateralOffset };
+
+/**
+ * Verified OSM road IDs carrying animated street-sidewalk pedestrian fleets.
+ * Every pedestrian placed along these roads is strictly locked inside
+ * [roadWidth(r)/2 + 0.45, roadSurfaceWidth(r)/2 - 0.35] (NEVER on asphalt!).
+ */
+export const SIDEWALK_PEDESTRIAN_ROAD_SPECS = Object.freeze([
+  { id: 'w189172274', side: -1, count: 14, speedMin: 1.05, speedSpan: 0.40 }, // Jl. Jend. Soedirman (Alun-alun north trotoar)
+  { id: 'w774902100', side: 1, count: 16, speedMin: 1.10, speedSpan: 0.40 },  // Jl. Jend. Soedirman west (south trotoar)
+  { id: 'w774902100', side: -1, count: 14, speedMin: 1.10, speedSpan: 0.40 }, // Jl. Jend. Soedirman west (north trotoar)
+  { id: 'w188861358', side: 1, count: 12, speedMin: 1.05, speedSpan: 0.35 },  // Jl. Mesjid (Masjid Agung side)
+  { id: 'w188861358', side: -1, count: 10, speedMin: 1.05, speedSpan: 0.35 }, // Jl. Mesjid (Alun-alun side)
+  { id: 'w182797763', side: 1, count: 22, speedMin: 1.25, speedSpan: 0.55 },  // Jl. Prof. Dr. Soeharso (GOR Satria side)
+  { id: 'w182797763', side: -1, count: 18, speedMin: 1.15, speedSpan: 0.45 }, // Jl. Prof. Dr. Soeharso (south trotoar)
+  { id: 'w189172331', side: 1, count: 20, speedMin: 1.10, speedSpan: 0.40 },  // Jl. Jend. Sudirman timur / Pasar Wage (N)
+  { id: 'w189172331', side: -1, count: 18, speedMin: 1.10, speedSpan: 0.40 }, // Jl. Jend. Sudirman timur / Pasar Wage (S)
+  { id: 'w805942688', side: 1, count: 12, speedMin: 1.10, speedSpan: 0.35 },  // Jl. Jend. Sudirman east of MT Haryono
+  { id: 'w188864660', side: -1, count: 18, speedMin: 1.10, speedSpan: 0.40 }, // Jl. Kombas (Kebondalem)
+  { id: 'w188860061', side: 1, count: 14, speedMin: 1.10, speedSpan: 0.35 },  // Jl. Dr. Angka (Masjid 17 side)
+  { id: 'w188860061', side: -1, count: 14, speedMin: 1.10, speedSpan: 0.35 }, // Jl. Dr. Angka (RSUD Margono Abiyasa side)
+  { id: 'w188869542', side: 1, count: 16, speedMin: 1.12, speedSpan: 0.40 },  // Jl. Kober (Stasiun Purwokerto east gate)
+  { id: 'w188869542', side: -1, count: 12, speedMin: 1.10, speedSpan: 0.38 }, // Jl. Kober (east sidewalk)
+  { id: 'w190400092', side: 1, count: 14, speedMin: 1.12, speedSpan: 0.38, maxDist: 140 },  // Jl. Pemuda (Stasiun east trotoar, strictly south of Jembatan Kober w188869091)
+  { id: 'w188868280', side: -1, count: 14, speedMin: 1.12, speedSpan: 0.40 }, // Jl. Stasiun (east trotoar)
+  { id: 'w189171701', side: 1, count: 10, speedMin: 1.10, speedSpan: 0.35 },  // Jl. Panglima Besar Sudirman (S)
+  { id: 'w189171701', side: -1, count: 10, speedMin: 1.10, speedSpan: 0.35 }, // Jl. Panglima Besar Sudirman (N)
+  { id: 'w188867662', side: 1, count: 8, speedMin: 1.10, speedSpan: 0.35 },   // Jl. RA. Wiriatmaja / BRI (E)
+  { id: 'w188867662', side: -1, count: 8, speedMin: 1.10, speedSpan: 0.35 },  // Jl. RA. Wiriatmaja / BRI (W)
+  { id: 'w190210958', side: 1, count: 14, speedMin: 1.10, speedSpan: 0.40 },  // Jl. A. Yani / UIN Saizu (W)
+  { id: 'w190210958', side: -1, count: 14, speedMin: 1.10, speedSpan: 0.40 }, // Jl. A. Yani / UIN Saizu (E)
+]);
+
+/**
+ * Verified pedestrian-only civic plaza/park walkways (strictly inside Alun-alun,
+ * Rita front plaza, Masjid Agung apron, Pendopo forecourt, UMP interior campus,
+ * and GOR Satria running track perimeter — clearing ALL OSM road carriageways).
+ */
+export const PLAZA_PEDESTRIAN_ROUTES = Object.freeze([
+  // Alun-alun Purwokerto granite perimeter & cross walks
+  { count: 48, yLift: 0.56, spread: 1.4, pts: [[-526, -14], [-428, -14], [-428, 82], [-526, 70], [-526, -14]] },
+  { count: 14, yLift: 0.56, spread: 1.2, pts: [[-524, 18], [-492, 18], [-432, 42]] },
+  { count: 14, yLift: 0.56, spread: 1.2, pts: [[-478, -12], [-478, 70]] },
+  // Rita SuperMall pedestrian forecourt (south of service drop-off loop w789736786)
+  { count: 16, yLift: 0.50, spread: 1.0, pts: [[-502, 146], [-442, 150], [-502, 146]] },
+  // Masjid Agung Baitussalam east apron (strictly west of Jl. Mesjid w188861358)
+  { count: 16, yLift: 0.50, spread: 1.2, pts: [[-554, -4], [-554, 62]] },
+  // Pendopo Si Panji ceremonial forecourt (north of Jl. Kabupaten)
+  { count: 14, yLift: 0.50, spread: 1.2, pts: [[-516, -38], [-434, -38]] },
+  // Kampus I UMP Dukuhwaluh interior pedestrian courtyard loop (strictly east of w193632714/w193632738)
+  { count: 28, yLift: 0.52, spread: 1.0, pts: [[4208, -1290], [4274, -1290], [4274, -1202], [4208, -1202], [4208, -1290]] },
+  { count: 12, yLift: 0.52, spread: 0.8, pts: [[4212, -1282], [4212, -1216]] },
+  // GOR Satria interior park/stadium jogging walkways (clearing service roads w190867776 & w190029223)
+  { count: 28, yLift: 0.40, spread: 1.2, speedMin: 1.50, speedSpan: 0.85, pts: [[1826, -804], [1720, -806], [1720, -856], [1732, -974]] },
+  { count: 18, yLift: 0.40, spread: 1.0, speedMin: 1.35, speedSpan: 0.70, pts: [[1670, -772], [1670, -830], [1670, -876]] },
+]);
 
 // Exact continuous OSM one-way Underpass Jenderal Soedirman through-loops
 // (w749670389 -> w749670387 -> w749670395 and w749670393 -> w749670388 -> w749670390)
@@ -106,24 +182,139 @@ function buildStreetlampBulbGeo() {
 
 function buildTrafficSignalPoleGeo() {
   const pos = [], norm = [], col = [];
-  // Plinth + slim steel mast + overhead cantilever arm extending along +Z over lane
-  pushColoredBox(pos, norm, col, 0, 0.25, 0, 0.38, 0.50, 0.38, '#6a6e72');
-  pushColoredBox(pos, norm, col, 0, 2.75, 0, 0.20, 4.90, 0.20, '#2e343b');
-  pushColoredBox(pos, norm, col, 0, 5.10, 0.96, 0.14, 0.14, 1.98, '#323840');
-  // Vertical traffic-signal housing box facing oncoming traffic along +X / -X
-  pushColoredBox(pos, norm, col, 0, 4.62, 1.90, 0.28, 0.96, 0.36, '#1d2227');
-  pushColoredBox(pos, norm, col, 0, 5.12, 1.90, 0.44, 0.06, 0.38, '#242930');
-  // Unlit center amber lens backdrop on both traffic-facing sides (+X / -X)
-  pushColoredBox(pos, norm, col, 0.15, 4.62, 1.90, 0.04, 0.18, 0.18, '#1a1d20');
-  pushColoredBox(pos, norm, col, -0.15, 4.62, 1.90, 0.04, 0.18, 0.18, '#1a1d20');
+  // Concrete plinth collar + yellow-black hazard base band
+  pushColoredBox(pos, norm, col, 0, 0.28, 0, 0.54, 0.56, 0.54, '#7a8086');
+  pushColoredBox(pos, norm, col, 0, 0.76, 0, 0.30, 0.40, 0.30, '#e6b822');
+  pushColoredBox(pos, norm, col, 0, 1.12, 0, 0.28, 0.22, 0.28, '#1e2228');
+  // Galvanized dark-grey tapered steel mast (6.0 m)
+  pushColoredBox(pos, norm, col, 0, 3.45, 0, 0.22, 5.10, 0.22, '#343b44');
+  // Overhead L-shaped cantilever arm reaching +2.95 m over the left approach lane (+Z)
+  pushColoredBox(pos, norm, col, 0, 5.88, 1.48, 0.16, 0.16, 3.12, '#38404a');
+  // Angled gusset / bracing strut under cantilever corner (stepped boxes)
+  pushColoredBox(pos, norm, col, 0, 5.36, 0.44, 0.10, 0.10, 0.92, '#2d343d');
+  pushColoredBox(pos, norm, col, 0, 5.62, 0.88, 0.10, 0.10, 0.62, '#2d343d');
+  // Vertical hanging bracket & wide matte-black backplate framing the 3-lens APILL head
+  pushColoredBox(pos, norm, col, 0, 5.45, 2.86, 0.12, 0.76, 0.12, '#2a3038');
+  pushColoredBox(pos, norm, col, 0, 4.82, 2.86, 0.06, 1.84, 0.84, '#14181d');
+  // Vertical black-framed 3-lens signal head housing facing oncoming traffic (+X / -X)
+  pushColoredBox(pos, norm, col, 0, 4.82, 2.86, 0.34, 1.62, 0.64, '#1a1f25');
+  // Protruding lens visors/hoods shielding all 3 vertical lenses (green 4.32, amber 4.82, red 5.32)
+  for (const ly of [4.32, 4.82, 5.32]) {
+    for (const sideX of [1, -1]) {
+      pushColoredBox(pos, norm, col, sideX * 0.28, ly + 0.20, 2.86, 0.26, 0.04, 0.42, '#15191e');
+      pushColoredBox(pos, norm, col, sideX * 0.24, ly + 0.04, 2.66, 0.20, 0.26, 0.04, '#15191e');
+      pushColoredBox(pos, norm, col, sideX * 0.24, ly + 0.04, 3.06, 0.20, 0.26, 0.04, '#15191e');
+    }
+  }
+  // Secondary low mast-mounted signal head (2.9 m) for stopped front-row drivers
+  pushColoredBox(pos, norm, col, 0, 2.95, 0.24, 0.26, 0.96, 0.34, '#1b2026');
   return finalizeColoredGeo(pos, norm, col);
 }
 
 function buildTrafficSignalLensGeo(yCenter) {
   const pos = [], norm = [], col = [];
-  // Compact glowing LED signal lens facing oncoming traffic along +X / -X
-  pushColoredBox(pos, norm, col, 0.16, yCenter, 1.90, 0.06, 0.18, 0.18, '#ffffff');
-  pushColoredBox(pos, norm, col, -0.16, yCenter, 1.90, 0.06, 0.18, 0.18, '#ffffff');
+  // Circular-style LED lens facing oncoming traffic (+X / -X) at cantilever tip (z=2.86)
+  pushColoredBox(pos, norm, col, 0.19, yCenter, 2.86, 0.06, 0.28, 0.28, '#ffffff');
+  pushColoredBox(pos, norm, col, -0.19, yCenter, 2.86, 0.06, 0.28, 0.28, '#ffffff');
+  // Synchronized low secondary mast lens
+  const lowY = 2.95 + (yCenter - 4.82) * 0.56;
+  pushColoredBox(pos, norm, col, 0.14, lowY, 0.24, 0.04, 0.16, 0.16, '#ffffff');
+  pushColoredBox(pos, norm, col, -0.14, lowY, 0.24, 0.04, 0.16, 0.16, '#ffffff');
+  return finalizeColoredGeo(pos, norm, col);
+}
+
+/**
+ * Pure 3D procedural Indonesian road sign geometries (ZERO flat PNG textures!):
+ *   - Rambu STOP (octagonal red plate, white border, 3D white horizontal stop bar)
+ *   - Rambu Peringatan (yellow diamond plate, black border, 3D black cross)
+ *   - Rambu Penyeberangan (blue square plate, white border, 3D white zebra emblem)
+ *   - RPPJ (green overhead L-cantilever directional guide sign, white border & 3D arrows)
+ */
+function buildStopSignGeo() {
+  const pos = [], norm = [], col = [];
+  pushColoredBox(pos, norm, col, 0, 0.16, 0, 0.28, 0.32, 0.28, '#767c82');
+  pushColoredBox(pos, norm, col, 0, 1.38, 0, 0.08, 2.38, 0.08, '#9aa2aa');
+  // White octagonal backing + slightly inset red octagonal face (simulated crisp 3D octagon)
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.05, 0.68, 0.28, 0.05, '#f2f2ee');
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.05, 0.28, 0.68, 0.05, '#f2f2ee');
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.05, 0.52, 0.52, 0.05, '#f2f2ee');
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.08, 0.58, 0.22, 0.04, '#c8201d');
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.08, 0.22, 0.58, 0.04, '#c8201d');
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.08, 0.44, 0.44, 0.04, '#c8201d');
+  // Crisp 3D white horizontal stop emblem relief (both faces)
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.11, 0.40, 0.10, 0.03, '#f7f7f2');
+  return finalizeColoredGeo(pos, norm, col);
+}
+
+function pushRotatedQuadBox(pos, norm, col, cy, cz, size, depth, hex, rotZ = Math.PI * 0.25) {
+  const g = new THREE.BoxGeometry(size, size, depth);
+  g.rotateZ(rotZ);
+  g.translate(0, cy, cz);
+  const nonIdx = g.toNonIndexed();
+  nonIdx.computeVertexNormals();
+  const p = nonIdx.attributes.position;
+  const nm = nonIdx.attributes.normal;
+  const c = new THREE.Color(hex);
+  for (let i = 0; i < p.count; i++) {
+    pos.push(p.getX(i), p.getY(i), p.getZ(i));
+    norm.push(nm.getX(i), nm.getY(i), nm.getZ(i));
+    col.push(c.r, c.g, c.b);
+  }
+  nonIdx.dispose();
+  g.dispose();
+}
+
+function buildWarningSignGeo() {
+  const pos = [], norm = [], col = [];
+  pushColoredBox(pos, norm, col, 0, 0.16, 0, 0.28, 0.32, 0.28, '#767c82');
+  pushColoredBox(pos, norm, col, 0, 1.38, 0, 0.08, 2.38, 0.08, '#9aa2aa');
+  // Black border diamond + yellow diamond plate + 3D black intersection cross emblem
+  pushRotatedQuadBox(pos, norm, col, 2.52, 0.05, 0.56, 0.05, '#191c20');
+  pushRotatedQuadBox(pos, norm, col, 2.52, 0.08, 0.48, 0.04, '#f0be1e');
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.11, 0.08, 0.34, 0.03, '#1a1d22');
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.11, 0.34, 0.08, 0.03, '#1a1d22');
+  return finalizeColoredGeo(pos, norm, col);
+}
+
+function buildPedestrianSignGeo() {
+  const pos = [], norm = [], col = [];
+  pushColoredBox(pos, norm, col, 0, 0.16, 0, 0.28, 0.32, 0.28, '#767c82');
+  pushColoredBox(pos, norm, col, 0, 1.38, 0, 0.08, 2.38, 0.08, '#9aa2aa');
+  // White-framed Indonesian blue square crossing sign
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.05, 0.64, 0.64, 0.05, '#f2f2ee');
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.08, 0.56, 0.56, 0.04, '#1359ab');
+  // 3D white inner triangle backdrop & dark zebra stripe bars
+  pushRotatedQuadBox(pos, norm, col, 2.50, 0.10, 0.30, 0.03, '#f7f7f2', Math.PI * 0.25);
+  for (const bx of [-0.14, -0.05, 0.05, 0.14]) {
+    pushColoredBox(pos, norm, col, bx, 2.34, 0.115, 0.05, 0.08, 0.03, '#1a1f26');
+  }
+  // Tiny 3D stylized walker silhouette (torso + head)
+  pushColoredBox(pos, norm, col, 0, 2.52, 0.12, 0.08, 0.16, 0.03, '#1a1f26');
+  pushColoredBox(pos, norm, col, 0, 2.64, 0.12, 0.07, 0.07, 0.03, '#1a1f26');
+  return finalizeColoredGeo(pos, norm, col);
+}
+
+function buildOverheadRppjSignGeo() {
+  const pos = [], norm = [], col = [];
+  // Concrete footing + tall galvanized L-cantilever gantry mast
+  pushColoredBox(pos, norm, col, 0, 0.32, 0, 0.62, 0.64, 0.62, '#787e84');
+  pushColoredBox(pos, norm, col, 0, 3.25, 0, 0.26, 5.90, 0.26, '#8f979f');
+  pushColoredBox(pos, norm, col, 0, 5.88, 1.95, 0.18, 0.18, 4.05, '#8f979f');
+  pushColoredBox(pos, norm, col, 0, 5.20, 1.95, 0.14, 0.14, 3.90, '#8f979f');
+  // Green overhead directional panel (RPPJ: #146b3a) with crisp white aluminum frame
+  pushColoredBox(pos, norm, col, 0, 5.56, 2.62, 0.14, 1.38, 2.86, '#f4f4ef');
+  pushColoredBox(pos, norm, col, 0.05, 5.56, 2.62, 0.08, 1.24, 2.72, '#146b3a');
+  pushColoredBox(pos, norm, col, -0.05, 5.56, 2.62, 0.08, 1.24, 2.72, '#146b3a');
+  // Procedural 3D white directional guide bars & arrow chevrons (zero flat PNG / zero fake text!)
+  for (const sX of [0.10, -0.10]) {
+    pushColoredBox(pos, norm, col, sX, 5.88, 2.25, 0.03, 0.16, 1.15, '#f6f6f0');
+    pushColoredBox(pos, norm, col, sX, 5.54, 2.48, 0.03, 0.16, 1.48, '#f6f6f0');
+    pushColoredBox(pos, norm, col, sX, 5.20, 2.32, 0.03, 0.14, 0.96, '#f6f6f0');
+    // Upward / forward white arrow chevron bars
+    pushColoredBox(pos, norm, col, sX, 5.88, 3.35, 0.03, 0.34, 0.14, '#f6f6f0');
+    pushColoredBox(pos, norm, col, sX, 5.54, 3.55, 0.03, 0.14, 0.38, '#f6f6f0');
+    pushColoredBox(pos, norm, col, sX, 5.20, 3.35, 0.03, 0.34, 0.14, '#f6f6f0');
+  }
   return finalizeColoredGeo(pos, norm, col);
 }
 
@@ -252,6 +443,105 @@ function compilePolyline(item, minLen = 35) {
   return { pts, cum, totalLen };
 }
 
+function stationTurnGate(approach, laneOffset) {
+  const path = stationOffsetPath([...approach.patch, ...approach.tail.slice(1)], laneOffset);
+  const center = new THREE.Vector2(...STATION_EXIT_CENTER);
+  const gateRadius = STATION_EXIT_TURN_RADIUS + 7;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    if (a.distanceTo(center) >= gateRadius || b.distanceTo(center) < gateRadius) continue;
+    const d = b.clone().sub(a);
+    const u = a.clone().sub(center);
+    const projection = u.dot(d);
+    const t = (-projection + Math.sqrt(projection ** 2 - d.lengthSq() * (u.lengthSq() - gateRadius ** 2))) / d.lengthSq();
+    const point = a.clone().lerp(b, t);
+    const tail = point.distanceToSquared(b) < 1e-8 ? path.slice(i + 1) : path.slice(i);
+    return { point, tangent: d.normalize(), tail };
+  }
+  return null;
+}
+
+export function stationTurningPath(from, to, laneOffset) {
+  const entry = stationTurnGate(from, laneOffset);
+  const exit = stationTurnGate(to, -laneOffset);
+  if (!entry || !exit) return null;
+  const center = new THREE.Vector2(...STATION_EXIT_CENTER);
+  const radius = STATION_EXIT_TURN_RADIUS;
+  const lead = 0.84;
+  const start = entry.point.clone().sub(center).angle() + lead;
+  const finish = exit.point.clone().sub(center).angle() - lead;
+  const sweep = (finish - start + Math.PI * 4) % (Math.PI * 2);
+  const at = (a) => center.clone().add(new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(radius));
+  const tangent = (a) => new THREE.Vector2(-Math.sin(a), Math.cos(a));
+  const first = at(start);
+  const last = at(finish);
+  const arrive = new THREE.CubicBezierCurve(
+    entry.point, entry.point.clone().addScaledVector(entry.tangent, -5.6),
+    first.clone().addScaledVector(tangent(start), -2.7), first,
+  ).getPoints(20);
+  const leave = new THREE.CubicBezierCurve(
+    last, last.clone().addScaledVector(tangent(finish), 2.7),
+    exit.point.clone().addScaledVector(exit.tangent, -5.6), exit.point,
+  ).getPoints(20);
+  const steps = Math.ceil(sweep / 0.055);
+  const arc = Array.from({ length: steps - 1 }, (_, i) => at(start + (i + 1) * sweep / steps));
+  return { entry: entry.tail, local: [...arrive, ...arc, ...leave], exit: exit.tail };
+}
+
+const STATION_TURN_DESTINATIONS = new Map([
+  ['w188868280', 'w190400092'],
+  ['w190400092', 'w188868280'],
+  ['w778730746', 'w188868280'],
+]);
+
+function stationPathPrefix(points, distance) {
+  const prefix = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const length = points[i - 1].distanceTo(points[i]);
+    if (length >= distance) return [...prefix, points[i - 1].clone().lerp(points[i], distance / length)];
+    prefix.push(points[i]);
+    distance -= length;
+  }
+  return prefix;
+}
+
+function connectStationFleet(fleets, stationRoads, sampler) {
+  const turns = new WeakMap();
+  for (const fleet of fleets) {
+    for (const vehicle of fleet) {
+      const road = vehicle.poly.stationExitRoad;
+      if (!road) continue;
+      const own = stationExitApproach(road);
+      const otherRoad = stationRoads.get(STATION_TURN_DESTINATIONS.get(road.id));
+      const other = otherRoad && stationExitApproach(otherRoad);
+      if (!own || !other) continue;
+      const enters = own.isEnd === (vehicle.dir > 0);
+      if (!turns.has(vehicle.poly)) turns.set(vehicle.poly, new Map());
+      const routes = turns.get(vehicle.poly);
+      const key = vehicle.dir + ':' + vehicle.laneOff;
+      if (!routes.has(key)) {
+        const turn = stationTurningPath(enters ? own : other, enters ? other : own, vehicle.laneOff);
+        if (!turn) continue;
+        const entry = enters ? turn.entry : stationPathPrefix([turn.local[0], ...turn.entry], 22).slice(1);
+        const exit = enters ? stationPathPrefix([turn.local.at(-1), ...turn.exit], 22).slice(1) : turn.exit;
+        const points = [...entry.slice().reverse(), ...turn.local, ...exit].map(({x,y}) => [x,y]);
+        const joined = compilePolyline(points);
+        if (!joined) continue;
+        joined.heightOffset = vehicle.poly.heightOffset ?? koberRoadOffset(otherRoad.id, sampler);
+        routes.set(key, joined);
+      }
+      const joined = routes.get(key);
+      const progress = vehicle.dist0 / vehicle.poly.totalLen;
+      vehicle.dist0 = (enters ? progress : 1 - progress) * joined.totalLen;
+      vehicle.poly = joined;
+      vehicle.dir = 1;
+      vehicle.laneOff = 0;
+      vehicle.speedMps = Math.min(vehicle.speedMps, 6.5);
+    }
+  }
+}
+
 function samplePolylineDist(poly, dist) {
   const { pts, cum, totalLen } = poly;
   let d = dist % totalLen;
@@ -315,7 +605,7 @@ function joinRailWays(ways) {
  * intersection traffic signals, plus deterministic animated Purwokerto vehicles
  * (Trans Banyumas, Angkot, Cars, 5-car KAI train) at yLift = 0.38 m.
  */
-export function buildPilotStreetscape(arterialRoads = [], railLines = [], sampler, bridges = [], maxAnisotropy = 16) {
+export function buildPilotStreetscape(arterialRoads = [], railLines = [], sampler, bridges = [], maxAnisotropy = 16, umpRoads = []) {
   const group = new THREE.Group();
   group.name = 'pilot-streetscape';
   const rng = mulberry32(hashString('purwokertosim-streetscape-v2'));
@@ -328,44 +618,45 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   //    North: Jl. Kabupaten, South: Jl. Jend. Soedirman (-13° slant),
   //    West: Jl. Masjid (Masjid Baitussalam), East: Jl. Pengadilan
   // -------------------------------------------------------------------------
+  const pushOrientedQuad = (arr, uvArr, cx, cz, ux, uz, halfLenU, halfLenV, yLift) => {
+    const vx = -uz;
+    const vz = ux;
+    const y = sampler.getTerrainHeight(cx, cz) + yLift;
+    const ax = cx - ux * halfLenU - vx * halfLenV;
+    const az = cz - uz * halfLenU - vz * halfLenV;
+    const bx = cx + ux * halfLenU - vx * halfLenV;
+    const bz = cz + uz * halfLenU - vz * halfLenV;
+    const cxp = cx + ux * halfLenU + vx * halfLenV;
+    const czp = cz + uz * halfLenU + vz * halfLenV;
+    const dxp = cx - ux * halfLenU + vx * halfLenV;
+    const dzp = cz - uz * halfLenU + vz * halfLenV;
+    arr.push(
+      ax, y, az, bx, y, bz, cxp, y, czp,
+      ax, y, az, cxp, y, czp, dxp, y, dzp
+    );
+    uvArr.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+  };
+
   const cwPos = [];
   const cwUv = [];
   const crosswalkDefs = [
-    // [cx, cz, dirX, dirZ, stripeCount, stripeLen]
-    // dir = axis along which stripes repeat (street direction); perp = crossing width
-    [-477.0, -25.4, 1.0, 0.0, 7, 4.4],          // North (Jl. Kabupaten)
-    [-476.5, 102.8, 0.974, -0.225, 9, 5.4],     // South (Jl. Jenderal Soedirman, slanted!)
-    [-540.0, 42.0, 0.0, 1.0, 8, 5.2],           // West (Jl. Masjid)
-    [-415.8, 42.0, 0.0, 1.0, 7, 4.4],           // East (Jl. Pengadilan)
+    // Centre, road tangent, stripe count and length on each mapped approach.
+    [-477, -25.8, 1, 0, 5, 3.2],
+    [-476.5, 106.35, 0.976, 0.219, 20, 3.6],
+    [-541.3, 42, 0.033, -0.999, 6, 3.2],
+    [-415.6, 42, -0.037, 0.999, 5, 3.2],
   ];
 
-  const stripePitch = 1.15;
+  const stripePitch = 0.76;
   const stripeHalfW = 0.28;
   for (const [cx, cz, dx, dz, count, len] of crosswalkDefs) {
-    const px = -dz;
-    const pz = dx;
-    const hl = len * 0.5;
-    const half = (count - 1) * 0.5;
     for (let i = 0; i < count; i++) {
-      const off = (i - half) * stripePitch;
-      const sx = cx + dx * off;
-      const sz = cz + dz * off;
-      const y = sampler.getTerrainHeight(sx, sz) + 0.48;
-      const ax = sx - px * hl - dx * stripeHalfW;
-      const az = sz - pz * hl - dz * stripeHalfW;
-      const bx = sx + px * hl - dx * stripeHalfW;
-      const bz = sz + pz * hl - dz * stripeHalfW;
-      const cxp = sx + px * hl + dx * stripeHalfW;
-      const czp = sz + pz * hl + dz * stripeHalfW;
-      const dxp = sx - px * hl + dx * stripeHalfW;
-      const dzp = sz - pz * hl + dz * stripeHalfW;
-      cwPos.push(
-        ax, y, az, bx, y, bz, cxp, y, czp,
-        ax, y, az, cxp, y, czp, dxp, y, dzp
-      );
-      cwUv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+      const off = (i - (count - 1) / 2) * stripePitch;
+      pushOrientedQuad(cwPos, cwUv, cx - dz * off, cz + dx * off, dx, dz, len / 2, stripeHalfW, 0.48);
     }
   }
+  // Westbound stop before the junction with Jalan Mesjid.
+  pushOrientedQuad(cwPos, cwUv, -529.1, 91.6, -0.92, -0.39, 0.24, 2.55, 0.48);
 
   const cwGeo = new THREE.BufferGeometry();
   cwGeo.setAttribute('position', new THREE.Float32BufferAttribute(cwPos, 3));
@@ -395,24 +686,6 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   // -------------------------------------------------------------------------
   const pwtCwPos = [];
   const pwtCwUv = [];
-  const pushOrientedQuad = (arr, uvArr, cx, cz, ux, uz, halfLenU, halfLenV, yLift) => {
-    const vx = -uz;
-    const vz = ux;
-    const y = sampler.getTerrainHeight(cx, cz) + yLift;
-    const ax = cx - ux * halfLenU - vx * halfLenV;
-    const az = cz - uz * halfLenU - vz * halfLenV;
-    const bx = cx + ux * halfLenU - vx * halfLenV;
-    const bz = cz + uz * halfLenU - vz * halfLenV;
-    const cxp = cx + ux * halfLenU + vx * halfLenV;
-    const czp = cz + uz * halfLenU + vz * halfLenV;
-    const dxp = cx - ux * halfLenU + vx * halfLenV;
-    const dzp = cz - uz * halfLenU + vz * halfLenV;
-    arr.push(
-      ax, y, az, bx, y, bz, cxp, y, czp,
-      ax, y, az, cxp, y, czp, dxp, y, dzp
-    );
-    uvArr.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
-  };
 
   // [cx, cz, roadTangentX, roadTangentZ, roadWidthM, stripeCount, stripeLenM]
   const pwtTimurCrosswalks = [
@@ -431,6 +704,16 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     [1052.0, -109.1, 0.1246, -0.9922, 8.5, 7, 3.6], // North leg (Jl. Overste Isdiman)
     [1048.6, -81.3, 0.1184, -0.9930, 8.5, 7, 3.6],  // South leg (Jl. Letjend Suprapto)
     [1036.7, -98.5, 0.9711, 0.2385, 11.5, 9, 4.0],  // West leg (Jl. Gatot Subroto)
+    // Jl. Dr. Angka × Jl. A. Yani ([-422.3, -874.6] — Masjid 17 & RSUD Margono Abiyasa corridor)
+    [-411.5, -874.6, 0.9982, -0.0599, 6.6, 6, 3.4], // East leg (Jl. Dr. Angka)
+    [-421.8, -885.5, 0.0630, -0.9980, 6.6, 6, 3.4], // North leg (Jl. A. Yani)
+    [-430.5, -862.5, 0.1450, -0.9894, 6.6, 6, 3.4], // South leg (Jl. A. Yani)
+    // Jl. A. Yani / Kampus I UIN Saizu ([-394.3, -1496.4])
+    [-394.3, -1496.4, 0.0286, -0.9996, 6.6, 6, 3.4],
+    // Jl. Gerilya × Andhang Pangrenan ([1091.4, 1718.8])
+    [1124.0, 1702.9, 0.9980, -0.0535, 14.0, 11, 4.0], // East leg (Jl. Gerilya north carriageway)
+    [1078.2, 1682.5, 0.0040, -0.9999, 6.6, 6, 3.4],   // North leg (Jl. S. Parman)
+    [1092.4, 1762.0, 0.0517, 0.9987, 8.5, 7, 3.6],    // South leg (Jl. KH. Wahid Hasyim)
   ];
 
   for (const [cx, cz, tx, tz, rw, count, sLen] of pwtTimurCrosswalks) {
@@ -491,8 +774,8 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     [-1344.8, -387.7, -0.0878, -0.9961, 8.5, 7, 3.6], // Jl. Stasiun south leg
     [-1336.1, -479.9, -0.0366, -0.9993, 8.5, 7, 3.6], // Jl. Pemuda east side of Stasiun
     [-1295.3, -564.8, 0.9397, -0.3419, 8.5, 7, 3.6],  // Jl. Pemuda east curve
-    // Jl. Kober Stasiun Purwokerto East Gate & 3D KAI Purwokerto sign frontage
-    [-1314.9, -559.5, 0.0157, -0.9999, 6.6, 6, 3.4],  // Jl. Kober near 3D KAI Purwokerto sign
+    // Jl. Kober Stasiun Purwokerto north of Jembatan Kober (w188869091) & East Gate crossing
+    [-1314.4, -578.0, 0.0512, -0.9987, 6.5, 6, 3.4],  // Jl. Kober (w188869542), cleanly north of Jembatan Kober
     [-1312.3, -621.3, 0.0490, -0.9988, 6.6, 6, 3.4],  // Jl. Kober East Gate crossing
     // Jl. Jenderal Sudirman Barat × Pasar Pon ([-1499.6, -45.5])
     [-1484.1, -45.2, 0.9998, 0.0174, 11.5, 9, 4.0],   // East leg (Pasar Pon frontage)
@@ -500,6 +783,10 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     // Jl. Yos Sudarso / Bantarsoka dual-carriageway commercial strip
     [-2705.1, -247.9, 0.9909, 0.1347, 13.5, 10, 4.0], // South carriageway
     [-2699.8, -239.5, -0.9887, -0.1501, 13.5, 10, 4.0], // North carriageway
+    // Simpang Sawangan ([-844.3, 29.8] — Jl. Jend. Sudirman × Jl. Mayjen Sutoyo)
+    [-826.5, 32.1, 0.9551, 0.2963, 11.5, 9, 4.0],     // East leg (Jl. Jend. Sudirman)
+    [-857.5, 30.5, 0.9985, 0.0529, 11.5, 9, 4.0],     // West leg (Jl. Panglima Besar Sudirman)
+    [-846.4, 43.2, -0.1441, -0.9896, 8.5, 7, 3.6],    // South leg (Jl. Mayjen Sutoyo)
   ];
 
   for (const [cx, cz, tx, tz, rw, count, sLen] of pwtBaratCrosswalks) {
@@ -559,12 +846,11 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   };
   // Alun-alun Purwokerto 4 sidewalk edges (mast arms reach outward over bounding streets)
   addLampLine([[-533, -20.5], [-421, -20.5]], 32, 1);  // North curb (Jl. Kabupaten)
-  addLampLine([[-533, 98.5], [-421, 86.0]], 32, -1);  // South curb (Jl. Jend. Soedirman)
-  addLampLine([[-535, -14], [-535, 94]], 34, -1);     // West curb (Jl. Masjid)
+  addLampLine([[-535, -14], [-535, 78]], 34, -1);     // West curb (Jl. Masjid)
   addLampLine([[-420, -14], [-420, 82]], 34, 1);      // East curb (Jl. Pengadilan)
   // Jl. Jend. Soedirman (Alun-alun / Rita SuperMall corridor)
-  addLampLine([[-645, 125.5], [-315, 66.5]], 38, -1);
-  addLampLine([[-645, 144.5], [-315, 84.5]], 38, 1);
+  addLampLine([[-645, 62], [-542, 75], [-510, 89], [-432, 106], [-370, 121]], 32, -1);
+  addLampLine([[-645, 75], [-556, 96], [-517, 107], [-433, 125], [-370, 134]], 32, 1);
   // Purwokerto Timur — Jl. Prof. Dr. Soeharso (GOR Satria frontage)
   addLampLine([[1570, -769.2], [1778, -753.8], [2170, -716.4]], 38, -1);
   addLampLine([[1570, -759.2], [1778, -743.8], [2170, -706.4]], 38, 1);
@@ -595,37 +881,27 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
         for (const sideSign of [-1, 1]) {
           const lx = s.x + Math.cos(s.ang) * (sideSign * 4.4);
           const lz = s.z - Math.sin(s.ang) * (sideSign * 4.4);
-          lampPlacements.push({ x: lx, z: lz, rotY: s.ang + sideSign * (Math.PI * 0.5) });
+          lampPlacements.push({ x: lx, z: lz, rotY: s.ang - sideSign * (Math.PI * 0.5) });
         }
       }
     }
   }
 
-  // Verified major urban intersections: [x, z, rotY (arm +Z over carriageway), isGreen]
-  const signalPlacements = [
-    // Alun-alun SW & SE corners (Jl. Jend. Soedirman)
-    [-542.5, 114.0, 0.22, true],
-    [-420.5, 83.5, 0.22, true],
-    // Simpang Kebondalem (4-way junction)
-    [1058.5, -104.5, -Math.PI * 0.5, false],
-    [1057.2, -84.2, Math.PI, true],
-    [1041.8, -86.2, Math.PI * 0.5, false],
-    [1043.2, -106.2, 0, true],
-    // Jl. Jend. Sudirman timur × Jl. MT Haryono
-    [1839.2, 384.2, 0, true],
-    [1856.2, 384.0, -Math.PI * 0.5, false],
-    [1856.2, 400.2, Math.PI, true],
-    // Jl. Prof. Dr. Soeharso × Jl. Dr. Soeparno
-    [2178.2, -704.2, Math.PI * 0.5, false],
-    [2178.8, -717.8, 0, true],
-    [2192.2, -703.2, Math.PI, true],
-    // Purwokerto Barat — Jl. Stasiun × Jl. Pemuda × Jl. Kober (south of Stasiun Purwokerto)
-    [-1338.8, -396.5, Math.PI * 0.5, true],
-    [-1351.2, -406.0, -Math.PI * 0.5, false],
-    // Purwokerto Barat — Jl. Jenderal Sudirman × Pasar Pon
-    [-1492.0, -52.5, 0, true],
-    [-1507.5, -38.5, Math.PI, true],
-  ];
+  // Follow the four Dukuhwaluh approaches, leaving the stop lines clear.
+  for (const road of umpRoads) {
+    if (!['w191344810', 'w190006397', 'w178418527', 'w277183434'].includes(road.id)) continue;
+    const poly = compilePolyline(road);
+    if (!poly) continue;
+    for (let d = 23; d < poly.totalLen - 15; d += 38) {
+      const { x, z, ang } = samplePolylineDist(poly, d);
+      const offset = roadWidth(road) / 2 + 0.6;
+      lampPlacements.push({ x: x + Math.cos(ang) * offset, z: z - Math.sin(ang) * offset, rotY: ang - Math.PI / 2 });
+    }
+  }
+
+  // Verified major urban signalized intersections (APILL) sourced from traffic-signals.js:
+  // [x, z, rotY (arm +Z over left approach lane), firstAxis]
+  const signalPlacements = SIGNALIZED_INTERSECTIONS.flatMap((ix) => ix.poles);
 
   const fixturePoleMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
@@ -640,21 +916,6 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     roughness: 0.28,
     metalness: 0.02,
   });
-  const signalGreenMat = new THREE.MeshStandardMaterial({
-    color: '#d4ffe2',
-    emissive: '#38e882',
-    emissiveIntensity: 1.34,
-    roughness: 0.22,
-    metalness: 0.02,
-  });
-  const signalRedMat = new THREE.MeshStandardMaterial({
-    color: '#ffd8d0',
-    emissive: '#ff4f3b',
-    emissiveIntensity: 1.34,
-    roughness: 0.22,
-    metalness: 0.02,
-  });
-
   const fixtureDummy = new THREE.Object3D();
   if (lampPlacements.length > 0) {
     const lampPoleInst = new THREE.InstancedMesh(buildStreetlampPoleGeo(), fixturePoleMat, lampPlacements.length);
@@ -680,8 +941,28 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     group.add(lampPoleInst, lampBulbInst);
   }
 
-  const greenSignals = signalPlacements.filter((s) => s[3]);
-  const redSignals = signalPlacements.filter((s) => !s[3]);
+  const lightPool = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2);
+  const colors = new Float32Array(lightPool.attributes.position.count * 3);
+  colors.set([1, 0.68, 0.29]);
+  lightPool.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const pools = new THREE.InstancedMesh(lightPool, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, blending: THREE.AdditiveBlending,
+    opacity: 0, depthWrite: false, toneMapped: false,
+  }), lampPlacements.length);
+  pools.name = 'pju-road-light';
+  pools.visible = false;
+  lampPlacements.forEach(({ x, z, rotY }, i) => {
+    const cx = x + Math.sin(rotY) * 2.7;
+    const cz = z + Math.cos(rotY) * 2.7;
+    fixtureDummy.position.set(cx, sampler.getTerrainHeight(cx, cz) + 0.49, cz);
+    fixtureDummy.rotation.set(0, rotY, 0);
+    fixtureDummy.scale.set(8, 1, 5);
+    fixtureDummy.updateMatrix();
+    pools.setMatrixAt(i, fixtureDummy.matrix);
+  });
+  group.add(pools);
+
+  const signalBanks = [];
   if (signalPlacements.length > 0) {
     const sigPoleInst = new THREE.InstancedMesh(buildTrafficSignalPoleGeo(), fixturePoleMat, signalPlacements.length);
     sigPoleInst.name = 'streetscape-traffic-signal-poles';
@@ -699,45 +980,149 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     sigPoleInst.instanceMatrix.needsUpdate = true;
     group.add(sigPoleInst);
 
-    if (greenSignals.length > 0) {
-      const sigGreenInst = new THREE.InstancedMesh(buildTrafficSignalLensGeo(4.32), signalGreenMat, greenSignals.length);
-      sigGreenInst.name = 'streetscape-traffic-signal-green';
-      for (let i = 0; i < greenSignals.length; i++) {
-        const [sx, sz, sRot] = greenSignals[i];
-        const sy = sampler.getTerrainHeight(sx, sz) + 0.22;
-        fixtureDummy.position.set(sx, sy, sz);
-        fixtureDummy.rotation.set(0, sRot, 0);
-        fixtureDummy.scale.set(1, 1, 1);
-        fixtureDummy.updateMatrix();
-        sigGreenInst.setMatrixAt(i, fixtureDummy.matrix);
+    for (const firstAxis of [true, false]) {
+      const heads = signalPlacements.filter(s => s[3] === firstAxis);
+      for (const [phase, y, color] of [['green', 4.32, 0x39ff80], ['amber', 4.82, 0xffb31c], ['red', 5.32, 0xff3217]]) {
+        const mat = new THREE.MeshStandardMaterial({ color: 0x141918, emissive: color });
+        const lenses = new THREE.InstancedMesh(buildTrafficSignalLensGeo(y), mat, heads.length);
+        lenses.name = 'streetscape-traffic-signal-' + phase;
+        heads.forEach(([x, z, angle], i) => {
+          fixtureDummy.position.set(x, sampler.getTerrainHeight(x, z) + 0.22, z);
+          fixtureDummy.rotation.set(0, angle, 0);
+          fixtureDummy.updateMatrix();
+          lenses.setMatrixAt(i, fixtureDummy.matrix);
+        });
+        signalBanks.push({ firstAxis, phase, mat });
+        group.add(lenses);
       }
-      sigGreenInst.instanceMatrix.needsUpdate = true;
-      group.add(sigGreenInst);
-    }
-    if (redSignals.length > 0) {
-      const sigRedInst = new THREE.InstancedMesh(buildTrafficSignalLensGeo(4.92), signalRedMat, redSignals.length);
-      sigRedInst.name = 'streetscape-traffic-signal-red';
-      for (let i = 0; i < redSignals.length; i++) {
-        const [sx, sz, sRot] = redSignals[i];
-        const sy = sampler.getTerrainHeight(sx, sz) + 0.22;
-        fixtureDummy.position.set(sx, sy, sz);
-        fixtureDummy.rotation.set(0, sRot, 0);
-        fixtureDummy.scale.set(1, 1, 1);
-        fixtureDummy.updateMatrix();
-        sigRedInst.setMatrixAt(i, fixtureDummy.matrix);
-      }
-      sigRedInst.instanceMatrix.needsUpdate = true;
-      group.add(sigRedInst);
     }
   }
+
+  // -------------------------------------------------------------------------
+  // 1d. Batched Instanced 3D Indonesian Road Signs (Rambu Lalu Lintas & RPPJ)
+  //     Pure 3D procedural meshes mounted strictly on sidewalk verges.
+  //     ZERO flat PNG stickers!
+  // -------------------------------------------------------------------------
+  const signMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.46,
+    metalness: 0.22,
+  });
+  const stopSignList = [];
+  const warningSignList = [];
+  const pedSignList = [];
+  const rppjSignList = [];
+
+  // Build lightweight clearance checker against all passed roads so ZERO road signs
+  // ever stand inside an asphalt carriageway.
+  const signCheckRoads = [...(arterialRoads || []), ...(umpRoads || []), ...(bridges || [])]
+    .filter((r) => r && !r.underground && r.p?.length >= 4);
+  const isClearOfAsphalt = (px, pz, margin = 0.25) => {
+    for (let ri = 0; ri < signCheckRoads.length; ri++) {
+      const r = signCheckRoads[ri];
+      const hw = roadWidth(r) * 0.5 + margin;
+      const p = r.p;
+      for (let k = 0; k < p.length - 2; k += 2) {
+        const x0 = p[k], z0 = p[k + 1], x1 = p[k + 2], z1 = p[k + 3];
+        const dx = x1 - x0, dz = z1 - z0;
+        const l2 = dx * dx + dz * dz;
+        if (!l2) continue;
+        const u = clamp(((px - x0) * dx + (pz - z0) * dz) / l2, 0, 1);
+        const dist = Math.hypot(px - (x0 + u * dx), pz - (z0 + u * dz));
+        if (dist < hw) return false;
+      }
+    }
+    return true;
+  };
+  const pushSignOnVerge = (list, x, z, rotY) => {
+    if (isClearOfAsphalt(x, z)) {
+      list.push({ x, z, rotY });
+      return;
+    }
+    // Search outward radially along 8 cardinal/diagonal steps to land strictly on a clear sidewalk verge
+    for (const rad of [3.0, 5.5, 8.0, 11.0, 14.5]) {
+      for (let aIdx = 0; aIdx < 8; aIdx++) {
+        const ang = (aIdx / 8) * Math.PI * 2 + rotY;
+        const cx = x + Math.cos(ang) * rad;
+        const cz = z + Math.sin(ang) * rad;
+        if (isClearOfAsphalt(cx, cz)) {
+          list.push({ x: cx, z: cz, rotY });
+          return;
+        }
+      }
+    }
+  };
+
+  for (const ix of SIGNALIZED_INTERSECTIONS) {
+    const [cx, cz] = ix.center;
+    if (ix.poles[0]) {
+      const [sx, sz, sRot] = ix.poles[0];
+      pushSignOnVerge(warningSignList, sx + Math.sin(sRot + Math.PI * 0.5) * 6.5, sz + Math.cos(sRot + Math.PI * 0.5) * 6.5, sRot + Math.PI * 0.5);
+    }
+    if (ix.poles[1]) {
+      const [sx, sz, sRot] = ix.poles[1];
+      pushSignOnVerge(stopSignList, sx - Math.sin(sRot + Math.PI * 0.5) * 5.8, sz - Math.cos(sRot + Math.PI * 0.5) * 5.8, sRot + Math.PI * 0.5);
+    }
+    // Green overhead RPPJ directional guide sign on major arterial approaches
+    if (ix.id !== 'a-yani-uin-saizu' && ix.id !== 'pasar-pon-sudirman') {
+      const p0 = ix.poles[0];
+      if (p0) {
+        const [sx, sz, sRot] = p0;
+        pushSignOnVerge(rppjSignList, sx + Math.cos(sRot) * 14.0, sz - Math.sin(sRot) * 14.0, sRot);
+      } else {
+        pushSignOnVerge(rppjSignList, cx + 10, cz + 10, 0);
+      }
+    }
+  }
+  // Additional blue pedestrian crossing signs right beside verified crosswalks
+  const pedCrossSignAnchors = [
+    [-476.5, 96.4, 0],
+    [-535.2, 42.0, Math.PI * 0.5],
+    [1713.9, -760.2, 0],
+    [1821.5, -749.6, 0],
+    [1765.0, 385.8, 0],
+    [-1309.0, -578.0, Math.PI * 0.5],
+    [-1330.2, -479.9, Math.PI * 0.5],
+    [-353.8, -898.2, 0],
+    [-400.5, -1496.4, Math.PI * 0.5],
+    [3902.0, -1188.0, 0],
+  ];
+  for (const [x, z, rotY] of pedCrossSignAnchors) {
+    pushSignOnVerge(pedSignList, x, z, rotY);
+  }
+  // Add Dukuhwaluh RPPJ approach gantry on Jl. KH Ahmad Dahlan / Simpang Dukuhwaluh verge
+  pushSignOnVerge(rppjSignList, 3928.0, -1201.5, 0);
+
+  const mountSignBatch = (name, geo, list) => {
+    if (!list.length) return;
+    const inst = new THREE.InstancedMesh(geo, signMat, list.length);
+    inst.name = name;
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      fixtureDummy.position.set(s.x, sampler.getTerrainHeight(s.x, s.z) + 0.22, s.z);
+      fixtureDummy.rotation.set(0, s.rotY, 0);
+      fixtureDummy.scale.set(1, 1, 1);
+      fixtureDummy.updateMatrix();
+      inst.setMatrixAt(i, fixtureDummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
+  };
+  mountSignBatch('streetscape-rambu-stop', buildStopSignGeo(), stopSignList);
+  mountSignBatch('streetscape-rambu-peringatan', buildWarningSignGeo(), warningSignList);
+  mountSignBatch('streetscape-rambu-penyeberangan', buildPedestrianSignGeo(), pedSignList);
+  mountSignBatch('streetscape-rambu-rppj', buildOverheadRppjSignGeo(), rppjSignList);
+  const signCount = stopSignList.length + warningSignList.length + pedSignList.length + rppjSignList.length;
 
   function setDuskGlow(nightAmt = 0) {
     const n = Math.max(0, Math.min(1, Number(nightAmt) || 0));
     // Moderate warm PJU bulbs by day (0.58), climbing cleanly above bloom threshold (1.22) at dusk/night (1.68)
     lampBulbMat.emissiveIntensity = 0.58 + n * 1.10;
-    // Active traffic-signal LEDs stay gently luminous by day (1.34) and softly brighter at dusk/night (1.70)
-    signalGreenMat.emissiveIntensity = 1.34 + n * 0.36;
-    signalRedMat.emissiveIntensity = 1.34 + n * 0.36;
+    pools.visible = n > 0;
+    pools.material.opacity = 0.25 * n;
   }
 
   // -------------------------------------------------------------------------
@@ -749,6 +1134,7 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   const pwbPriorityRoads = [];
   const roadPolys = [];
   const seenRoadIds = new Set();
+  const stationRoads = new Map(arterialRoads.filter((road) => STATION_TURN_DESTINATIONS.has(road.id)).map((road) => [road.id, road]));
   const bridgeRoads = bridges.filter((b) => ['trunk', 'primary', 'secondary'].includes(b.c))
     .map((b) => compilePolyline(b, 18)).filter(Boolean);
   for (const r of arterialRoads || []) {
@@ -760,6 +1146,8 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     }
     const poly = compilePolyline(r);
     if (!poly || poly.totalLen < 110) continue;
+    poly.heightOffset = koberRoadOffset(r.id, sampler);
+    if (stationRoads.has(r.id)) poly.stationExitRoad = r;
     const isEastSudirman = /sudirman|soedirman/i.test(r?.n || '') && poly.pts.some(([x]) => x > 250);
     const isWestSudirman = /sudirman|soedirman/i.test(r?.n || '') && poly.pts.some(([x]) => x < -650);
     if (PWT_TIMUR_CORRIDOR_RE.test(r?.n || '') || isEastSudirman) {
@@ -891,6 +1279,19 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
         });
       }
     }
+    const koberSpan = arterialRoads.find((road) => road.id === KOBER_BRIDGE_ID);
+    const [south, north] = KOBER_APPROACH_IDS.map((id) => arterialRoads.find((road) => road.id === id));
+    if (south && koberSpan && north) {
+      const poly = compilePolyline([...compilePolyline(south).pts.slice(1).reverse().flat(), ...koberSpan.p, ...north.p.slice(2, 8)]);
+      if (poly) {
+        poly.heightOffset = koberRoadOffset(KOBER_BRIDGE_ID, sampler);
+        poly.stationExitRoad = { ...south, p: poly.pts.flat() };
+        for (const dir of [-1, 1]) {
+          carItems.push({ poly, dir, dist0: poly.totalLen * (dir === 1 ? 0.4 : 0.7),
+            laneOff: 1.65, speedMps: 8.2, color: dir === 1 ? '#ebeae2' : '#386c9c' });
+        }
+      }
+    }
     // Guarantee two-way left-hand-drive flow on Jalan RA. Wiriatmaja / Jalan Bank (w188867662)
     if (briRoad?.p?.length >= 4) {
       const briVehPoly = compilePolyline(briRoad, 20);
@@ -907,6 +1308,20 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
             speedMps: 10.6 + c * 0.8,
             color: carPalette[(c * 2) % carPalette.length],
           });
+        }
+      }
+    }
+    // Opposite arms meet at the surveyed Dukuhwaluh junction.
+    for (const [a, b] of [['w277183434', 'w191344810'], ['w190006397', 'w178418527']]) {
+      const incoming = umpRoads.find(r => r.id === a);
+      const outgoing = umpRoads.find(r => r.id === b);
+      if (!incoming || !outgoing) continue;
+      const poly = compilePolyline([...incoming.p, ...outgoing.p.slice(2)]);
+      if (!poly) continue;
+      for (const dir of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          carItems.push({ poly, dir, dist0: (i + 0.5) * poly.totalLen / 5,
+            laneOff: 1.7, speedMps: 8, color: carPalette[i] });
         }
       }
     }
@@ -941,6 +1356,8 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
   }
 
   const dummy = new THREE.Object3D();
+
+  connectStationFleet([busItems, angkotItems, carItems], stationRoads, sampler);
 
   const busInst = busItems.length
     ? new THREE.InstancedMesh(
@@ -1016,105 +1433,104 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
 
   // -------------------------------------------------------------------------
   // 4. Living Animated Pedestrians (2 Draw Calls: figures + contact shadows)
+  //    STRICT RULE: 100% of street pedestrians walk INSIDE raised sidewalks
+  //    (|offset| in [roadWidth(r)/2 + 0.45, roadSurfaceWidth(r)/2 - 0.35]),
+  //    and plaza/park pedestrians stay strictly inside verified car-free zones.
   // -------------------------------------------------------------------------
   const PED_COLORS = [
     '#f2f2ee', '#2b5486', '#c87d2e', '#2e7d52', '#c74b44',
     '#4e8cc2', '#e8d7b4', '#7a2e42', '#d4a63c', '#3c4552',
   ];
-  const pedRoutes = [
-    // Hub 1: Alun-alun Purwokerto Malioboro perimeter loop & radial plaza walks (~85 peds)
-    { count: 55, yLift: 0.56, pts: [[-528, -17], [-424, -17], [-424, 96], [-528, 102], [-528, -17]] },
-    { count: 16, yLift: 0.56, pts: [[-528, 18], [-492, 18], [-424, 42]] },
-    { count: 14, yLift: 0.56, pts: [[-478, -17], [-478, 66], [-478, 98]] },
-    // Hub 2: Jl. Jend. Soedirman sidewalks & Rita SuperMall front drop-off plaza (~65 peds)
-    { count: 24, yLift: 0.44, pts: [[-650, 126], [-310, 66]] },
-    { count: 22, yLift: 0.44, pts: [[-650, 144], [-310, 84]] },
-    { count: 19, yLift: 0.52, pts: [[-518, 130], [-388, 104], [-518, 130]] },
-    // Hub 3: Masjid Agung Baitussalam east apron & Pendopo Si Panji forecourt (~30 peds)
-    { count: 16, yLift: 0.50, pts: [[-544, -6], [-544, 92]] },
-    { count: 14, yLift: 0.50, pts: [[-520, -30], [-430, -30]] },
-    // Hub 4: Kampus I UMP Dukuhwaluh (Gate, Masjid, Tower 10F, Auditorium loop, ~60 peds)
-    { count: 32, yLift: 0.52, pts: [[4145, -1295], [4280, -1295], [4280, -1195], [4145, -1195], [4145, -1295]] },
-    { count: 14, yLift: 0.52, pts: [[4228, -1288], [4228, -1252], [4192, -1218]] },
-    { count: 14, yLift: 0.52, pts: [[4165, -1245], [4268, -1245]] },
-    // Hub 5: Purwokerto Timur — GOR Satria jogging perimeter & Jl. Prof. Dr. Soeharso sidewalks (~106 peds/joggers)
-    {
-      count: 26, yLift: 0.34, spread: 0.9,
-      pts: [[1560, -768.6], [1686, -761.7], [1778, -753.2], [1883, -741.4], [2050, -725.8], [2180, -715.8]],
-    },
-    {
-      count: 22, yLift: 0.34, spread: 0.9,
-      pts: [[1560, -759.8], [1686, -752.9], [1778, -744.4], [1883, -732.6], [2050, -717.0], [2180, -707.0]],
-    },
-    {
-      count: 34, yLift: 0.40, spread: 1.6, speedMin: 1.45, speedSpan: 0.85,
-      pts: [[1836, -783], [1769, -788], [1706, -792], [1707, -847], [1723, -979], [1746, -1015], [1778, -1051]],
-    },
-    {
-      count: 24, yLift: 0.40, spread: 1.4, speedMin: 1.35, speedSpan: 0.75,
-      pts: [[1686, -758], [1687, -792], [1688, -824], [1708, -955], [1712, -981], [1699, -1021], [1677, -1063], [1676, -1125]],
-    },
-    // Hub 6: Purwokerto Timur — Jl. Jend. Sudirman timur / Pasar Wage & Simpang Kebondalem sidewalks (~74 peds)
-    {
-      count: 32, yLift: 0.34, spread: 0.95,
-      pts: [[1326, 395.2], [1575, 391.4], [1728, 387.7], [1840, 385.5], [2007, 380.0]],
-    },
-    {
-      count: 24, yLift: 0.34, spread: 0.95,
-      pts: [[1326, 408.8], [1575, 405.0], [1728, 401.3], [1848, 399.0], [2007, 393.6]],
-    },
-    {
-      count: 18, yLift: 0.34, spread: 0.9,
-      pts: [[1080, -95.5], [1168, -80.1], [1309, -83.5], [1546, -93.3]],
-    },
-    // Hub 7: Purwokerto Barat — Stasiun Purwokerto (Jl. Kober & Jl. Pemuda east sidewalks + Jl. Stasiun exit) (~68 peds)
-    {
-      count: 24, yLift: 0.34, spread: 0.9,
-      pts: [[-1310.5, -675.0], [-1311.5, -592.0], [-1312.5, -547.0], [-1315.5, -420.0]],
-    },
-    {
-      count: 22, yLift: 0.34, spread: 0.9,
-      pts: [[-1331.5, -428.0], [-1333.5, -529.0], [-1318.0, -552.0], [-1252.0, -576.0]],
-    },
-    {
-      count: 22, yLift: 0.34, spread: 0.95,
-      pts: [[-1340.5, -395.0], [-1334.5, -310.0], [-1324.0, -184.0], [-1306.5, -56.0]],
-    },
-    // Hub 8: Purwokerto Barat — Jl. Jenderal Sudirman Barat / Pasar Pon & Jl. Panglima Besar Sudirman (~48 peds)
-    {
-      count: 26, yLift: 0.34, spread: 0.95,
-      pts: [[-1625.0, -60.2], [-1500.0, -52.8], [-1412.0, -51.4]],
-    },
-    {
-      count: 22, yLift: 0.34, spread: 0.95,
-      pts: [[-1058.0, -22.8], [-952.0, -2.0], [-850.0, 20.2]],
-    },
-  ];
-  for (const bridge of bridges) {
-    if (!bridge.c) continue;
-    const main = ['trunk', 'primary', 'secondary', 'tertiary'].includes(bridge.c);
-    pedRoutes.push({ path: bridge, count: main ? 3 : 1, yLift: main ? 0.25 : 0.32,
-      offset: main ? bridge.w * 0.5 + 0.78 : 0 });
+  const allRoadById = new Map();
+  for (const r of [...(arterialRoads || []), ...(umpRoads || [])]) {
+    if (r?.id && r.p?.length >= 4 && !allRoadById.has(r.id)) allRoadById.set(r.id, r);
   }
-
   const pedItems = [];
-  for (const rt of pedRoutes) {
-    const poly = compilePolyline(rt.path || rt.pts, rt.path ? 2 : 15);
+  // 4a. Street-sidewalk pedestrians locked strictly inside raised sidewalk strips
+  for (const spec of SIDEWALK_PEDESTRIAN_ROAD_SPECS) {
+    const road = allRoadById.get(spec.id);
+    if (!road) continue;
+    let poly = compilePolyline(road, 15);
     if (!poly) continue;
-    const spread = rt.spread ?? 2.4;
-    const speedMin = rt.speedMin ?? 1.1;
-    const speedSpan = rt.speedSpan ?? 0.45;
+    if (Number.isFinite(spec.maxDist) && spec.maxDist < poly.totalLen) {
+      const clipped = [];
+      for (let k = 0; k < poly.pts.length; k++) {
+        if (poly.cum[k] <= spec.maxDist) clipped.push(poly.pts[k]);
+        else {
+          const prev = poly.pts[k - 1];
+          const cur = poly.pts[k];
+          const seg = poly.cum[k] - poly.cum[k - 1] || 1;
+          const f = (spec.maxDist - poly.cum[k - 1]) / seg;
+          clipped.push([prev[0] + (cur[0] - prev[0]) * f, prev[1] + (cur[1] - prev[1]) * f]);
+          break;
+        }
+      }
+      poly = compilePolyline(clipped, 15);
+      if (!poly) continue;
+    }
+    for (let i = 0; i < spec.count; i++) {
+      const jitter = (rng() - 0.5) * 1.8; // clamped to [-1, 1] inside sidewalkLateralOffset
+      const lat = sidewalkLateralOffset(road, spec.side, jitter);
+      pedItems.push({
+        poly,
+        dist0: rng() * poly.totalLen,
+        speedMps: spec.speedMin + rng() * spec.speedSpan,
+        dir: rng() > 0.5 ? 1 : -1,
+        lateralOff: lat,
+        phase: rng() * Math.PI * 2,
+        yLift: 0.24,
+        scale: 0.94 + rng() * 0.16,
+        color: PED_COLORS[Math.floor(rng() * PED_COLORS.length)],
+        roadId: road.id,
+        heightOffset: koberRoadOffset(road.id, sampler),
+        kind: 'sidewalk',
+      });
+    }
+  }
+  // 4b. Verified pedestrian-only civic plaza / park walkways
+  for (const rt of PLAZA_PEDESTRIAN_ROUTES) {
+    const poly = compilePolyline(rt.pts, 15);
+    if (!poly) continue;
+    const spread = rt.spread ?? 1.2;
+    const speedMin = rt.speedMin ?? 1.05;
+    const speedSpan = rt.speedSpan ?? 0.40;
     for (let i = 0; i < rt.count; i++) {
       pedItems.push({
         poly,
         dist0: rng() * poly.totalLen,
         speedMps: speedMin + rng() * speedSpan,
         dir: rng() > 0.5 ? 1 : -1,
-        lateralOff: rt.path ? (i % 2 ? -rt.offset : rt.offset) : (rng() - 0.5) * spread,
+        lateralOff: (rng() - 0.5) * spread,
         phase: rng() * Math.PI * 2,
         yLift: rt.yLift,
-        scale: 0.94 + rng() * 0.18,
+        scale: 0.94 + rng() * 0.16,
         color: PED_COLORS[Math.floor(rng() * PED_COLORS.length)],
+        roadId: null,
+        kind: 'plaza',
+      });
+    }
+  }
+  // 4c. Bridge pedestrian sidewalks (strictly outside carriageway using sidewalkLateralOffset)
+  for (const bridge of bridges) {
+    if (!bridge.c) continue;
+    const main = ['trunk', 'primary', 'secondary', 'tertiary'].includes(bridge.c);
+    const poly = compilePolyline(bridge, 2);
+    if (!poly) continue;
+    const count = main ? 3 : 1;
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 ? -1 : 1;
+      pedItems.push({
+        poly,
+        dist0: rng() * poly.totalLen,
+        speedMps: 1.05 + rng() * 0.35,
+        dir: rng() > 0.5 ? 1 : -1,
+        lateralOff: sidewalkLateralOffset(bridge, side, 0),
+        phase: rng() * Math.PI * 2,
+        yLift: main ? 0.25 : 0.32,
+        scale: 0.94 + rng() * 0.16,
+        color: PED_COLORS[Math.floor(rng() * PED_COLORS.length)],
+        roadId: bridge.id || null,
+        kind: 'bridge',
       });
     }
   }
@@ -1161,11 +1577,35 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
 
   const VEHICLE_YLIFT = UNDERPASS_LEVELS.vehicleLift;
 
+  const stopLines = [...SIGNAL_STOP_LINES];
+  function addStop([x, z, tx, tz, , , len], dir, firstAxis) {
+    const setback = len / 2 + 2.1;
+    stopLines.push({ x: x - dir * tx * setback, z: z - dir * tz * setback,
+      tx: dir * tx, tz: dir * tz, firstAxis });
+  }
+  for (const [index, dir, axis] of [[2, 1, true], [3, -1, false], [5, 1, true], [6, 1, false],
+    [7, -1, true], [8, -1, false], [9, 1, false], [10, 1, true]]) {
+    addStop(pwtTimurCrosswalks[index], dir, axis);
+  }
+  stopLines.push({ x: -528, z: 89, tx: -0.92, tz: -0.39, firstAxis: true });
+  addStop(pwtBaratCrosswalks[2], 1, false);
+  addStop(pwtBaratCrosswalks[7], -1, true);
+  addStop(pwtBaratCrosswalks[8], 1, true);
+  for (const { p } of umpRoads) {
+    const start = p[0] === 3910 && p[1] === -1194.5;
+    if (!start && !(p.at(-2) === 3910 && p.at(-1) === -1194.5)) continue;
+    const [x, z] = start ? p.slice(2, 4) : p.slice(-4, -2);
+    const angle = Math.atan2(x - 3910, z + 1194.5);
+    const tx = -Math.sin(angle), tz = -Math.cos(angle);
+    stopLines.push({ x: 3910 - tx * 11.5, z: -1194.5 - tz * 11.5, tx, tz, firstAxis: Math.abs(tx) > Math.abs(tz) });
+  }
+  const advanceQueues = createSignalQueues([[busItems, 5.8], [angkotItems, 2.5], [carItems, 2.2]], stopLines);
+
   function placeRoadFleet(inst, items, elapsedSec) {
     if (!inst) return;
     for (let i = 0; i < items.length; i++) {
       const v = items[i];
-      const dist = v.dist0 + elapsedSec * v.speedMps * v.dir;
+      const dist = v.distance ?? (v.dist0 + elapsedSec * v.speedMps * v.dir);
       const p = samplePolylineDist(v.poly, dist);
       // Left-hand traffic offset (Indonesia drives on the left!)
       const side = v.dir > 0 ? v.laneOff : -v.laneOff;
@@ -1180,7 +1620,8 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
         lz = TUGU_CENTER[1] + (tdz / tDist) * 16.8;
       }
       const depth = getUnderpassTrenchDepth(lx, lz);
-      const y = sampler.getTerrainHeight(lx, lz) - depth + VEHICLE_YLIFT;
+      const y = sampler.getTerrainHeight(lx, lz) - depth + VEHICLE_YLIFT
+        + (v.poly.heightOffset?.(p.x, p.z) ?? 0);
       dummy.position.set(lx, y, lz);
       dummy.rotation.set(0, p.ang + (v.dir < 0 ? Math.PI : 0), 0);
       dummy.scale.set(1, 1, 1);
@@ -1198,7 +1639,8 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
       const p = samplePolylineDist(ped.poly, dist);
       const px = p.x + Math.cos(p.ang) * ped.lateralOff;
       const pz = p.z - Math.sin(p.ang) * ped.lateralOff;
-      const baseY = sampler.getTerrainHeight(px, pz) + ped.yLift;
+      const baseY = sampler.getTerrainHeight(px, pz) + ped.yLift
+        + (ped.heightOffset?.(p.x, p.z) ?? 0);
       const bounce = Math.abs(Math.sin(elapsedSec * 7.2 + ped.phase)) * 0.12;
       const sway = Math.sin(elapsedSec * 7.2 + ped.phase) * 0.08;
 
@@ -1220,6 +1662,10 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
 
   function updateVehicles(elapsedSec = 0) {
     const t = Number.isFinite(elapsedSec) ? elapsedSec : 0;
+    advanceQueues(t);
+    for (const { firstAxis, phase, mat } of signalBanks) {
+      mat.emissiveIntensity = signalPhase(t, firstAxis) === phase ? 2 : 0.02;
+    }
     placeRoadFleet(busInst, busItems, t);
     placeRoadFleet(angkotInst, angkotItems, t);
     placeRoadFleet(carInst, carItems, t);
@@ -1261,5 +1707,15 @@ export function buildPilotStreetscape(arterialRoads = [], railLines = [], sample
     pedestrianCount,
     lampCount: lampPlacements.length,
     signalCount: signalPlacements.length,
+    signCount,
+    pedestrianItems: pedItems.map((p) => ({
+      roadId: p.roadId,
+      kind: p.kind,
+      lateralOff: p.lateralOff,
+      dist0: p.dist0,
+      speedMps: p.speedMps,
+      dir: p.dir,
+    })),
+    getSignalCycleState,
   };
 }

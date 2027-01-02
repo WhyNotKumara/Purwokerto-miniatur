@@ -21,10 +21,80 @@ const BLOOM_THRESHOLD = 1.22;
 const BLOOM_STRENGTH = 0.18;
 const BLOOM_RADIUS = 0.24;
 const SHADOW_MAP_SIZE = 2048;
+const SHADOW_THROTTLE_INTERVAL_MS = 1000 / 30;
+const MOTION_DPR_RESTORE_MS = 140;
+const MOTION_POS_REL_EPS = 0.0015;
+const MOTION_TGT_REL_EPS = 0.0015;
+const MOTION_ZOOM_REL_EPS = 0.0015;
+const MOTION_QUAT_ANGLE_EPS = 0.001;
 const PERSP_FOV_DEG = 28;
 const PERSP_TAN_HALF_FOV = Math.tan((PERSP_FOV_DEG * Math.PI) / 360);
 const MACRO_DIST_THRESHOLD = 16000;
 const MACRO_HALF_H_THRESHOLD = 3200;
+
+export function shouldUsePostComposer(composer, renderPass, bloomPass) {
+  return Boolean(composer && renderPass && bloomPass?.enabled);
+}
+
+export function hasPerceptibleCameraMotion({
+  posDelta,
+  tgtDelta,
+  zoomRelDelta,
+  quatAngle,
+  viewHalfH,
+  hasTween,
+}) {
+  if (hasTween) return true;
+  const scale = Math.max(1, viewHalfH || 0);
+  return (
+    posDelta > scale * MOTION_POS_REL_EPS ||
+    tgtDelta > scale * MOTION_TGT_REL_EPS ||
+    zoomRelDelta > MOTION_ZOOM_REL_EPS ||
+    quatAngle > MOTION_QUAT_ANGLE_EPS
+  );
+}
+
+export function computeShadowAutoUpdate({
+  activeShadows,
+  moving,
+  daylightIllustration,
+  now,
+  lastShadowFrame,
+  intervalMs = SHADOW_THROTTLE_INTERVAL_MS,
+}) {
+  if (!activeShadows) return false;
+  const throttle = Boolean(moving && daylightIllustration);
+  return !throttle || now - lastShadowFrame >= intervalMs;
+}
+
+export function resolveDynamicPixelRatio({
+  moving,
+  targetDpr,
+  motionDprActive,
+  now,
+  lastMotionTime,
+  restoreMs = MOTION_DPR_RESTORE_MS,
+}) {
+  if (moving) {
+    return {
+      dpr: targetDpr > 1 ? 1 : targetDpr,
+      motionDprActive: targetDpr > 1,
+      lastMotionTime: now,
+    };
+  }
+  if (motionDprActive && targetDpr > 1 && now - lastMotionTime < restoreMs) {
+    return {
+      dpr: 1,
+      motionDprActive: true,
+      lastMotionTime,
+    };
+  }
+  return {
+    dpr: targetDpr,
+    motionDprActive: false,
+    lastMotionTime,
+  };
+}
 
 function toneMappingLabel(tm) {
   switch (tm) {
@@ -94,6 +164,21 @@ export function createEngine(canvas) {
   let bloomPass = null;
   let outputPass = null;
   let activeMsaaSamples = 0;
+  let composerW = initW;
+  let composerH = initH;
+  let composerDpr = dpr;
+
+  function syncComposerSize() {
+    if (!composer) return;
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    if (composerW === w && composerH === h && composerDpr === dpr) return;
+    composerW = w;
+    composerH = h;
+    composerDpr = dpr;
+    composer.setPixelRatio(dpr);
+    composer.setSize(w, h);
+  }
 
   function disableComposerFallback() {
     if (composer) {
@@ -169,6 +254,9 @@ export function createEngine(canvas) {
       bloomPass = nextBloomPass;
       outputPass = nextOutputPass;
       activeMsaaSamples = msaaSamples;
+      composerW = initW;
+      composerH = initH;
+      composerDpr = dpr;
     } catch (err) {
       console.warn('[PurwokertoSim] WebGL2 MSAA EffectComposer unavailable, falling back to direct render:', err);
       disableComposerFallback();
@@ -259,7 +347,34 @@ export function createEngine(canvas) {
   let currentWeather = 'cerah';
   let requestedShadows = true;
   let activeShadows = true;
+  let lastShadowFrame = -Infinity;
+  let daylightIllustration = false;
+  let lastMotionTime = -Infinity;
+  let motionDprActive = false;
+  const prevCamPos = new THREE.Vector3();
+  const prevCamTgt = new THREE.Vector3();
+  const prevCamQuat = new THREE.Quaternion();
+  let prevCamZoom = activeCam.zoom;
   let lastViewHalfH = -1;
+
+  function syncPrevCameraState() {
+    prevCamPos.copy(activeCam.position);
+    prevCamTgt.copy(controls.target);
+    prevCamQuat.copy(activeCam.quaternion);
+    prevCamZoom = activeCam.zoom;
+  }
+
+  function applyPixelRatio(nextDpr) {
+    if (nextDpr === dpr) return;
+    dpr = nextDpr;
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+    if (composer && bloomPass?.enabled) {
+      syncComposerSize();
+    }
+  }
   let lastSnapX = Number.NaN;
   let lastSnapY = Number.NaN;
   let lastSnapZ = Number.NaN;
@@ -317,6 +432,7 @@ export function createEngine(canvas) {
       renderer.shadowMap.autoUpdate = shouldCast;
     }
 
+    if (force && shouldCast) renderer.shadowMap.needsUpdate = true;
     if (isMacro !== lastIsMacro || force) {
       applyFogForDistance(isMacro);
     }
@@ -382,6 +498,8 @@ export function createEngine(canvas) {
       currentWeather === 'hujan' ? 0.34 : currentWeather === 'berawan' ? 0.68 : 1.0;
     const isIlus = currentMode === 'ilustrasi';
     const isNight = nightAmt > 0.5;
+    daylightIllustration = isIlus && nightAmt === 0;
+    if (bloomPass) bloomPass.enabled = !daylightIllustration;
 
     // Light blue daytime sky & thin matching fog (Mode Cerah parity)
     const daySky =
@@ -518,6 +636,7 @@ export function createEngine(canvas) {
     configureControls();
     controls.target.copy(oldTgt);
     controls.update();
+    syncPrevCameraState();
     updateShadowRig(true);
     return projMode;
   }
@@ -533,11 +652,20 @@ export function createEngine(canvas) {
 
     if (durationMs <= 0) {
       tween = null;
+      // Flush residual OrbitControls damping deltas before snapping to the preset pose.
+      const wasDamping = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = wasDamping;
       activeCam.position.copy(toPos);
       controls.target.copy(toTgt);
       orthoCam.zoom = 1;
       applyOrthoFrustum(resolvedHalfH);
       controls.update();
+      syncPrevCameraState();
+      lastMotionTime = -Infinity;
+      motionDprActive = false;
+      applyPixelRatio(getTargetPixelRatio());
       updateShadowRig(true);
       return;
     }
@@ -559,6 +687,7 @@ export function createEngine(canvas) {
   }
 
   function update(now) {
+    const tweenActive = tween !== null;
     if (tween) {
       const t = Math.min(1, (now - tween.start) / tween.duration);
       const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -571,8 +700,33 @@ export function createEngine(canvas) {
       }
       if (t >= 1) tween = null;
     }
-    controls.update();
+    const controlsMoved = controls.update();
     const viewHalfH = getEffectiveViewHalfH();
+    const moving = hasPerceptibleCameraMotion({
+      posDelta: activeCam.position.distanceTo(prevCamPos),
+      tgtDelta: controls.target.distanceTo(prevCamTgt),
+      zoomRelDelta: Math.abs(activeCam.zoom - prevCamZoom) / Math.max(1e-4, prevCamZoom),
+      quatAngle: activeCam.quaternion.angleTo(prevCamQuat),
+      viewHalfH,
+      hasTween: tweenActive,
+    });
+    syncPrevCameraState();
+
+    const targetDpr = getTargetPixelRatio();
+    const dprState = resolveDynamicPixelRatio({
+      moving,
+      targetDpr,
+      motionDprActive,
+      now,
+      lastMotionTime,
+      restoreMs: MOTION_DPR_RESTORE_MS,
+    });
+    motionDprActive = dprState.motionDprActive;
+    lastMotionTime = dprState.lastMotionTime;
+    if (dprState.dpr !== dpr) {
+      applyPixelRatio(dprState.dpr);
+    }
+
     if (
       Math.abs(viewHalfH - lastViewHalfH) > 1.0 ||
       Math.abs(controls.target.x - lastSnapX) > 0.5 ||
@@ -581,11 +735,23 @@ export function createEngine(canvas) {
     ) {
       updateShadowRig(false);
     }
+    // Reuse the projected shadow map between 30 Hz updates during daytime camera motion.
+    renderer.shadowMap.autoUpdate = computeShadowAutoUpdate({
+      activeShadows,
+      moving: controlsMoved || tweenActive,
+      daylightIllustration,
+      now,
+      lastShadowFrame,
+    });
+    if (activeShadows && (renderer.shadowMap.autoUpdate || renderer.shadowMap.needsUpdate)) {
+      lastShadowFrame = now;
+    }
   }
 
   function render() {
-    if (composer && renderPass) {
+    if (shouldUsePostComposer(composer, renderPass, bloomPass)) {
       renderPass.camera = activeCam;
+      syncComposerSize();
       try {
         composer.render();
         return;
@@ -601,7 +767,9 @@ export function createEngine(canvas) {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
     const asp = w / h;
-    const nextDpr = getTargetPixelRatio();
+    const targetDpr = getTargetPixelRatio();
+    if (targetDpr <= 1) motionDprActive = false;
+    const nextDpr = motionDprActive && targetDpr > 1 ? 1 : targetDpr;
     if (nextDpr !== dpr) {
       dpr = nextDpr;
       renderer.setPixelRatio(dpr);
@@ -610,9 +778,8 @@ export function createEngine(canvas) {
     perspCam.updateProjectionMatrix();
     applyOrthoFrustum(orthoCam.top);
     renderer.setSize(w, h, false);
-    if (composer) {
-      composer.setPixelRatio(dpr);
-      composer.setSize(w, h);
+    if (composer && bloomPass?.enabled) {
+      syncComposerSize();
     }
   }
 
@@ -676,10 +843,15 @@ export function createEngine(canvas) {
       bloomStrength: BLOOM_STRENGTH,
       bloomRadius: BLOOM_RADIUS,
       postProcessing: Boolean(composer),
+      calls: renderer.info?.render?.calls ?? 0,
+      triangles: renderer.info?.render?.triangles ?? 0,
+      geometries: renderer.info?.memory?.geometries ?? 0,
+      textures: renderer.info?.memory?.textures ?? 0,
     };
   }
 
   updateLighting();
+  syncPrevCameraState();
 
   return {
     renderer,

@@ -4,6 +4,7 @@ import { PALETTE } from '../config.js';
 import { clamp, lerp, smoothstep } from '../core/math.js';
 import { roadSurfaceWidth } from '../core/road-profile.js';
 import { roadsAroundMakam } from '../core/makam-ragasemangsang.js';
+import { stationExitApproach } from './district-builder.js';
 import { buildUnderpassTerrainCuts } from '../core/underpass-jenderal-soedirman.js';
 
 // One urban ground layer keeps the DEM and district stamps on the same surface.
@@ -27,32 +28,28 @@ function valueNoise2D(x, y) {
   return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
 }
 
-function fbm2D(x, y) {
+function fbm2D(x, y, octaves = 5) {
   let v = 0;
-  let amp = 0.55;
+  let amp = 0.52;
   let freq = 1;
-  for (let o = 0; o < 3; o++) {
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
     v += valueNoise2D(x * freq, y * freq) * amp;
-    freq *= 2.07;
-    amp *= 0.48;
+    norm += amp;
+    freq *= 2.09;
+    amp *= 0.49;
   }
-  return v; // ~[0..1.05]
+  return v / norm; // [0..1]
 }
 
-// Elevation biome stops (sRGB [r, g, b]) calibrated for crisp sunlit Mode Cerah
-// architectural maquette contrast (rich natural greens, zero washed-out pastel haze):
-//   Urban plain (< 115 m): grounded natural sage-meadow (#687a60) — NEVER pale beige or chalky mint!
-//   Foothills (115..260 m): lush emerald green (#447a36)
-//   Baturraden pine slopes (260..950 m): deep sunlit volcanic pine (#26582c)
-//   Slamet montane (950..1950 m): deep montane forest (#1e4826)
-//   Volcanic ridge (1950..2750 m): weathered volcanic basalt-earth (#564e45)
-//   Summit basalt (> 2750 m): crisp volcanic basalt ash (#6c645b)
-const STOP_PLAIN = [104, 122, 96];      // #687a60
-const STOP_FOOTHILL = [68, 122, 54];    // #447a36
-const STOP_PINE = [38, 88, 44];         // #26582c
-const STOP_MONTANE = [30, 72, 38];      // #1e4826
-const STOP_RIDGE = [86, 78, 69];        // #564e45
-const STOP_BASALT = [108, 100, 91];     // #6c645b
+// Elevation biome stops (sRGB [r, g, b]) grounded as natural mineral earth /
+// desaturated olive-loam / concrete (eliminates flat bright-green ground sheet).
+const STOP_PLAIN = [126, 123, 108];      // warm desaturated earth-olive plain
+const STOP_FOOTHILL = [104, 114, 86];    // muted foothill olive
+const STOP_PINE = [46, 78, 48];          // deep volcanic pine
+const STOP_MONTANE = [34, 66, 40];       // montane forest
+const STOP_RIDGE = [88, 80, 70];         // weathered volcanic ridge
+const STOP_BASALT = [110, 102, 93];      // summit basalt ash
 
 function sampleBiomeRGB(elevM, wx, wz, slopeNorm) {
   let c0;
@@ -61,7 +58,7 @@ function sampleBiomeRGB(elevM, wx, wz, slopeNorm) {
   if (elevM < 115) {
     c0 = STOP_PLAIN;
     c1 = STOP_FOOTHILL;
-    t = smoothstep(78, 115, elevM);
+    t = smoothstep(82, 115, elevM);
   } else if (elevM < 280) {
     c0 = STOP_FOOTHILL;
     c1 = STOP_PINE;
@@ -88,10 +85,26 @@ function sampleBiomeRGB(elevM, wx, wz, slopeNorm) {
   let g = lerp(c0[1], c1[1], t);
   let b = lerp(c0[2], c1[2], t);
 
-  // Deterministic multi-octave organic noise mottling (+ richer pine canopy grain on Slamet slopes)
-  const nMacro = fbm2D(wx * 0.0022 + 13.7, wz * 0.0022 - 9.1);
-  const nMicro = valueNoise2D(wx * 0.018 - 4.3, wz * 0.018 + 7.2);
-  let varMul = 0.90 + nMacro * 0.14 + (nMicro - 0.5) * 0.07;
+  // Domain-warped 5-octave organic FBM variation (soil / dry olive / mineral earth)
+  const warpX = fbm2D(wx * 0.0014 + 3.1, wz * 0.0014 - 5.7, 3) * 1.4;
+  const warpZ = fbm2D(wx * 0.0014 - 8.3, wz * 0.0014 + 2.4, 3) * 1.4;
+  const nMacro = fbm2D(wx * 0.0024 + warpX + 13.7, wz * 0.0024 + warpZ - 9.1, 5);
+  const nMid = fbm2D(wx * 0.011 - 4.3, wz * 0.011 + 7.2, 3);
+  const nMicro = valueNoise2D(wx * 0.042 + 6.5, wz * 0.042 - 3.9);
+
+  if (elevM < 120) {
+    const soilT = smoothstep(0.28, 0.72, nMacro);
+    const coolT = smoothstep(0.32, 0.68, nMid);
+    // Blend warm soil [120,110,94], dry olive [108,116,88], and cool mineral earth [122,122,118]
+    r = lerp(r, lerp(120, 108, soilT), 0.55);
+    g = lerp(g, lerp(110, 116, soilT), 0.55);
+    b = lerp(b, lerp(94, 88, soilT), 0.55);
+    r = lerp(r, 122, coolT * 0.28);
+    g = lerp(g, 122, coolT * 0.28);
+    b = lerp(b, 118, coolT * 0.28);
+  }
+
+  let varMul = 0.87 + nMacro * 0.16 + (nMid - 0.5) * 0.10 + (nMicro - 0.5) * 0.09;
   if (elevM > 260 && elevM < 1950) {
     const canopyGrain = valueNoise2D(wx * 0.055 + 9.4, wz * 0.055 - 12.8);
     varMul *= 0.88 + canopyGrain * 0.24;
@@ -166,66 +179,48 @@ function bakeElevationBase(targetCtx, targetSize, bounds, sampler, addParcelGrai
           const border = fx < 0.06 || fx > 0.94 || fz < 0.06 || fz > 0.94;
           const micro = valueNoise2D(wx * 0.14 - 5.1, wz * 0.14 + 11.4);
 
-          if (lotHash > 0.72) {
-            // Deep emerald tropical yard-grass pocket
-            r = Math.round(lerp(r, 56, 0.48 * edgeFade));
-            g = Math.round(lerp(g, 114, 0.48 * edgeFade));
-            b = Math.round(lerp(b, 42, 0.48 * edgeFade));
-          } else if (lotHash > 0.44) {
-            // Rich sunlit urban pekarangan & lawn grass
-            r = Math.round(lerp(r, 74, 0.42 * edgeFade));
-            g = Math.round(lerp(g, 124, 0.42 * edgeFade));
-            b = Math.round(lerp(b, 52, 0.42 * edgeFade));
-          } else if (lotHash < 0.22) {
-            // Clean architectural mid-slate concrete courtyard paving
-            r = Math.round(lerp(r, 106, 0.40 * edgeFade));
-            g = Math.round(lerp(g, 113, 0.40 * edgeFade));
-            b = Math.round(lerp(b, 119, 0.40 * edgeFade));
+          if (lotHash > 0.74) {
+            // Muted tropical garden grass pocket (desaturated)
+            r = Math.round(lerp(r, 94, 0.42 * edgeFade));
+            g = Math.round(lerp(g, 108, 0.42 * edgeFade));
+            b = Math.round(lerp(b, 78, 0.42 * edgeFade));
+          } else if (lotHash > 0.42) {
+            // Warm compacted earth / gravel courtyard
+            r = Math.round(lerp(r, 122, 0.44 * edgeFade));
+            g = Math.round(lerp(g, 112, 0.44 * edgeFade));
+            b = Math.round(lerp(b, 98, 0.44 * edgeFade));
+          } else if (lotHash < 0.24) {
+            // Architectural concrete / paving slab
+            r = Math.round(lerp(r, 128, 0.46 * edgeFade));
+            g = Math.round(lerp(g, 128, 0.46 * edgeFade));
+            b = Math.round(lerp(b, 125, 0.46 * edgeFade));
           } else {
-            // Shaded mossy garden / cool stone courtyard (zero pale cream-beige)
-            r = Math.round(lerp(r, 84, 0.36 * edgeFade));
-            g = Math.round(lerp(g, 102, 0.36 * edgeFade));
-            b = Math.round(lerp(b, 82, 0.36 * edgeFade));
+            // Weathered mineral courtyard stone
+            r = Math.round(lerp(r, 112, 0.38 * edgeFade));
+            g = Math.round(lerp(g, 110, 0.38 * edgeFade));
+            b = Math.round(lerp(b, 102, 0.38 * edgeFade));
           }
-          const hedgeMul = border ? lerp(1.0, 0.80, edgeFade) : 1.0;
-          const mShade = lerp(1.0, 0.93 + micro * 0.14, edgeFade) * hedgeMul;
+          const hedgeMul = border ? lerp(1.0, 0.84, edgeFade) : 1.0;
+          const mShade = lerp(1.0, 0.90 + micro * 0.20, edgeFade) * hedgeMul;
           r = clamp(Math.round(r * mShade), 0, 255);
           g = clamp(Math.round(g * mShade), 0, 255);
           b = clamp(Math.round(b * mShade), 0, 255);
 
-          // Continuous subtle Banyumas sawah-petak modulation across Dukuhwaluh border (no invented buildings)
+          // Subtle organic soil/terrace modulation near rural east/west edges (no blurry bright-green grid)
           if (wx > 3950 && wz > -2000 && wz < 480) {
-            const sx = Math.floor(wx / 46);
-            const sz = Math.floor(wz / 32);
-            const sHash = hash2D(sx + 101, sz - 47);
-            const sFx = (wx - sx * 46) / 46;
-            const sFz = (wz - sz * 32) / 32;
-            const isBund = sFx < 0.05 || sFz < 0.06;
-            const sr = sHash > 0.65 ? 102 : sHash > 0.35 ? 84 : 72;
-            const sg = sHash > 0.65 ? 142 : sHash > 0.35 ? 126 : 110;
-            const sb = sHash > 0.65 ? 50 : sHash > 0.35 ? 44 : 56;
-            const blend = 0.62 * edgeFade;
-            r = clamp(Math.round(lerp(r, isBund ? 56 : sr, blend)), 0, 255);
-            g = clamp(Math.round(lerp(g, isBund ? 70 : sg, blend)), 0, 255);
-            b = clamp(Math.round(lerp(b, isBund ? 38 : sb, blend)), 0, 255);
+            const organic = fbm2D(wx * 0.008 + 11.3, wz * 0.008 - 7.1, 3);
+            const blend = 0.26 * edgeFade;
+            r = clamp(Math.round(lerp(r, lerp(110, 126, organic), blend)), 0, 255);
+            g = clamp(Math.round(lerp(g, lerp(112, 118, organic), blend)), 0, 255);
+            b = clamp(Math.round(lerp(b, lerp(80, 92, organic), blend)), 0, 255);
           }
-
-          // Western Purwokerto Barat (Pasir Kidul / Karanglewas / Bantarsoka) sawah & kebun parcels
           if (wx < -3350 && wz > -1750 && wz < 1400) {
-            const sx = Math.floor(wx / 52);
-            const sz = Math.floor(wz / 36);
-            const sHash = hash2D(sx - 211, sz + 73);
-            const sFx = (wx - sx * 52) / 52;
-            const sFz = (wz - sz * 36) / 36;
-            const isBund = sFx < 0.05 || sFz < 0.06;
-            const sr = sHash > 0.62 ? 96 : sHash > 0.32 ? 78 : 66;
-            const sg = sHash > 0.62 ? 136 : sHash > 0.32 ? 122 : 108;
-            const sb = sHash > 0.62 ? 48 : sHash > 0.32 ? 46 : 52;
+            const organic = fbm2D(wx * 0.007 - 15.2, wz * 0.007 + 6.4, 3);
             const westFade = smoothstep(-3350, -3720, wx);
-            const blend = 0.56 * edgeFade * westFade;
-            r = clamp(Math.round(lerp(r, isBund ? 54 : sr, blend)), 0, 255);
-            g = clamp(Math.round(lerp(g, isBund ? 68 : sg, blend)), 0, 255);
-            b = clamp(Math.round(lerp(b, isBund ? 38 : sb, blend)), 0, 255);
+            const blend = 0.24 * edgeFade * westFade;
+            r = clamp(Math.round(lerp(r, lerp(108, 122, organic), blend)), 0, 255);
+            g = clamp(Math.round(lerp(g, lerp(110, 116, organic), blend)), 0, 255);
+            b = clamp(Math.round(lerp(b, lerp(82, 92, organic), blend)), 0, 255);
           }
         }
       }
@@ -246,14 +241,14 @@ function makeSawahPattern(ctx) {
   const size = 128;
   const { canvas: pat, ctx: pctx } = makeOffscreenCanvas(size);
   const tones = [
-    '#4f842c', // lush paddy green
-    '#619334', // rich young rice
-    '#427326', // mature paddy
-    '#6d973c', // warm olive-green shoot
-    '#477252', // flooded paddy sheen
-    '#598834', // fresh harvest terrace
+    '#6e8247', // muted olive paddy
+    '#7c8a50', // warm ochre-olive shoot
+    '#5d7240', // mature paddy
+    '#848d56', // dry harvest terrace
+    '#5d7160', // wet paddy sheen
+    '#717e4a', // loam-olive terrace
   ];
-  pctx.fillStyle = '#3b4b2b';
+  pctx.fillStyle = '#575243';
   pctx.fillRect(0, 0, size, size);
 
   let y = 0;
@@ -317,14 +312,14 @@ function strokeFlatPolyline(ctx, ptsFlat, bx0, bz0, sx, sz) {
 }
 
 const LAND_FILL_STYLE = Object.freeze({
-  forest: '#23582c',
-  park: '#3b802b',
-  green: '#42862e',
-  agricultural: '#57852f',
-  commercial: '#6b727a',
-  campus: '#6e757d',
-  industrial: '#60676f',
-  residential: '#5c6e5a',
+  forest: '#43653e',
+  park: '#5c7c4c',
+  green: '#628050',
+  agricultural: '#788652',
+  commercial: '#87898d',
+  campus: '#888b8f',
+  industrial: '#7b7e82',
+  residential: '#84827b',
   water: '#1c4448',
 });
 
@@ -334,32 +329,25 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
   const sz = size / (bz1 - bz0);
   const pxPerM = (sx + sz) * 0.5;
 
-  // 0. Dukuhwaluh has 0 OSM landPolys: stamp multi-petak terraced sawah + organic campus lawn
+  // 0. Dukuhwaluh has 0 OSM landPolys: stamp natural muted sawah around edges + stone-paved UMP precinct
   if (districtData.slug === 'dukuhwaluh' && districtData.boundary && districtData.boundary.length > 0) {
     ctx.save();
-    ctx.fillStyle = sawahPattern || '#57852f';
-    ctx.shadowColor = '#57852f';
-    ctx.shadowBlur = isUrbanDetail ? 16 : 8;
-    ctx.globalAlpha = 0.84;
+    ctx.fillStyle = sawahPattern || '#788652';
+    ctx.shadowColor = '#788652';
+    ctx.shadowBlur = isUrbanDetail ? 14 : 8;
+    ctx.globalAlpha = 0.68;
     for (const ring of districtData.boundary) {
       if (traceFlatRing(ctx, ring, bx0, bz0, sx, sz)) ctx.fill();
     }
-    // Organic feathered Kampus I UMP landscaped lawn (no hard rectangular block!)
-    ctx.globalAlpha = 0.72;
-    ctx.fillStyle = '#44862e';
-    ctx.shadowColor = '#44862e';
-    ctx.shadowBlur = isUrbanDetail ? 14 : 10;
-    ctx.beginPath();
-    ctx.ellipse((4218 - bx0) * sx, (-1248 - bz0) * sz, 96 * sx, 82 * sz, -0.18, 0, Math.PI * 2);
-    ctx.fill();
-    // Cool concrete courtyard apron solely beneath UMP central plaza & Masjid K.H. Ahmad Dahlan
-    ctx.shadowBlur = 4;
-    ctx.shadowColor = '#7e848b';
-    ctx.globalAlpha = 0.84;
-    ctx.fillStyle = '#7e848b';
-    ctx.beginPath();
-    ctx.ellipse((4224 - bx0) * sx, (-1246 - bz0) * sz, 56 * sx, 46 * sz, -0.18, 0, Math.PI * 2);
-    ctx.fill();
+    // Clean paved stone/asphalt precinct apron covering UMP Kampus I (matches #01 satelit)
+    ctx.shadowBlur = isUrbanDetail ? 5 : 3;
+    ctx.shadowColor = '#85878a';
+    ctx.globalAlpha = 0.90;
+    ctx.fillStyle = '#85878a';
+    const umpPrecinct = [
+      4100, -1370, 4455, -1370, 4455, -1055, 4100, -1055, 4100, -1370,
+    ];
+    if (traceFlatRing(ctx, umpPrecinct, bx0, bz0, sx, sz)) ctx.fill();
     ctx.restore();
   }
 
@@ -474,7 +462,12 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
   }
 
   // 3. Muted dark-charcoal asphalt parking/courtyard pads under service roads & crisp verge under local roads
-  const roads = (districtData.roads || []).flatMap(roadsAroundMakam);
+  const districtRoads = (districtData.roads || []).flatMap(roadsAroundMakam);
+  // Where the exit junction has one paved mesh, the old road stamps show through the outer curb.
+  const roads = districtData.slug === 'purwokerto-barat' ? districtRoads.map((road) => {
+    const approach = stationExitApproach(road);
+    return approach ? { ...road, p: approach.outside } : road;
+  }) : districtRoads;
   if (roads.length > 0) {
     ctx.save();
     ctx.lineCap = 'round';
@@ -533,6 +526,62 @@ function rasterizeDistrictOntoCanvas(ctx, size, bounds, districtData, sawahPatte
     }
     ctx.restore();
   }
+}
+
+function periodicValueNoise(u, v, period) {
+  const x = u * period;
+  const y = v * period;
+  const ix0 = Math.floor(x);
+  const iy0 = Math.floor(y);
+  const fx = x - ix0;
+  const fy = y - iy0;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const px0 = ((ix0 % period) + period) % period;
+  const py0 = ((iy0 % period) + period) % period;
+  const px1 = (px0 + 1) % period;
+  const py1 = (py0 + 1) % period;
+  const a = hash2D(px0, py0);
+  const b = hash2D(px1, py0);
+  const c = hash2D(px0, py1);
+  const d = hash2D(px1, py1);
+  return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
+}
+
+function createTerrainBumpTexture(widthM, depthM, maxAnisotropy) {
+  const size = 512;
+  const { canvas, ctx } = makeOffscreenCanvas(size);
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      // 4 seamless periodic octaves: soil undulation -> clod -> pebble -> fine grain
+      const n1 = periodicValueNoise(u, v, 8) * 0.44;
+      const n2 = periodicValueNoise(u, v, 20) * 0.28;
+      const n3 = periodicValueNoise(u, v, 48) * 0.17;
+      const n4 = periodicValueNoise(u, v, 96) * 0.11;
+      const g = clamp(Math.round((n1 + n2 + n3 + n4) * 255), 0, 255);
+      const idx = (py * size + px) * 4;
+      data[idx] = g;
+      data[idx + 1] = g;
+      data[idx + 2] = g;
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(Math.max(1, Math.round(widthM / 55)), Math.max(1, Math.round(depthM / 55)));
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilustrasi', riverCuts = [], maxAnisotropy = 16) {
@@ -607,11 +656,15 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
   macroTex.anisotropy = aniso;
   macroTex.needsUpdate = true;
 
+  const bumpTex = createTerrainBumpTexture(widthM, depthM, aniso);
+
   const isIlus = mode === 'ilustrasi';
   const terrainMat = new THREE.MeshStandardMaterial({
     map: macroTex,
+    bumpMap: bumpTex,
+    bumpScale: isIlus ? 0.55 : 0.90,
     color: isIlus ? '#ffffff' : '#e6ebe4',
-    roughness: isIlus ? 0.95 : 0.91,
+    roughness: isIlus ? 0.96 : 0.92,
     metalness: 0.01,
     side: THREE.FrontSide,
   });
@@ -703,7 +756,8 @@ export function buildTerrainGroup(terrainData, worldIndex, sampler, mode = 'ilus
     const p = PALETTE[nextMode] || PALETTE.ilustrasi;
     const ilus = nextMode === 'ilustrasi';
     terrainMat.color.set(ilus ? '#ffffff' : '#e6ebe4');
-    terrainMat.roughness = ilus ? 0.95 : 0.91;
+    terrainMat.roughness = ilus ? 0.96 : 0.92;
+    terrainMat.bumpScale = ilus ? 0.55 : 0.90;
     skirtMat.color.set(p.plinthSide);
     capMat.color.set(p.plinthBottom);
   }

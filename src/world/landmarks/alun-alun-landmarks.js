@@ -1,3 +1,4 @@
+import { buildSekitarTeratai } from './sekitar-teratai.js';
 import * as THREE from 'three';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
@@ -5,6 +6,8 @@ import ritaTypeface from 'three/examples/fonts/optimer_bold.typeface.json' with 
 import { hashString, mulberry32 } from '../../core/math.js';
 import { mosqueApronRing } from '../../core/road-profile.js';
 import { tombCenter } from '../../core/makam-ragasemangsang.js';
+import { buildAlunAlunPurwokerto } from './alun-alun-purwokerto.js';
+import { buildPendopoSiPanji } from './pendopo-si-panji.js';
 
 /**
  * Handcrafted Tier A city landmarks for PurwokertoSim v0.2.
@@ -28,6 +31,7 @@ export const BESPOKE_LANDMARK_IDS = Object.freeze([
 ]);
 
 export const PURWOKERTO_TIMUR_UPGRADED_IDS = Object.freeze(new Set([
+  'ov_c052a120d5', 'ov_3172cfd314', 'ov_4a8510fec4', // Convention Hall
   'w850612421', // Gedung Sasana Krida Raga Satria
   'w190029792', // GOR complex hall (west, name UNKNOWN)
   'w190030104', // GOR complex hall (SE, name UNKNOWN)
@@ -484,58 +488,6 @@ function makeRoofDeckMaterial(textures) {
   });
 }
 
-function makeBeringinSungsang(x, y, z) {
-  const g = new THREE.Group();
-  const rng = mulberry32(hashString('alun-beringin-sungsang-v2'));
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3726', roughness: 0.95 });
-  const leafDark = new THREE.MeshStandardMaterial({ color: '#1c4c20', roughness: 0.88 });
-  const leafMid = new THREE.MeshStandardMaterial({ color: '#2d6c2c', roughness: 0.85 });
-  const leafHi = new THREE.MeshStandardMaterial({ color: '#3f8436', roughness: 0.84 });
-  const planterMat = new THREE.MeshStandardMaterial({ color: '#e6dfd1', roughness: 0.82 });
-  const soilMat = new THREE.MeshStandardMaterial({ color: '#463829', roughness: 0.96 });
-  const railMat = new THREE.MeshStandardMaterial({ color: '#2b3137', roughness: 0.55, metalness: 0.45 });
-
-  // Stone ring planter ("ringin kurung") + dark iron perimeter guard
-  addMesh(g, new THREE.CylinderGeometry(6.2, 6.5, 1.05, 12), planterMat, 0, 0.52, 0);
-  addMesh(g, new THREE.CylinderGeometry(5.6, 5.6, 0.2, 12), soilMat, 0, 1.0, 0);
-  addMesh(g, new THREE.TorusGeometry(6.0, 0.1, 6, 20), railMat, 0, 1.48, 0, Math.PI / 2, 0, 0);
-
-  // Massive central trunk + banyan aerial roots
-  addMesh(g, new THREE.CylinderGeometry(1.5, 2.5, 7.6, 10), trunkMat, 0, 4.4, 0);
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + 0.25;
-    const rad = 2.0 + rng() * 1.4;
-    addMesh(
-      g,
-      new THREE.CylinderGeometry(0.18, 0.34, 6.8, 5),
-      trunkMat,
-      Math.cos(a) * rad,
-      4.1,
-      Math.sin(a) * rad,
-      Math.sin(a) * 0.16,
-      0,
-      -Math.cos(a) * 0.16
-    );
-  }
-
-  // Rich multi-lobe beringin canopy
-  const lobes = [
-    [0, 11.2, 0, 7.6, 1.18, 0.74, 1.16, leafDark],
-    [4.4, 9.8, 2.4, 5.6, 1.12, 0.72, 1.05, leafMid],
-    [-4.5, 9.5, -2.1, 5.4, 1.08, 0.72, 1.08, leafMid],
-    [2.2, 10.0, -4.4, 5.1, 1.05, 0.7, 1.05, leafDark],
-    [-3.1, 10.2, 4.0, 5.0, 1.08, 0.72, 1.0, leafHi],
-    [0.6, 13.8, -0.5, 5.2, 1.12, 0.62, 1.08, leafHi],
-  ];
-  for (const [lx, ly, lz, r, sx, sy, sz, m] of lobes) {
-    const lobe = addMesh(g, new THREE.IcosahedronGeometry(r, 1), m, lx, ly, lz);
-    lobe.scale.set(sx, sy, sz);
-  }
-
-  g.position.set(x, y, z);
-  return g;
-}
-
 function makeParkBench(matWood, matIron) {
   const g = new THREE.Group();
   addMesh(g, new THREE.BoxGeometry(2.3, 0.14, 0.56), matWood, 0, 0.46, 0);
@@ -636,9 +588,9 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     roughness: 0.3,
   });
   const videotronMat = new THREE.MeshStandardMaterial({
-    color: '#22598a',
+    color: '#28292a',
     emissive: '#4aa3e8',
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0,
     roughness: 0.25,
   });
   const lotusPetalMat = new THREE.MeshStandardMaterial({
@@ -661,177 +613,21 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     roughness: 0.32,
     metalness: 0.62,
   });
+  const soekarnoArchGlowMat = new THREE.MeshStandardMaterial({
+    color: '#f4f9fd',
+    emissive: '#78c6ff',
+    emissiveIntensity: 0.05,
+    roughness: 0.24,
+    metalness: 0.12,
+  });
 
-  // =========================================================================
-  // 1. ALUN-ALUN PURWOKERTO (w774902102) — 2024–2026 Revitalized Form
-  // =========================================================================
-  {
-    const rawRing = getShapeRing(bespokeShapes, 'w774902102');
-    const ring = rawRing;
-    const b = ringBounds(ring);
-    const { minY, maxY } = minTerrainAlongRing(ring, sampler);
-    const baseY = minY - 1.5;
-    const deckTopY = maxY + 0.45;
-    const deckH = Math.max(1.2, deckTopY - baseY);
-
-    // Clean centroid-inset trapezoid for inner lawn (avoids chamfered corner miter flips!)
-    const lawnPts = insetPolygonRing(ring, 0.7).map(([x, z]) => [
-      b.cx + (x - b.cx) * 0.875,
-      b.cz + (z - b.cz) * 0.885,
-    ]).flat();
-    const lawnCurbPts = insetPolygonRing(ring, 0.7).map(([x, z]) => [
-      b.cx + (x - b.cx) * 0.888,
-      b.cz + (z - b.cz) * 0.896,
-    ]).flat();
-
-    const grp = new THREE.Group();
-    grp.name = 'landmark-alun-alun-purwokerto';
-
-    // Exact trapezoidal paved outer walkway (inset 0.7 m from OSM perimeter)
-    const outerWalk = extrudePolygonMesh(ring, baseY, deckH, pavingMat, 0.7, 10);
-    if (outerWalk) grp.add(outerWalk);
-
-    // Unified open manicured lawn sitting cleanly ABOVE paving on all 4 corners
-    const lawn = extrudePolygonMesh(lawnPts, deckTopY + 0.04, 0.24, grassMat, 0, 14);
-    if (lawn) grp.add(lawn);
-
-    // Low crisp white curb edging the lawn
-    const lawnCurb = extrudePolygonRim(lawnCurbPts, deckTopY + 0.02, 0.3, 0.42, concreteMat, 0, 8);
-    if (lawnCurb) grp.add(lawnCurb);
-
-    const lawnTop = deckTopY + 0.30;
-    const walkPts = insetPolygonRing(ring, 4.2);
-    // Paving pattern stays on the southern apron rather than crossing the lawn.
-    for (let i = 0; i < 9; i++) {
-      const x = -500 + i * 6.3;
-      const z = 84 + (x + 500) * 0.19;
-      addMesh(grp, new THREE.BoxGeometry(3.9, 0.07, 0.16), concreteMat, x, deckTopY + 0.045, z, 0, 0.72);
-      addMesh(grp, new THREE.BoxGeometry(3.9, 0.07, 0.16), concreteMat, x, deckTopY + 0.045, z, 0, -0.72);
-    }
-    for (const x of [-513, -493, -465, -444]) {
-      const bench = makeParkBench(woodMat, darkIronMat);
-      bench.position.set(x, deckTopY, 79 + (x + 513) * 0.20);
-      bench.rotation.y = -0.22;
-      grp.add(bench);
-    }
-
-    // Corner lamp posts at inner walkway bends
-    for (const [wx, wz] of walkPts.slice(0, 4)) {
-      const lamp = makeOrnateLamp(darkIronMat, lampGlowMat);
-      lamp.position.set(wx, deckTopY, wz);
-      grp.add(lamp);
-    }
-
-    grp.add(makeBeringinSungsang(-439, lawnTop, 78));
-    const pos = new THREE.Group();
-    pos.name = 'pos-alun-alun-atap-biru';
-    pos.position.set(-520, deckTopY, 76);
-    addMesh(pos, new THREE.BoxGeometry(4.9, 2.8, 3.7), creamMat, 0, 1.4, 0);
-    addMesh(pos, new THREE.BoxGeometry(4.0, 0.9, 0.48), darkRecessMat, 0, 1.9, 1.65);
-    addMesh(pos, new THREE.BoxGeometry(5.3, 0.52, 4.1), ritaBlueMat, 0, 2.9, 0);
-    // Only the green mural field is resolved; fine lettering is unreadable.
-    for (const [x, w, h] of [[-1.7, 1.2, 0.7], [-0.4, 1.25, 1.05], [1, 1.4, 0.65]]) {
-      addMesh(pos, new THREE.BoxGeometry(w, h, 0.05), grassMat, x, h * 0.5 + 0.18, 1.88, 0, 0, 0.17);
-    }
-    grp.add(pos);
-
-    // SW corner zebra crossing & 3 orange/chevron water barriers (Apr 2026 photo #02)
-    const barrierOrangeMat = new THREE.MeshStandardMaterial({ color: '#d44c22', roughness: 0.62 });
-    for (let zi = 0; zi < 6; zi++) {
-      addMesh(grp, new THREE.BoxGeometry(0.62, 0.05, 3.2), brightWhiteMat, -522.4 + zi * 1.15, deckTopY - 0.18, 86.2, 0, -0.22);
-    }
-    for (const bx of [-518.5, -513.0, -507.5]) {
-      const bz = 84.8 + (bx + 518.5) * 0.22;
-      addMesh(grp, new THREE.BoxGeometry(1.5, 0.85, 0.55), barrierOrangeMat, bx, deckTopY + 0.32, bz, 0, -0.22);
-      addMesh(grp, new THREE.BoxGeometry(0.95, 0.2, 0.58), darkIronMat, bx, deckTopY + 0.58, bz, 0, -0.22);
-    }
-
-    // Flush dry-fountain grate strip (air mancur kering; exact nozzle count/active state UNKNOWN)
-    const fountainGrp = new THREE.Group();
-    fountainGrp.name = 'alun-dry-fountain-strip';
-    fountainGrp.position.set(b.cx - 4.0, deckTopY + 0.03, 90.2);
-    fountainGrp.rotation.y = -0.22;
-    addMesh(fountainGrp, new THREE.BoxGeometry(16.4, 0.06, 2.8), slateMat, 0, 0.02, 0);
-    for (let r = 0; r < 2; r++) {
-      for (let c = 0; c < 8; c++) {
-        addMesh(
-          fountainGrp,
-          new THREE.CylinderGeometry(0.14, 0.16, 0.07, 10),
-          darkIronMat,
-          -6.3 + c * 1.8,
-          0.035,
-          -0.65 + r * 1.3
-        );
-      }
-    }
-    grp.add(fountainGrp);
-
-    // Ceremonial flagpole on northern axial plaza
-    const flagX = b.cx + 1.0;
-    const flagZ = b.cz - 42.0;
-    // North access path from Jl. Kabupaten to the flag steps (photo 05).
-    addMesh(grp, new THREE.BoxGeometry(23, 0.33, 12), pavingMat, flagX, deckTopY + 0.16, flagZ - 11);
-    addMesh(grp, new THREE.BoxGeometry(14.8, 0.28, 10.8), pavingMat, flagX, lawnTop + 0.12, flagZ);
-    for (const [w, d, lift] of [[10.4, 7.6, 0.43], [8.6, 6.0, 0.68], [6.8, 4.5, 0.93]]) {
-      addMesh(grp, new THREE.BoxGeometry(w, 0.25, d), slateMat, flagX, lawnTop + lift, flagZ);
-    }
-    const bollardMat = new THREE.MeshStandardMaterial({ color: '#b74034', roughness: 0.8 });
-    const tactileYellowMat = new THREE.MeshStandardMaterial({ color: '#d9ad26', roughness: 0.78 });
-    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.42), tactileYellowMat, flagX, lawnTop + 0.07, flagZ - 8.75);
-    addMesh(grp, new THREE.BoxGeometry(23, 0.07, 0.24), goldMat, flagX, lawnTop + 0.07, flagZ - 9.12);
-    for (let i = -7; i <= 7; i++) {
-      addMesh(grp, new THREE.CylinderGeometry(0.11, 0.14, 0.88, 8), bollardMat, flagX + i * 1.42, lawnTop + 0.47, flagZ - 7.3);
-      addMesh(grp, new THREE.CylinderGeometry(0.118, 0.121, 0.09, 8), creamMat, flagX + i * 1.42, lawnTop + 0.73, flagZ - 7.3);
-    }
-    addMesh(grp, new THREE.CylinderGeometry(0.09, 0.22, 17.5, 8), brightWhiteMat, flagX, lawnTop + 9.6, flagZ);
-    addMesh(grp, new THREE.SphereGeometry(0.24, 8, 8), goldMat, flagX, lawnTop + 18.4, flagZ);
-    const flagRedMat = new THREE.MeshStandardMaterial({ color: '#c82626', roughness: 0.72 });
-    addMesh(grp, new THREE.BoxGeometry(2.6, 0.85, 0.08), flagRedMat, flagX + 1.35, lawnTop + 17.55, flagZ);
-    addMesh(grp, new THREE.BoxGeometry(2.6, 0.85, 0.08), brightWhiteMat, flagX + 1.35, lawnTop + 16.7, flagZ);
-
-    // Dinkominfo Videotron at SE corner (facing W-NW toward plaza & Jl. Jend. Soedirman)
-    const vx = -434.5;
-    const vz = 90.5;
-    const vGrp = new THREE.Group();
-    vGrp.position.set(vx, deckTopY, vz);
-    vGrp.rotation.y = -0.68;
-    addMesh(vGrp, new THREE.BoxGeometry(3.6, 0.8, 2.2), concreteMat, 0, 0.4, 0);
-    // Curved white vertical-slat backdrop behind the red-framed videotron (Apr 2026 photo #03)
-    for (let si = 0; si < 13; si++) {
-      const a = -0.82 + (si / 12) * 1.64;
-      addMesh(
-        vGrp,
-        new THREE.BoxGeometry(0.28, 7.6, 0.55),
-        brightWhiteMat,
-        Math.sin(a) * 6.4,
-        3.9,
-        -1.2 - Math.cos(a) * 1.4,
-        0,
-        a
-      );
-    }
-    addMesh(vGrp, new THREE.CylinderGeometry(0.32, 0.38, 4.4, 8), bollardMat, -1.5, 2.8, 0);
-    addMesh(vGrp, new THREE.CylinderGeometry(0.32, 0.38, 4.4, 8), bollardMat, 1.5, 2.8, 0);
-    addMesh(vGrp, new THREE.BoxGeometry(7.6, 4.6, 0.65), bollardMat, 0, 6.8, 0);
-    addMesh(vGrp, new THREE.BoxGeometry(6.9, 3.9, 0.14), videotronMat, 0, 6.8, 0.34);
-    grp.add(vGrp);
-    const kab = make3DChannelSign('KAB. BANYUMAS', 0.95, 0.19, brightWhiteMat);
-    kab.position.set(-450, deckTopY + 0.25, 94);
-    kab.rotation.y = -0.21;
-    grp.add(kab);
-
-    // 3D Channel-Letter Identity Sign: "ALUN-ALUN PURWOKERTO" facing Jl. Jend. Soedirman (south)
-    const signPlinth = new THREE.Group();
-    signPlinth.position.set(b.cx - 4.0, deckTopY, 85.5);
-    signPlinth.rotation.y = -0.22; // aligned with Jl. Jenderal Soedirman slant
-    addMesh(signPlinth, new THREE.BoxGeometry(25.5, 1.05, 1.7), slateMat, 0, 0.52, 0);
-    const alunSign = make3DChannelSign('PURWOKERTO', 1.35, 0.38, brightWhiteMat);
-    alunSign.position.set(0, 1.02, 0.25);
-    signPlinth.add(alunSign);
-    grp.add(signPlinth);
-
-    root.add(grp);
-  }
+  root.add(buildAlunAlunPurwokerto(getShapeRing(bespokeShapes, 'w774902102'), sampler, {
+    brightWhiteMat, creamMat, concreteMat, darkIronMat, darkRecessMat, goldMat, grassMat,
+    lampGlowMat, pavingMat, ritaBlueMat, slateMat, videotronMat, woodMat,
+  }, {
+    addMesh, extrudePolygonMesh, extrudePolygonRim, flatRingToPairs, insetPolygonRing,
+    make3DChannelSign, makeOrnateLamp, makeParkBench, minTerrainAlongRing, pushAxisBox, ringBounds,
+  }));
 
   // =========================================================================
   // Makam Ragasemangsang stays on the island at the center of the OSM junction.
@@ -1063,14 +859,122 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
 
     // Ceremonial paved courtyard facing Jl. Kabupaten (south of w190870205, staying strictly clear of adjacent Setda buildings & Jl. Kabupaten)
     addMesh(grp, new THREE.BoxGeometry(30.0, Math.max(0.7, apronTop - baseY), 50.0), pavingMat, cx, (baseY + apronTop) * 0.5, -59.0);
-    // Flanking manicured lawn strips along the axial approach
-    addMesh(grp, new THREE.BoxGeometry(8.5, 0.18, 36.0), grassMat, cx - 10.0, apronTop + 0.09, -60.0);
-    addMesh(grp, new THREE.BoxGeometry(8.5, 0.18, 36.0), grassMat, cx + 10.0, apronTop + 0.09, -60.0);
-    // Ceremonial gate & baluster fence facing Jl. Kabupaten (Apr 2026 photo #06)
+
+    // Internal horseshoe/loop driveway + VIP parking apron connecting Pendopo & Setda wings inside lot
+    // (Strictly north of Jl. Kabupaten z <= -34.0 => ZERO road overlap!)
+    const driveGrp = new THREE.Group();
+    driveGrp.name = 'pendopo-internal-driveway';
+    const civicAsphaltMat = new THREE.MeshStandardMaterial({
+      map: textures?.asphalt || null,
+      color: textures?.asphalt ? '#767c82' : '#50565d',
+      roughness: 0.90,
+      polygonOffset: true,
+      polygonOffsetFactor: 0,
+      polygonOffsetUnits: -1,
+    });
+    const parkStripeMat = new THREE.MeshBasicMaterial({ color: '#ecebe4' });
+    // Central entry throat from main gate aligned with w924049894
+    addMesh(driveGrp, new THREE.BoxGeometry(8.6, 0.16, 36.0), civicAsphaltMat, -474.6, apronTop + 0.04, -53.0);
+    // East-west courtyard turnaround apron linking West & East Setda wings
+    addMesh(driveGrp, new THREE.BoxGeometry(47.0, 0.16, 7.6), civicAsphaltMat, -474.6, apronTop + 0.04, -73.0);
+    // West Setda wing driveway arm aligned with w924049895
+    addMesh(driveGrp, new THREE.BoxGeometry(6.2, 0.16, 36.0), civicAsphaltMat, -492.4, apronTop + 0.04, -90.0);
+    // East Setda wing driveway arm aligned with w924049896
+    addMesh(driveGrp, new THREE.BoxGeometry(6.2, 0.16, 38.0), civicAsphaltMat, -455.2, apronTop + 0.04, -91.0);
+    // VIP parking aprons flanking central approach
+    const vipParking = new THREE.Group();
+    vipParking.name = 'pendopo-vip-parking';
+    addMesh(vipParking, new THREE.BoxGeometry(10.5, 0.15, 28.0), civicAsphaltMat, -485.0, apronTop + 0.03, -53.0);
+    addMesh(vipParking, new THREE.BoxGeometry(10.5, 0.15, 28.0), civicAsphaltMat, -464.2, apronTop + 0.03, -53.0);
+    const pvPos = [];
+    const pvNorm = [];
+    for (let i = 0; i <= 7; i++) {
+      const sz = -65.0 + i * 3.8;
+      pushAxisBox(pvPos, pvNorm, -486.0, apronTop + 0.125, sz, 5.2, 0.04, 0.14);
+      pushAxisBox(pvPos, pvNorm, -463.2, apronTop + 0.125, sz, 5.2, 0.04, 0.14);
+    }
+    const pvGeo = new THREE.BufferGeometry();
+    pvGeo.setAttribute('position', new THREE.Float32BufferAttribute(pvPos, 3));
+    pvGeo.setAttribute('normal', new THREE.Float32BufferAttribute(pvNorm, 3));
+    vipParking.add(new THREE.Mesh(pvGeo, parkStripeMat));
+    driveGrp.add(vipParking);
+    grp.add(driveGrp);
+
+    // Flanking manicured lawn strips bordering the VIP driveway
+    addMesh(grp, new THREE.BoxGeometry(4.4, 0.18, 28.0), grassMat, -492.4, apronTop + 0.09, -53.0);
+    addMesh(grp, new THREE.BoxGeometry(4.4, 0.18, 28.0), grassMat, -456.8, apronTop + 0.09, -53.0);
+
+    // Continuous white-baluster + red-trim perimeter fence wrapping front Jl. Kabupaten, west, east & north
     const fenceRedMat = new THREE.MeshStandardMaterial({ color: '#b82a2a', roughness: 0.66 });
+    const pfPos = [];
+    const pfNorm = [];
+    const balPos = [];
+    const balNorm = [];
+    const redPos = [];
+    const redNorm = [];
+    const pilPos = [];
+    const pilNorm = [];
+    const addFenceRun = (x0, z0, x1, z1) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      if (len < 1.2) return;
+      const bayCount = Math.max(1, Math.round(len / 8.0));
+      const alongX = Math.abs(dx) >= Math.abs(dz);
+      for (let bi = 0; bi < bayCount; bi++) {
+        const t0 = bi / bayCount;
+        const t1 = (bi + 1) / bayCount;
+        const ax = x0 + dx * t0, az = z0 + dz * t0;
+        const bx = x0 + dx * t1, bz = z0 + dz * t1;
+        const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+        const bLen = Math.hypot(bx - ax, bz - az);
+        pushAxisBox(pfPos, pfNorm, mx, apronTop + 0.26, mz, alongX ? bLen : 0.48, 0.52, alongX ? 0.48 : bLen);
+        pushAxisBox(redPos, redNorm, mx, apronTop + 1.56, mz, alongX ? bLen + 0.08 : 0.58, 0.18, alongX ? 0.58 : bLen + 0.08);
+        const nBal = Math.max(2, Math.floor((bLen - 1.1) / 0.65));
+        for (let k = 1; k < nBal; k++) {
+          const tk = k / nBal;
+          pushAxisBox(balPos, balNorm, ax + (bx - ax) * tk, apronTop + 1.0, az + (bz - az) * tk, 0.14, 0.96, 0.14);
+        }
+        pushAxisBox(pilPos, pilNorm, ax, apronTop + 1.25, az, 0.95, 2.5, 0.95);
+        pushAxisBox(redPos, redNorm, ax, apronTop + 2.62, az, 1.15, 0.26, 1.15);
+      }
+      pushAxisBox(pilPos, pilNorm, x1, apronTop + 1.25, z1, 0.95, 2.5, 0.95);
+      pushAxisBox(redPos, redNorm, x1, apronTop + 2.62, z1, 1.15, 0.26, 1.15);
+    };
+    // Front West wing (clearing Jl. Kabupaten z=-25.8 & Jl. Masjid x=-538.6)
+    addFenceRun(-527.5, -35.0, -489.5, -35.0);
+    // Front East wing connecting to BKAD wall (-459.7..-448.2) & beyond BKAD (-429.8..-402.0)
+    addFenceRun(-459.7, -34.2, -448.2, -33.2);
+    addFenceRun(-429.8, -33.0, -402.0, -33.0);
+    // West perimeter fence along Setda compound (clearing buildings <= -525 & Jl. Masjid >= -532)
+    addFenceRun(-527.5, -35.0, -527.5, -172.0);
+    // East perimeter fence closing compound gap north of w190870823 (clearing w190870834/w190870830)
+    addFenceRun(-401.2, -145.5, -401.2, -172.0);
+    // North rear boundary wall behind Dalem Ageng (clearing w190870205 north edge -171.8)
+    addFenceRun(-527.5, -172.5, -401.2, -172.5);
+
+    const perimFenceGrp = new THREE.Group();
+    perimFenceGrp.name = 'pendopo-perimeter-fence';
+    for (const [posA, normA, matA] of [
+      [pfPos, pfNorm, whiteMat],
+      [balPos, balNorm, brightWhiteMat],
+      [redPos, redNorm, fenceRedMat],
+      [pilPos, pilNorm, slateMat],
+    ]) {
+      if (posA.length === 0) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(posA, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(normA, 3));
+      const m = new THREE.Mesh(g, matA);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      perimFenceGrp.add(m);
+    }
+    grp.add(perimFenceGrp);
+
     for (const side of [-1, 1]) {
       const fx = cx + side * 9.8;
-      // Low plinth + bright red cornice coping + white vertical balusters
+      // Low plinth + bright red cornice coping + white vertical balusters flanking main gate
       addMesh(grp, new THREE.BoxGeometry(10.0, 0.52, 0.55), whiteMat, fx, apronTop + 0.26, -35.0);
       addMesh(grp, new THREE.BoxGeometry(10.1, 0.2, 0.64), fenceRedMat, fx, apronTop + 1.56, -35.0);
       for (let bi = -8; bi <= 8; bi++) {
@@ -1131,54 +1035,7 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     const pad = extrudePolygonMesh(ring, baseY, Math.max(0.7, apronTop - baseY), creamMat, 0.6, 10);
     if (pad) grp.add(pad);
 
-    // (A) PENDOPO SI PANJI (South, z = -101): Banyumasan Joglo Tajug + 36 Teakwood Columns
-    const pz = -101.0;
-    const pFloorY = apronTop + 0.95;
-    addMesh(grp, new THREE.BoxGeometry(22.5, 0.95, 22.5), creamMat, cx, apronTop + 0.47, pz);
-    // 4 central soko guru teak columns with gold base/capital collars
-    for (const sx of [-3.4, 3.4]) {
-      for (const sz of [-3.4, 3.4]) {
-        addMesh(grp, new THREE.BoxGeometry(0.56, 5.8, 0.56), teakDarkMat, cx + sx, pFloorY + 2.9, pz + sz);
-        addMesh(grp, new THREE.BoxGeometry(0.68, 0.32, 0.68), goldMat, cx + sx, pFloorY + 5.5, pz + sz);
-      }
-    }
-    // Carved tumpang sari ceiling core between soko guru
-    addMesh(grp, new THREE.BoxGeometry(7.2, 1.1, 7.2), teakDarkMat, cx, pFloorY + 6.1, pz);
-    // 12 middle soko penanggap + 20 outer soko penitih teakwood columns (total 36 columns)
-    const midRing = [-6.8, -2.3, 2.3, 6.8];
-    for (const rx of midRing) {
-      for (const rz of midRing) {
-        if (Math.abs(rx) < 6 && Math.abs(rz) < 6) continue;
-        addMesh(grp, new THREE.CylinderGeometry(0.2, 0.24, 4.6, 8), woodMat, cx + rx, pFloorY + 2.3, pz + rz);
-      }
-    }
-    const outerRing = [-10.0, -6.0, -2.0, 2.0, 6.0, 10.0];
-    for (const rx of outerRing) {
-      for (const rz of outerRing) {
-        if (Math.abs(rx) < 9.5 && Math.abs(rz) < 9.5) continue;
-        addMesh(grp, new THREE.CylinderGeometry(0.16, 0.2, 3.8, 6), woodMat, cx + rx, pFloorY + 1.9, pz + rz);
-      }
-    }
-    // Authentic Banyumasan Joglo Tajug (Masjidan Lawakan) multi-inflection roof:
-    // 1) Broad gently flared lower empyak skirt
-    addMesh(grp, new THREE.ConeGeometry(18.6, 3.1, 4), tileMat, cx, pFloorY + 5.3, pz, 0, Math.PI / 4, 0);
-    // 2) Mid penanggap roof tier
-    addMesh(grp, new THREE.ConeGeometry(12.2, 3.4, 4), tileDarkMat, cx, pFloorY + 7.5, pz, 0, Math.PI / 4, 0);
-    // 3) Steep Tajug brunjung crown + terracotta mustaka finial
-    addMesh(grp, new THREE.ConeGeometry(6.8, 5.4, 4), tileDarkMat, cx, pFloorY + 11.4, pz, 0, Math.PI / 4, 0);
-    addMesh(grp, new THREE.CylinderGeometry(0.16, 0.42, 1.3, 6), goldMat, cx, pFloorY + 14.5, pz);
-
-    // EAST-FACING KUNCUNGAN ENTRANCE CANOPY (1937 verified orientation, projecting East!)
-    const kx = cx + 13.8; // -460.8 (matches w190870205 east projection, clear of Setda)
-    addMesh(grp, new THREE.BoxGeometry(5.6, 0.55, 8.2), creamMat, kx, apronTop + 0.28, pz);
-    for (const dkx of [-2.1, 2.1]) {
-      for (const dkz of [-3.2, 3.2]) {
-        addMesh(grp, new THREE.CylinderGeometry(0.17, 0.21, 3.9, 6), teakDarkMat, kx + dkx, apronTop + 2.45, pz + dkz);
-      }
-    }
-    // Flared East Kuncungan limasan clay-tile canopy roof
-    addMesh(grp, new THREE.ConeGeometry(5.6, 2.3, 4), tileMat, kx, apronTop + 5.45, pz, 0, Math.PI / 4, 0);
-    addMesh(grp, new THREE.BoxGeometry(0.5, 0.4, 3.2), tileDarkMat, kx, apronTop + 6.45, pz);
+    grp.add(buildPendopoSiPanji(cx, apronTop, { creamMat, teakDarkMat, woodMat, tileMat }, addMesh));
 
     // (B) PRINGGITAN (Middle transitional hall, z = -124)
     const prz = -124.0;
@@ -1224,9 +1081,81 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     const grp = new THREE.Group();
     grp.name = 'landmark-rita-supermall';
 
-    // Perimeter paved apron strictly inside w196614979 (inset 0.65 m; clears Jl. Pereng & Jl. Jend. Soedirman!)
+    // Perimeter paved apron strictly inside w196614979 (inset 0.65 m; clears Jl. Brig. Jend. Slamet Riyadi & Jl. Jend. Soedirman!)
     const apron = extrudePolygonMesh(ring, baseY, Math.max(0.8, groundY - baseY), pavingMat, 0.65, 10);
     if (apron) grp.add(apron);
+
+    // Front drop-off driveway & parking apron between Rita north facade & Jl. Jend. Soedirman
+    // (Kept strictly SOUTH of Jl. Jend. Soedirman edge; flush beneath OSM drop-off loop w789736786!)
+    const ritaFrontGrp = new THREE.Group();
+    ritaFrontGrp.name = 'rita-front-dropoff-apron';
+    const ritaAsphaltMat = new THREE.MeshStandardMaterial({
+      map: textures?.asphalt || null,
+      color: textures?.asphalt ? '#757b82' : '#4f555c',
+      roughness: 0.90,
+      polygonOffset: true,
+      polygonOffsetFactor: 0,
+      polygonOffsetUnits: -1,
+    });
+    const ritaLineMat = new THREE.MeshBasicMaterial({ color: '#ecebe4' });
+    const ritaCautionMat = new THREE.MeshStandardMaterial({ color: '#d8a62a', roughness: 0.72 });
+    const ritaPlanterMat = new THREE.MeshStandardMaterial({ color: '#33672b', roughness: 0.92 });
+    const frontApronAng = -Math.atan2(142.9 - 137, -429.5 + 466);
+
+    // West & east paved parking pockets flanking drop-off loop w789736786 (clear of w1140694513/2!)
+    addMesh(ritaFrontGrp, new THREE.BoxGeometry(26.0, 0.14, 11.5), ritaAsphaltMat, -482.5, maxY + 0.05, 130.5, 0, frontApronAng, 0);
+    addMesh(ritaFrontGrp, new THREE.BoxGeometry(24.0, 0.14, 11.5), ritaAsphaltMat, -408.5, maxY + 0.05, 141.5, 0, frontApronAng, 0);
+    // Crisp parking bay markings inside front pockets
+    const rpPos = [];
+    const rpNorm = [];
+    for (let i = 0; i <= 6; i++) {
+      pushAxisBox(rpPos, rpNorm, -492.0 + i * 3.2, maxY + 0.135, 129.0, 0.14, 0.03, 4.8);
+      pushAxisBox(rpPos, rpNorm, -417.0 + i * 3.2, maxY + 0.135, 140.5, 0.14, 0.03, 4.8);
+    }
+    const rpGeo = new THREE.BufferGeometry();
+    rpGeo.setAttribute('position', new THREE.Float32BufferAttribute(rpPos, 3));
+    rpGeo.setAttribute('normal', new THREE.Float32BufferAttribute(rpNorm, 3));
+    ritaFrontGrp.add(new THREE.Mesh(rpGeo, ritaLineMat));
+
+    // Low perimeter stainless/dark-iron bollards & planter curbs along Jl. Jend. Soedirman frontage & west edge
+    // (All bollards clear road centerlines + roadSurfaceWidth/2!)
+    const bolGrp = new THREE.Group();
+    bolGrp.name = 'rita-perimeter-bollards';
+    const blPos = [];
+    const blNorm = [];
+    for (let i = 0; i < 16; i++) {
+      const bx = -494.0 + i * 7.1;
+      const bz = 134.8 + (bx + 494.0) * 0.15;
+      // Leave drop-off loop w789736786 lanes open
+      if (bx > -474.5 && bx < -422.0) continue;
+      if (bx > -392.0 && bx < -383.5) continue;
+      pushAxisBox(blPos, blNorm, bx, maxY + 0.48, bz, 0.22, 0.88, 0.22);
+    }
+    // West side perimeter bollards strictly inside w196614979 setback (x=-529.5..-526)
+    for (let i = 0; i < 7; i++) {
+      pushAxisBox(blPos, blNorm, -528.8 + i * 0.35, maxY + 0.48, 178.0 + i * 6.2, 0.22, 0.88, 0.22);
+    }
+    const blGeo = new THREE.BufferGeometry();
+    blGeo.setAttribute('position', new THREE.Float32BufferAttribute(blPos, 3));
+    blGeo.setAttribute('normal', new THREE.Float32BufferAttribute(blNorm, 3));
+    bolGrp.add(new THREE.Mesh(blGeo, darkIronMat));
+    // Low landscaped planter curbs flanking north entrance drop-off
+    for (const [px, pz, pw] of [[-487.5, 136.5, 8.2], [-435.5, 143.0, 7.6], [-401.5, 147.8, 6.8]]) {
+      addMesh(bolGrp, new THREE.BoxGeometry(pw, 0.46, 1.55), concreteMat, px, maxY + 0.23, pz, 0, frontApronAng, 0);
+      addMesh(bolGrp, new THREE.BoxGeometry(pw - 0.5, 0.38, 1.15), ritaPlanterMat, px, maxY + 0.58, pz, 0, frontApronAng, 0);
+    }
+    ritaFrontGrp.add(bolGrp);
+    grp.add(ritaFrontGrp);
+
+    // Distinct rear loading/service bay apron tucked strictly inside south inset of w196614979
+    // (Open rear street Jl. Brig. Jend. Slamet Riyadi w182797766 remains 100% unobstructed!)
+    const rearGrp = new THREE.Group();
+    rearGrp.name = 'rita-rear-service-apron';
+    addMesh(rearGrp, new THREE.BoxGeometry(26.0, 0.14, 2.2), ritaAsphaltMat, -445.0, groundY + 0.06, 219.6, 0, -0.08, 0);
+    for (let si = -3; si <= 3; si++) {
+      addMesh(rearGrp, new THREE.BoxGeometry(0.28, 0.04, 1.9), ritaCautionMat, -445.0 + si * 3.4, groundY + 0.145, 219.6, 0, -0.08, 0);
+    }
+    grp.add(rearGrp);
 
     // Recessed blue-tone laminated glass curtain wall extruded strictly inside w196614979 inset by 1.95 m!
     const glassCore = extrudePolygonMesh(ring, groundY, mallH, blueGlassMat, 1.95, 16);
@@ -1455,7 +1384,12 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     grp.add(entrance);
 
     // --- Badan silinder putih ramping berpanel horizontal ---
-    addMesh(grp, new THREE.CylinderGeometry(4.7, 5.6, 68, 24), brightWhiteMat, 0, 49, 0);
+    const shaft = new THREE.CylinderGeometry(4.7, 5.6, 68, 24);
+    const panels = brightWhiteMat.clone();
+    panels.map = textures?.roofDeckNeutral || null;
+    const uv = shaft.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 5.5);
+    addMesh(grp, shaft, panels, 0, 49, 0);
     for (let i = 0; i < 11; i++) {
       const ry = 18 + i * 6.2;
       const rr = 5.6 - (ry - 15) * (0.9 / 68) + 0.07;
@@ -1520,7 +1454,142 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
       addMesh(grp, new THREE.TorusGeometry(rr, 0.10, 5, 28), concreteMat, 0, ry, 0, Math.PI / 2, 0, 0);
     }
 
+    // --- Complete 1-compound surroundings (clearing Jl. Bung Karno w997599875, w1154995806, ov_c052a120d5) ---
+    const compFenceRedMat = new THREE.MeshStandardMaterial({ color: '#b82a2a', roughness: 0.62 });
+    const compGrp = new THREE.Group();
+    compGrp.name = 'menara-teratai-compound';
+    // Base park ground lawn covering full rectangular parcel (lx: -73.5..+60.5, lz: -66.0..+84.0)
+    addMesh(compGrp, new THREE.BoxGeometry(134.0, 0.55, 150.0), grassMat, -6.5, 0.02, 9.0);
+
+    // 4 radial paved pedestrian walkways bridging outer gates/parking to the 54 m circular plaza
+    const walkGrp = new THREE.Group();
+    walkGrp.name = 'menara-teratai-radial-walkways';
+    addMesh(walkGrp, new THREE.BoxGeometry(22.0, 0.36, 9.5), plazaGreyMat, -62.5, 0.32, 0);   // West from main gate
+    addMesh(walkGrp, new THREE.BoxGeometry(11.0, 0.36, 9.5), plazaGreyMat, 55.5, 0.32, 0);    // East to garden
+    addMesh(walkGrp, new THREE.BoxGeometry(9.5, 0.36, 14.0), plazaGreyMat, 0, 0.32, -59.0);   // North from service gate
+    addMesh(walkGrp, new THREE.BoxGeometry(11.0, 0.36, 12.0), plazaGreyMat, 0, 0.32, 56.5);   // South to parking lot
+    compGrp.add(walkGrp);
+
+    // Continuous perimeter fence with concrete pillars & wrought-iron rails wrapping all 4 sides
+    const tfPlinthPos = [];
+    const tfPlinthNorm = [];
+    const tfPillarPos = [];
+    const tfPillarNorm = [];
+    const tfRailPos = [];
+    const tfRailNorm = [];
+    const addTerataiFence = (x0, z0, x1, z1) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      if (len < 1.5) return;
+      const alongX = Math.abs(dx) >= Math.abs(dz);
+      const count = Math.max(1, Math.round(len / 8.5));
+      for (let i = 0; i < count; i++) {
+        const ax = x0 + dx * (i / count), az = z0 + dz * (i / count);
+        const bx = x0 + dx * ((i + 1) / count), bz = z0 + dz * ((i + 1) / count);
+        const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+        const bLen = Math.hypot(bx - ax, bz - az);
+        pushAxisBox(tfPlinthPos, tfPlinthNorm, mx, 0.55, mz, alongX ? bLen : 0.45, 0.65, alongX ? 0.45 : bLen);
+        pushAxisBox(tfRailPos, tfRailNorm, mx, 1.35, mz, alongX ? bLen - 0.6 : 0.12, 0.1, alongX ? 0.12 : bLen - 0.6);
+        pushAxisBox(tfRailPos, tfRailNorm, mx, 1.98, mz, alongX ? bLen - 0.6 : 0.12, 0.1, alongX ? 0.12 : bLen - 0.6);
+        const bars = Math.max(2, Math.floor((bLen - 1.2) / 1.1));
+        for (let k = 1; k < bars; k++) {
+          const tk = k / bars;
+          pushAxisBox(tfRailPos, tfRailNorm, ax + (bx - ax) * tk, 1.42, az + (bz - az) * tk, 0.08, 1.15, 0.08);
+        }
+        pushAxisBox(tfPillarPos, tfPillarNorm, ax, 1.25, az, 0.85, 2.35, 0.85);
+      }
+      pushAxisBox(tfPillarPos, tfPillarNorm, x1, 1.25, z1, 0.85, 2.35, 0.85);
+    };
+    // West frontage along Jl. Bung Karno (gate opening at lz in [-10, +10])
+    addTerataiFence(-73.5, -66.0, -73.5, -10.0);
+    addTerataiFence(-73.5, 10.0, -73.5, 84.0);
+    // North edge clearing w1154995806 (pedestrian gate opening at lx in [-6, +6])
+    addTerataiFence(-73.5, -66.0, -6.0, -66.0);
+
+    // East edge clearing ov_c052a120d5
+    addTerataiFence(60.5, 32, 60.5, 84.0);
+    // South edge framing parking lot & retention basin
+    addTerataiFence(-73.5, 84.0, 60.5, 84.0);
+
+    const tFenceGrp = new THREE.Group();
+    tFenceGrp.name = 'menara-teratai-perimeter-fence';
+    for (const [pa, na, ma] of [
+      [tfPlinthPos, tfPlinthNorm, concreteMat],
+      [tfPillarPos, tfPillarNorm, whiteMat],
+      [tfRailPos, tfRailNorm, darkIronMat],
+    ]) {
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3));
+      fg.setAttribute('normal', new THREE.Float32BufferAttribute(na, 3));
+      const fm = new THREE.Mesh(fg, ma);
+      fm.castShadow = true;
+      fm.receiveShadow = true;
+      tFenceGrp.add(fm);
+    }
+    compGrp.add(tFenceGrp);
+
+    // Main West Gate + 3D signage + Ticket/Guard Booth facing Jl. Bung Karno
+    const westGate = new THREE.Group();
+    westGate.name = 'menara-teratai-main-gate';
+    westGate.position.set(-73.5, 0.25, 0);
+    westGate.rotation.y = -Math.PI * 0.5; // local +Z faces WEST toward Jl. Bung Karno
+    addMesh(westGate, new THREE.BoxGeometry(2.2, 6.2, 2.2), brightWhiteMat, -9.2, 3.1, 0);
+    addMesh(westGate, new THREE.BoxGeometry(2.2, 6.2, 2.2), brightWhiteMat, 9.2, 3.1, 0);
+    addMesh(westGate, new THREE.BoxGeometry(0.65, 6.8, 2.5), compFenceRedMat, -9.8, 3.4, 0);
+    addMesh(westGate, new THREE.BoxGeometry(0.65, 6.8, 2.5), compFenceRedMat, 9.8, 3.4, 0);
+    addMesh(westGate, new THREE.BoxGeometry(21.2, 1.8, 1.75), brightWhiteMat, 0, 5.8, 0);
+    addMesh(westGate, new THREE.BoxGeometry(21.8, 0.42, 2.1), compFenceRedMat, 0, 6.85, 0);
+    const gateSign = make3DChannelSign('MENARA TERATAI', 0.62, 0.18, signGlowWhiteMat, compFenceRedMat);
+    gateSign.position.set(0, 5.35, 0.95);
+    westGate.add(gateSign);
+    compGrp.add(westGate);
+
+    // Guard / ticket booth beside main west entrance
+    const booth = new THREE.Group();
+    booth.name = 'menara-teratai-ticket-booth';
+    booth.position.set(-69.5, 0.25, 13.0);
+    addMesh(booth, new THREE.BoxGeometry(3.4, 2.8, 3.0), brightWhiteMat, 0, 1.4, 0);
+    addMesh(booth, new THREE.BoxGeometry(2.4, 1.0, 0.3), darkRecessMat, 0, 1.6, -1.42);
+    addMesh(booth, new THREE.BoxGeometry(0.3, 1.0, 2.0), darkRecessMat, -1.62, 1.6, 0);
+    addMesh(booth, new THREE.BoxGeometry(4.0, 0.32, 3.6), compFenceRedMat, 0, 2.95, 0);
+    compGrp.add(booth);
+
+    // Outer landscaped corner shade trees & promenade lamps framing circular plaza
+    const tTreeRng = mulberry32(hashString('menara-teratai-trees-v1'));
+    const tTrunkMat = new THREE.MeshStandardMaterial({ color: '#4d3726', roughness: 0.94 });
+    const tLeafMat = new THREE.MeshStandardMaterial({ color: '#2b6729', roughness: 0.86 });
+    const tLeafHiMat = new THREE.MeshStandardMaterial({ color: '#3b7b35', roughness: 0.85 });
+    const outerTrees = [
+      [-60, -56], [-42, -58], [-22, -59],
+      [53, -24], [53, 24], [52, 46], [-58, -44], [-58, -24], [-60, 48],
+    ];
+    for (const [tx, tz] of outerTrees) {
+      const sc = 0.85 + tTreeRng() * 0.42;
+      addMesh(compGrp, new THREE.CylinderGeometry(0.24 * sc, 0.38 * sc, 4.4 * sc, 6), tTrunkMat, tx, 2.2 * sc, tz);
+      const c1 = addMesh(compGrp, new THREE.IcosahedronGeometry(3.2 * sc, 1), tLeafMat, tx, 5.4 * sc, tz);
+      c1.scale.set(1.12, 0.66, 1.05);
+      const c2 = addMesh(compGrp, new THREE.IcosahedronGeometry(2.3 * sc, 1), tLeafHiMat, tx + 1.0 * sc, 4.7 * sc, tz - 0.8 * sc);
+      c2.scale.set(1.04, 0.62, 1.0);
+    }
+    for (const [lx, lz] of [[-58, -8], [-58, 8], [-12, -58], [12, -58], [-12, 54], [12, 54], [54, -8], [54, 8]]) {
+      const lamp = makeOrnateLamp(darkIronMat, lampGlowMat);
+      lamp.position.set(lx, 0.42, lz);
+      compGrp.add(lamp);
+    }
+
+    grp.add(compGrp);
+    plazaPinkMat.map = plazaGreyMat.map = textures?.paving || null;
+    plazaPinkMat.color.set('#ffb4a5');
+    plazaGreyMat.color.set('#d4d5db');
+    grp.traverse(obj => {
+      if (![plazaPinkMat, plazaGreyMat, grassMat].includes(obj.material)) return;
+      const { position, uv } = obj.geometry.attributes;
+      const span = obj.material === grassMat ? 16 : 6;
+      for (let i=0;i<uv.count;i++) uv.setXY(i,position.getX(i)/span,position.getZ(i)/span);
+    });
     grp.position.set(cx, y, cz);
+    buildSekitarTeratai(grp, sampler, make3DChannelSign, () => makeOrnateLamp(darkIronMat, lampGlowMat), textures);
     root.add(grp);
   }
 
@@ -1892,13 +1961,120 @@ export function buildAlunAlunLandmarks(bespokeShapes, sampler, textures) {
     root.add(grp);
   }
 
+  // =========================================================================
+  // 5B. JEMBATAN IR. SOEKARNO (OSM w997599878, Jalan Bung Karno over Kali Kranji)
+  //     Exact OSM segment: [-294.1, 707.1] -> [-292.0, 726.3] (len 19.315 m).
+  //     Iconic semicircular white steel arch ribs (R = 8.6 m, overhead clearance
+  //     >= 7.2 m over full 8.5 m carriageway!) + longitudinal ties + crisp side
+  //     railings + concrete abutments + dusk/night LED arch accent lighting.
+  //     (Official rib count/exact dimensions not published -> documented UNKNOWN.)
+  // =========================================================================
+  {
+    const ax = -294.1, az = 707.1;
+    const bx = -292.0, bz = 726.3;
+    const midX = (ax + bx) * 0.5;
+    const midZ = (az + bz) * 0.5;
+    const spanLen = Math.hypot(bx - ax, bz - az); // 19.315 m
+    const yaw = Math.atan2(bx - ax, bz - az);     // ~0.1089 rad
+    const deckY = Math.max(
+      sampler.getTerrainHeight(ax, az),
+      sampler.getTerrainHeight(midX, midZ),
+      sampler.getTerrainHeight(bx, bz)
+    ) + 0.34;
+
+    const brGrp = new THREE.Group();
+    brGrp.name = 'landmark-jembatan-ir-soekarno';
+    brGrp.position.set(midX, deckY, midZ);
+    brGrp.rotation.y = yaw;
+
+    const archRadius = 8.6;
+    const archTube = 0.11;
+    const ribZs = [-8.4, -5.6, -2.8, 0, 2.8, 5.6, 8.4];
+    const archSteelMat = new THREE.MeshStandardMaterial({ color: '#f7f9fc', roughness: 0.34, metalness: 0.28 });
+    const abutmentMat = new THREE.MeshStandardMaterial({ map: textures?.roofDeckNeutral || null, color: '#dbd8d0', roughness: 0.88 });
+    const deckEdgeMat = new THREE.MeshStandardMaterial({ map: textures?.roofDeckNeutral || null, color: '#faf8f1', roughness: 0.82 });
+
+    // Kenaikan visual hanya untuk rangka, pengikat dan LED. Dek tetap di elevasi OSM.
+    const frame = new THREE.Group();
+    frame.name = 'soekarno-arch-frame';
+    frame.scale.y = 1.14;
+    brGrp.add(frame);
+    const ribGeo = new THREE.TorusGeometry(archRadius, archTube, 10, 36, Math.PI);
+    const ledGeo = new THREE.TorusGeometry(archRadius - archTube - 0.04, 0.065, 6, 32, Math.PI);
+    for (const rz of ribZs) {
+      const rib = addMesh(frame, ribGeo, archSteelMat, 0, 0, rz, 0, 0, 0, 'soekarno-arch-rib');
+      rib.castShadow = true;
+      for (const angle of [0, Math.PI - 0.57]) {
+        addMesh(frame, new THREE.TorusGeometry(archRadius, 0.36, 10, 12, 0.57), archSteelMat, 0, 0, rz, 0, 0, angle);
+      }
+      addMesh(frame, new THREE.TorusGeometry(archRadius + 0.26, 0.052, 6, 36, Math.PI), archSteelMat, 0, 0, rz);
+      const led = new THREE.Mesh(ledGeo, soekarnoArchGlowMat);
+      led.position.set(0, 0, rz);
+      led.name = 'soekarno-arch-led';
+      frame.add(led);
+    }
+
+    // Lampiran 10–11: kisi tipis di atas kaki putih yang lebih tebal.
+    const tieSpan = spanLen - 1.4;
+    for (const deg of [-75,-60,-45,-30,-15,0,15,30,45,60,75]) {
+      const rad = (deg * Math.PI) / 180;
+      const tx = Math.sin(rad) * archRadius;
+      const ty = Math.cos(rad) * archRadius;
+      addMesh(frame, new THREE.CylinderGeometry(0.052, 0.052, tieSpan, 8), archSteelMat, tx, ty, 0, Math.PI / 2, 0, 0);
+    }
+    for (const side of [-1, 1]) {
+      // Base tie beam & concrete foundation plinth sitting outside sidewalk edges (|x| = 8.6 m)
+      addMesh(brGrp, new THREE.BoxGeometry(0.95, 0.85, spanLen + 1.8), deckEdgeMat, side * archRadius, 0.22, 0);
+      // Reinforced concrete pier pedestal & wingwall descending cleanly below Kali Kranji bed
+      addMesh(brGrp, new THREE.BoxGeometry(1.65, 3.0, spanLen + 2.6), abutmentMat, side * archRadius, -1.5, 0);
+      for (const ez of [-1, 1]) {
+        addMesh(brGrp, new THREE.BoxGeometry(2.1, 2.8, 1.8), abutmentMat, side * archRadius, -1.1, ez * (spanLen * 0.5 + 0.6));
+        addMesh(brGrp, new THREE.BoxGeometry(1.4, 0.9, 1.4), archSteelMat, side * archRadius, 0.55, ez * (spanLen * 0.5 + 0.4));
+      }
+    }
+
+    // Crisp pedestrian side railings strictly outside the 8.5 m carriageway (|x| = 5.85 m)
+    const railPos = [];
+    const railNorm = [];
+    for (const side of [-1, 1]) {
+      const rx = side * 5.85;
+      pushAxisBox(railPos, railNorm, rx, 1.08, 0, 0.10, 0.10, spanLen + 1.4);
+      pushAxisBox(railPos, railNorm, rx, 0.62, 0, 0.08, 0.08, spanLen + 1.4);
+      for (let pz = -9.6; pz <= 9.61; pz += 2.4) {
+        pushAxisBox(railPos, railNorm, rx, 0.56, pz, 0.10, 1.12, 0.10);
+      }
+      // Subtle concrete curb edging sidewalk
+      pushAxisBox(railPos, railNorm, side * 5.65, 0.12, 0, 0.45, 0.24, spanLen + 1.4);
+    }
+    const brRailGeo = new THREE.BufferGeometry();
+    brRailGeo.setAttribute('position', new THREE.Float32BufferAttribute(railPos, 3));
+    brRailGeo.setAttribute('normal', new THREE.Float32BufferAttribute(railNorm, 3));
+    const brRailMesh = new THREE.Mesh(brRailGeo, darkIronMat);
+    brRailMesh.name = 'soekarno-side-railings';
+    brRailMesh.castShadow = true;
+    brGrp.add(brRailMesh);
+
+    // Subtle 3D bridge plaque on south-west approach pier
+    const plaque = make3DChannelSign('JEMBATAN IR. SOEKARNO', 0.24, 0.06, signGlowWhiteMat, slateMat);
+    plaque.position.set(-archRadius, 1.15, spanLen * 0.5 + 1.12);
+    brGrp.add(plaque);
+
+    brGrp.userData.osmBridgeId = 'w997599878';
+    brGrp.userData.archRadius = archRadius;
+    brGrp.userData.archTube = archTube;
+    brGrp.userData.spanLength = spanLen;
+    brGrp.userData.minCarriagewayClearance = frame.scale.y * (Math.sqrt(archRadius * archRadius - 4.25 * 4.25) - archTube);
+    root.add(brGrp);
+  }
+
   function setDuskGlow(intensity) {
     const t = Math.max(0, Math.min(1, intensity || 0));
     lotusPetalMat.emissiveIntensity = 0.08 + t * 0.82;
     lampGlowMat.emissiveIntensity = 0.18 + t * 1.15;
-    videotronMat.emissiveIntensity = 0.35 + t * 0.9;
+    videotronMat.emissiveIntensity = t * 0.9;
     signGlowWhiteMat.emissiveIntensity = 0.12 + t * 0.55;
     signGoldMat.emissiveIntensity = 0.1 + t * 0.45;
+    soekarnoArchGlowMat.emissiveIntensity = 0.05 + t * 1.05;
   }
 
   return { group: root, setDuskGlow };

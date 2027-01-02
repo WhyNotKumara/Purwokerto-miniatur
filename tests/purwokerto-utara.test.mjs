@@ -160,3 +160,92 @@ test('UIN Saizu Kampus 1 assemblies keep zero at-grade road overlap', async () =
   });
   assert.equal(hits.length, 0, `UIN Saizu road overlaps: ${JSON.stringify(hits.slice(0, 6))}`);
 });
+
+function orientedBoxRing(geo, m) {
+  const p = geo.parameters;
+  if (geo.type === 'BoxGeometry' && p) {
+    const hw = p.width / 2;
+    const hd = p.depth / 2;
+    const e = m.elements;
+    const pt = (x, z) => [x * e[0] + z * e[8] + e[12], x * e[2] + z * e[10] + e[14]];
+    return [...pt(-hw, -hd), ...pt(hw, -hd), ...pt(hw, hd), ...pt(-hw, hd)];
+  }
+  const pos = geo.getAttribute('position');
+  const e = m.elements;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i) * e[0] + pos.getY(i) * e[4] + pos.getZ(i) * e[8] + e[12];
+    const vz = pos.getX(i) * e[2] + pos.getY(i) * e[6] + pos.getZ(i) * e[10] + e[14];
+    if (vx < x0) x0 = vx; if (vx > x1) x1 = vx;
+    if (vz < z0) z0 = vz; if (vz > z1) z1 = vz;
+  }
+  return [x0, z0, x1, z0, x1, z1, x0, z1];
+}
+
+function findCompoundRoadOverlaps(root, groupNames, roadList) {
+  root.updateMatrixWorld(true);
+  const roads = roadList.filter((r) => !r.underground).map((r) => ({ ...r, kind: 'road', width: roadSurfaceWidth(r) }));
+  const hits = [];
+  for (const name of groupNames) {
+    const grp = root.getObjectByName(name);
+    assert.ok(grp, `missing compound group ${name}`);
+    grp.traverse((m) => {
+      if (!m.isMesh || (m.isInstancedMesh && m.count > 25)) return;
+      if (m.isInstancedMesh) {
+        const tmp = m.matrixWorld.clone();
+        const base = m.matrixWorld.clone();
+        for (let k = 0; k < m.count; k++) {
+          m.getMatrixAt(k, tmp);
+          const wm = base.clone().multiply(tmp);
+          const res = auditPlacements([{ id: name, r: orientedBoxRing(m.geometry, wm) }], roads)[0];
+          if (res.atGrade.road > 0.01) hits.push({ name, inst: k, area: +res.atGrade.road.toFixed(2), roads: res.hits.map((h) => h.id) });
+        }
+      } else {
+        const res = auditPlacements([{ id: name, r: orientedBoxRing(m.geometry, m.matrixWorld) }], roads)[0];
+        if (res.atGrade.road > 0.01) hits.push({ name, area: +res.atGrade.road.toFixed(2), roads: res.hits.map((h) => h.id) });
+      }
+    });
+  }
+  return hits;
+}
+
+test('UNSOED complete compounds include perimeter fences, guardhouses, parking bays, and stadium markings with zero road overlap', async () => {
+  const { buildUnsoedGrendeng } = await import('../src/world/landmarks/outer-landmarks.js');
+  const root = buildUnsoedGrendeng(district, { getTerrainHeight: () => 0 }, {});
+  const names = [
+    'unsoed-rektorat-fence',
+    'unsoed-graha-wall',
+    'unsoed-fisip-fence',
+    'unsoed-soeparno-fence',
+    'pos-jaga-gerbang-barat-unsoed',
+    'pos-jaga-gerbang-timur-unsoed',
+    'parkir-rektorat-unsoed',
+    'jalur-rektorat-taman-soedirman',
+    'jalur-rektorat-utara-plaza',
+    'parkir-graha-widyatama',
+    'graha-widyatama-sliding-gate',
+    'parkir-fisip-unsoed',
+    'pelataran-masjid-fatimatuzzahra',
+    'pagar-masjid-fatimatuzzahra',
+    'parkir-pkm-unsoed',
+    'parkir-fapet-unsoed',
+    'parkir-fmipa-unsoed',
+    'stadion-soesilo-lapangan',
+    'pagar-stadion-soesilo',
+  ];
+  const hits = findCompoundRoadOverlaps(root, names, district.roads);
+  assert.equal(hits.length, 0, `UNSOED compound road overlaps: ${JSON.stringify(hits)}`);
+});
+
+test('UIN Saizu Kampus 1 complete compound includes perimeter fence, guardhouse, open-book canopy, and courtyard plaza with zero road overlap', async () => {
+  const { buildUinSaizuPurwokerto } = await import('../src/world/landmarks/outer-landmarks.js');
+  const root = buildUinSaizuPurwokerto(district, { getTerrainHeight: () => 0 }, {});
+  const names = [
+    'uin-saizu-perimeter-fence',
+    'uin-saizu-guardhouse',
+    'uin-saizu-courtyard-plaza',
+    'uin-saizu-perpustakaan-canopy',
+  ];
+  const hits = findCompoundRoadOverlaps(root, names, district.roads);
+  assert.equal(hits.length, 0, `UIN Saizu compound road overlaps: ${JSON.stringify(hits)}`);
+});

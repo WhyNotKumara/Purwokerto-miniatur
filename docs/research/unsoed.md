@@ -45,3 +45,14 @@ Inspeksi 26 Desember 2026. Foto primer adalah 13 berkas dan `00-readme.md` di `b
 Data Utara: 20.077 bangunan (15.475 OSM + 4.602 tambahan Overture), 1.172 segmen jalan/gang, 29 fitur air, 19 jembatan OSM, dan empat penyeberangan air UNKNOWN. Graha diganti satu banding satu pada render tanpa memotong inventaris.
 
 Bukti Mode Cerah: [Rektorat dan parkir](../screenshots/b3-pwt-utara-rektorat-unsoed.png), [gerbang grazing](../screenshots/b3-pwt-utara-gerbang-grazing.png), [atap Graha](../screenshots/b3-pwt-utara-graha-atap.png), [denah stadion](../screenshots/b3-pwt-utara-stadion-denah.png), dan [Soeparno](../screenshots/b3-pwt-utara-soeparno-fakultas.png). Gambar diperiksa untuk arah jalan, warna dan bentuk gerbang, atap bertingkat, lintasan yang terbuka, serta hubungan pagar dan bangunan terhadap jalan. Identifikasi detail kecil tetap mengacu pada foto primer.
+
+## Pembaruan Kompleks 1-Persil (28 Desember 2026 — Pagar Keliling, Parkir, Pos Jaga & Stadion)
+
+Menindaklanjuti audit foto primer `bahan/kampus-ump-unsoed/unsoed-grendeng/` (`#01`–`#13`, warna Gerbang Barat `#05` Mei 2026 diprioritaskan di atas `#13` Feb 2024):
+- **Rektorat & Taman Patung Soedirman:** `unsoed-rektorat-fence` (pagar merah-putih berdasar beton krem dengan pilar) sepanjang HR Bunyamin & sisi selatan/timur (bukaan `w190030594` & `w190030882` tetap terbuka), `pos-jaga-gerbang-barat-unsoed`, pelataran parkir bergaris putih (`parkir-rektorat-unsoed`), serta jalur pejalan kaki `jalur-rektorat-taman-soedirman` / `jalur-rektorat-utara-plaza` (terpisah bersih melintasi `w190030594`).
+- **Graha Widyatama (`#06`/`#07` Mei 2026):** `unsoed-graha-wall` (dinding batu gelap berpilar *dusty-pink* sepanjang HR Bunyamin, utara, dan timur — bebas dari `w926541917` & `w292266188`), daun gerbang geser besi `graha-widyatama-sliding-gate`, serta pelataran parkir `parkir-graha-widyatama`.
+- **FISIP (`#08`):** `unsoed-fisip-fence` dengan bukaan akses `w926539596`/`w926539595`/`w1250439368` dan pelataran parkir dalam `parkir-fisip-unsoed`.
+- **Masjid Fatimatuzzahra (`w219612469`):** pelataran paving `pelataran-masjid-fatimatuzzahra` dan pagar keliling putih-biru `pagar-masjid-fatimatuzzahra`.
+- **Jl. Dr. Soeparno (PKM, Fapet, FMIPA, FIB; `#09`–`#12`):** `unsoed-soeparno-fence`, `pos-jaga-gerbang-timur-unsoed` di sisi Gerbang Timur Karangwangkal (`w1251105140`), serta apron parkir bermarka putih (`parkir-pkm-unsoed`, `parkir-fapet-unsoed`, `parkir-fmipa-unsoed`).
+- **Stadion Gelora Soesilo Soedarman (`#01`):** marka lapangan sepak bola putih + dua gawang 3D (`stadion-soesilo-lapangan`) dan pagar keliling `pagar-stadion-soesilo` di luar cincin `w194859295`.
+- **Verifikasi nol tumpang tindih jalan:** `0` benturan *at-grade* kotak berorientasi terhadap seluruh segmen jalan OSM aktif `purwokerto-utara.json`. Detail belakang pagar, pola parkir mikro di luar foto primer, dan kondisi cat 2026 Gerbang Timur tetap **`UNKNOWN`**.

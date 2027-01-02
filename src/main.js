@@ -1,3 +1,4 @@
+import { buildGerilyaJunction, GERILYA_BRIDGE_ID, GERILYA_WATER } from './world/landmarks/jembatan-gerilya-soedirman.js';
 import { clipNetwork } from './core/clip-network.js';
 import * as THREE from 'three';
 import {
@@ -8,14 +9,18 @@ import {
   isDistrictActive,
 } from './config.js';
 import { createTerrainSampler } from './core/terrain-sampler.js';
+import { createChunkColdStore } from './core/geometry-cold-store.js';
+import { createDistrictPrepClient } from './core/district-worker-client.js';
 import { createEngine } from './engine/renderer.js';
 import { createTiltShiftController } from './post/tilt-shift.js';
 import { createHud } from './ui/hud.js';
 import { createProceduralTextures } from './world/building-kit.js';
 import { buildBaseSpineGroup, buildDistrictLayer } from './world/district-builder.js';
+import { batchStaticLandmarkGroup } from './world/landmark-batcher.js';
 import { isUpgradedBriRoad, umpApproaches } from './core/road-profile.js';
 import { buildAlunAlunLandmarks, buildPurwokertoTimurLandmarks } from './world/landmarks/alun-alun-landmarks.js';
 import { buildPurwokertoBaratLandmarks } from './world/landmarks/purwokerto-barat-landmarks.js';
+import { mountUnderpassBundaranLandmark } from './world/landmarks/underpass-bundaran-landmarks.js';
 import { buildOuterLandmarks } from './world/landmarks/outer-landmarks.js';
 import { buildPilotStreetscape } from './world/pilot-streetscape.js';
 import { buildMiniatureClouds } from './world/clouds-miniature.js';
@@ -127,6 +132,10 @@ function computePresetCamera(presetId, sampler, bounds) {
     case 'dukuhwaluh':
       // 47 deg ESE oblique framing Kampus I UMP, Tower 10 Lantai & Masjid K.H. Ahmad Dahlan
       return makeObliquePreset([4232, umpY + 18, -1123], 62, 47, 140, true);
+    case 'uin':
+      return makeObliquePreset([-355, sampler.getTerrainHeight(-355, -1516) + 8, -1516], -55, 48, 142, true);
+    case 'abiyasa':
+      return makeObliquePreset([-340, sampler.getTerrainHeight(-340, -859) + 9, -859], 22, 50, 145, true);
     case 'unsoed':
       // 46 deg WSW oblique framing Rektorat Unsoed & koridor Jl. HR Bunyamin
       return makeObliquePreset([1226, unsoedY + 6, -2157], -62, 46, 135, true);
@@ -188,6 +197,8 @@ async function boot() {
   let cloudRig = null;
   const districtRigs = new Map();
   const districtVisible = new Map();
+  const coldStore = createChunkColdStore({ maxResidentChunks: 24, evictRadiusM: 2400 });
+  const prepClient = createDistrictPrepClient();
   let totalBuildings = 0;
   let totalTrees = 0;
   let livePlaying = false;
@@ -224,22 +235,27 @@ async function boot() {
   const textures = createProceduralTextures(maxAniso);
   sampler = createTerrainSampler(terrainData, ELEVATION_SCALE);
   const riverRig = buildRiverChannels(worldIndex.spine?.waterways || [], sampler, textures,
-    DEFAULT_VISUAL_MODE, worldIndex.spine?.riverAreas || []);
+    DEFAULT_VISUAL_MODE, [...(worldIndex.spine?.riverAreas || []), GERILYA_WATER]);
   const bridges = worldIndex.spine?.bridges || [];
   terrainRig = buildTerrainGroup(terrainData, worldIndex, sampler, DEFAULT_VISUAL_MODE, riverRig.cuts, maxAniso);
   engine.scene.add(terrainRig.group);
-  engine.scene.add(riverRig.group, buildRiverBridges(bridges, sampler));
+  engine.scene.add(riverRig.group, buildRiverBridges(bridges.filter(b => b.id !== GERILYA_BRIDGE_ID), sampler));
+  const gerilyaJunction = buildGerilyaJunction(sampler,textures);
+  batchStaticLandmarkGroup(gerilyaJunction, { namePrefix: 'gerilya-soedirman' });
+  engine.scene.add(gerilyaJunction);
 
   spineRig = buildBaseSpineGroup(worldIndex, sampler, textures, DEFAULT_VISUAL_MODE);
   engine.scene.add(spineRig.group);
 
   setProgress(34, 'Membangun landmark Tier A (Alun-alun, Rita, Unsoed, UMP)...');
   landmarkRig = buildAlunAlunLandmarks(bespokeShapes, sampler, textures);
+  batchStaticLandmarkGroup(landmarkRig.group, { namePrefix: 'alun-alun' });
   engine.scene.add(landmarkRig.group);
 
   outerLandmarkRig = buildOuterLandmarks(bespokeShapes, sampler, textures, {
     includeBaturraden: isDistrictActive('baturraden'),
   });
+  batchStaticLandmarkGroup(outerLandmarkRig.group, { namePrefix: 'outer' });
   engine.scene.add(outerLandmarkRig.group);
 
   // Default hero camera: Alun-alun Purwokerto 48 deg orthographic miniature diorama
@@ -418,6 +434,7 @@ async function boot() {
       totalVehicles: pilotStreetRig ? pilotStreetRig.vehicleCount : 0,
       totalPedestrians: pilotStreetRig ? pilotStreetRig.pedestrianCount : 0,
       loadedDistricts: [...districtRigs.keys()],
+      coldStore: coldStore.getStats(),
     }),
     getLoadedDistricts: () => [...districtRigs.keys()],
     getWorldInfo: () => ({
@@ -438,7 +455,9 @@ async function boot() {
       applyTimeEffects(engine.setTimeHour(nextH));
     }
     if (pilotStreetRig && pilotStreetRig.group.visible) {
-      pilotStreetRig.updateVehicles((now - startNow) * 0.001);
+      const seconds = (now - startNow) * 0.001;
+      pilotStreetRig.updateVehicles(seconds);
+      districtRigs.get('dukuhwaluh')?.updateSignals?.(seconds);
     }
     if (cloudRig) {
       cloudRig.update(
@@ -479,7 +498,7 @@ async function boot() {
 
   const arterialRoads = [];
   const railLines = [];
-  let loadedUrbanCount = 0;
+  let umpRoads = [];
 
   for (let i = 0; i < orderedDistricts.length; i++) {
     const d = orderedDistricts[i];
@@ -488,12 +507,18 @@ async function boot() {
 
     const res = await fetch(d.file);
     if (!res.ok) continue;
-    const rawPayload = await res.json();
-    const payload = clipNetwork(rawPayload, worldIndex._activeBounds);
+    const ab = await res.arrayBuffer();
+    const payload = await prepClient.prepareDistrict(ab, worldIndex._activeBounds);
 
-    if (d.slug === 'dukuhwaluh') payload.roads = payload.roads.concat(umpApproaches(worldIndex.spine.roads));
+    if (d.slug === 'dukuhwaluh') {
+      payload.roads = payload.roads.concat(umpApproaches(worldIndex.spine.roads));
+      umpRoads = payload.roads;
+    }
     terrainRig.stampDistrictData(payload);
-    const rig = buildDistrictLayer(payload, sampler, textures, engine.getVisualMode());
+    const rig = buildDistrictLayer(payload, sampler, textures, engine.getVisualMode(), {
+      coldStore,
+      batchLandmarks: true,
+    });
     rig.group.visible = districtVisible.get(d.slug) !== false;
     rig.updateLod(engine.getControls().target, showFacades());
     engine.scene.add(rig.group);
@@ -501,12 +526,15 @@ async function boot() {
 
     if (d.slug === 'purwokerto-timur' && !pwtTimurLandmarkRig) {
       pwtTimurLandmarkRig = buildPurwokertoTimurLandmarks(payload, sampler, textures);
+      batchStaticLandmarkGroup(pwtTimurLandmarkRig.group, { namePrefix: 'pwt-timur' });
       pwtTimurLandmarkRig.group.visible = districtVisible.get(d.slug) !== false;
       pwtTimurLandmarkRig.setDuskGlow(lastNightAmt);
       engine.scene.add(pwtTimurLandmarkRig.group);
     }
     if (d.slug === 'purwokerto-barat' && !pwtBaratLandmarkRig) {
       pwtBaratLandmarkRig = buildPurwokertoBaratLandmarks(bespokeShapes, payload, sampler, textures);
+      mountUnderpassBundaranLandmark(pwtBaratLandmarkRig, payload, sampler, textures);
+      batchStaticLandmarkGroup(pwtBaratLandmarkRig.group, { namePrefix: 'pwt-barat' });
       pwtBaratLandmarkRig.group.visible = districtVisible.get(d.slug) !== false;
       pwtBaratLandmarkRig.setDuskGlow(lastNightAmt);
       engine.scene.add(pwtBaratLandmarkRig.group);
@@ -537,25 +565,16 @@ async function boot() {
       if (Array.isArray(payload.rails)) {
         for (const rl of payload.rails) railLines.push(rl);
       }
-      loadedUrbanCount += 1;
-      if (loadedUrbanCount === URBAN_CORE_SLUGS.size && !pilotStreetRig) {
-        pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges, maxAniso);
-        pilotStreetRig.group.visible = currentPreset !== 'overview';
-        pilotStreetRig.setDuskGlow?.(lastNightAmt);
-        engine.scene.add(pilotStreetRig.group);
-      }
     }
 
     await sleep(HARDWARE_PROFILE.progressiveDelayMs);
   }
+  prepClient.dispose();
 
-  // Fallback if fewer than 4 urban districts existed in world-index.json
-  if (!pilotStreetRig) {
-    pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges, maxAniso);
-    pilotStreetRig.group.visible = currentPreset !== 'overview';
-    pilotStreetRig.setDuskGlow?.(lastNightAmt);
-    engine.scene.add(pilotStreetRig.group);
-  }
+  pilotStreetRig = buildPilotStreetscape(arterialRoads, railLines, sampler, bridges, maxAniso, umpRoads);
+  pilotStreetRig.group.visible = currentPreset !== 'overview';
+  pilotStreetRig.setDuskGlow(lastNightAmt);
+  engine.scene.add(pilotStreetRig.group);
 
   updateAllLod(engine.getControls().target);
   setProgress(100, 'Siap!');

@@ -1,5 +1,12 @@
 # Riset Tier A — Menara Pandang Teratai Purwokerto
 
+## Pembaruan Kompleks 1-Persil & Sekeliling (28 Desember 2026)
+
+Berdasarkan pemeriksaan jaringan jalan & bangunan OSM lokal sekitar `[-202.4, 812.7]` (`w997599875` Jl. Bung Karno di barat, `w1154995806` jalan servis di utara, bangunan `ov_c052a120d5` di timur) serta bukti publik 2024–2026 (halaman plaza, parkir resmi, pagar/gerbang akses kawasan, lanskap taman, dan konteks kolam retensi berpagar pengaman):
+- Dibangun kompleks terpadu **`menara-teratai-compound`** (`134 m × 150.0 m`, lokal `x: -73.5..+60.5`, `z: -66.0..+84.0`) yang bersih dari Jl. Bung Karno (`>= 4.6 m` dari tepi trotoar), jalan servis utara (`>= 2.4 m` bersih di sudut barat laut, `14.5 m` di tengah), dan bangunan timur (`>= 4.9 m`).
+- Komponen lengkap: **pagar keliling berplint beton & pilar putih** (`menara-teratai-perimeter-fence`), **gerbang utama barat dengan papan 3D `MENARA TERATAI`** (`menara-teratai-main-gate`), **pos tiket/jaga** (`menara-teratai-ticket-booth`), **jalan masuk & lahan parkir umum selatan bermarka putih** (`menara-teratai-driveway-parking`), **4 jalur pejalan kaki radial** menghubungkan gerbang/parkir ke plaza lingkaran 54 m (`menara-teratai-radial-walkways`), pohon peneduh & lampu taman di sudut luar, serta **kolam retensi/taman air representatif berpagar pengaman** di sudut tenggara (`menara-teratai-retention-basin`).
+- **`UNKNOWN`:** Karena ekstrak OSM lokal tidak memuat poligon persil resmi Menara Teratai maupun poligon kolam retensi 5–8 ha, batas luar pagar, ukuran pasti kantong parkir, dan tepi sesungguhnya kolam retensi tetap **`UNKNOWN`** (kolam sudut tenggara bersifat representasi taman tepi kawasan, bukan survei batas air aktual).
+
 ## Pemeriksaan foto Tahap 3, 26 Desember 2026
 
 - Sudut mendongak, Maret 2026: mahkota sirip baja melengkung dengan celah antarsirip, badan beton ramping, dek kaca melingkar. [Hypeabis, foto 25 Maret 2026](https://hypeabis.id/read/54763/menjelajahi-purwokerto-dalam-48-jam-surga-slow-living-di-kaki-gunung).
@@ -72,3 +79,13 @@ Provenance: `verified` (OSM lokal koridor jalan + publikasi resmi Pemkab Banyuma
 - Model ditulis ulang: rusuk putih bentuk telur dan finial kecil dihapus; kelopak gelap dua lapis + kuncup lathe putih, dek merah, kaki piramida biru lengkung merah, plaza diperbesar diameter ~108 m ring merah-hijau, stand kuliner dan parkir slab selatan yang tidak terbukti di foto dihapus.
 - UNKNOWN tersisa: footprint persis Convention Hall, diameter persis plaza dan dek, jumlah persis lengkung merah kaki, sisi belakang detail mahkota.
 - TikTok (instruksi Paduka Raja 27 Des 2026 13:57 WIB): keyword "Menara Pandang Teratai Purwokerto drone" dan site:tiktok.com "Menara Teratai Purwokerto" dicari lewat indeks web 27 Des 2026, tidak ada video TikTok relevan yang kembali untuk inspeksi visual dari VM. Jujur: TikTok tidak terakses sebagai sumber visual di sesi ini, jadi sisi/detail dilengkapi foto kiriman Paduka Raja + Google/image search. Tidak ada aset TikTok diunduh.
+
+## Tinjauan koridor Menara Pandang Teratai
+- Revisi menggantikan catatan parkir selatan dan kolam kecil tenggara. Model di src/world/landmarks/sekitar-teratai.js. Sembilan render di docs/screenshots/teratai-koridor. Menunggu penilaian pengguna.
+- OBSERVED | lampiran 1–6, 8 | Parkir timur laut, Hall beratap lengkung dan DPRD bersayap lengkung di timur. Acuan Hall ov_c052a120d5.
+- OBSERVED | lampiran 7, 9, 12, 13 | Madhang Maning Park di sisi timur jalan, kolam L dan gerbang di barat.
+- INFERRED | lampiran 10–11 | Detail rusuk diterapkan pada model w997599878 yang sudah ada. Identitas lokasi lengkung pada foto belum terverifikasi.
+- UNKNOWN | Dimensi riil, kontur kolam presisi, detail belakang dan akses internal. Ukuran model berupa pendekatan visual. Belum commit atau push.
+
+### Polesan Teratai
+Tekstur prosedural proyek untuk panel menara, Hall, DPRD, Madhang Maning, plaza, parkiran dan kolam. Rangka lengkung w997599878 termasuk LED dan pengikat dinaikkan 14% secara visual, bukan hasil survei. Lebar, dek dan jalan tetap. Sepuluh gambar di docs/screenshots/teratai-koridor/tekstur. Tajuk pohon menutupi sebagian sisi lengkung. 104 tes lulus dan build berhasil. Menunggu penilaian pengguna.

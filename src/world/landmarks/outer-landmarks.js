@@ -72,6 +72,265 @@ function makeRoofDeckMaterial(textures) {
   });
 }
 
+function maxCornerY(ground, cx, cz, hw, hd) {
+  return Math.max(
+    ground(cx - hw, cz - hd),
+    ground(cx + hw, cz - hd),
+    ground(cx - hw, cz + hd),
+    ground(cx + hw, cz + hd),
+    ground(cx, cz),
+  );
+}
+
+/**
+ * Slope-safe skirted apron / parking pad (prevents sloped DEM terrain poking through).
+ */
+function addSkirtedApron(parent, name, x, z, w, d, yaw, ground, mat, topOffset = 0.08, skirtH = 1.6) {
+  const topY = maxCornerY(ground, x, z, w * 0.5, d * 0.5) + topOffset;
+  const grp = new THREE.Group();
+  if (name) grp.name = name;
+  grp.position.set(x, topY, z);
+  grp.rotation.y = yaw;
+  const m = addMesh(grp, new THREE.BoxGeometry(w, skirtH, d), mat, 0, -skirtH * 0.5, 0);
+  m.castShadow = false;
+  parent.add(grp);
+  return topY;
+}
+
+/**
+ * Instanced painted parking bay stripes on top of an apron at world Y = topY.
+ */
+function addParkingStripes(parent, name, cx, cz, yaw, bays, bayW, bayL, topY, stripeMat, doubleRow = false) {
+  const count = (bays + 1) * (doubleRow ? 2 : 1) + (doubleRow ? 1 : 0);
+  const geo = new THREE.BoxGeometry(0.14, 0.03, bayL);
+  const inst = new THREE.InstancedMesh(geo, stripeMat, count);
+  if (name) inst.name = name;
+  inst.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  const totalW = bays * bayW;
+  const rows = doubleRow ? [-bayL * 0.52, bayL * 0.52] : [0];
+  let idx = 0;
+  for (const rz of rows) {
+    for (let i = 0; i <= bays; i++) {
+      dummy.position.set(-totalW * 0.5 + i * bayW, 0.02, rz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(idx++, dummy.matrix);
+    }
+  }
+  if (doubleRow) {
+    dummy.position.set(0, 0.02, 0);
+    dummy.rotation.set(0, Math.PI / 2, 0);
+    dummy.scale.set(1, 1, totalW / bayL);
+    dummy.updateMatrix();
+    inst.setMatrixAt(idx++, dummy.matrix);
+  }
+  const grp = new THREE.Group();
+  grp.position.set(cx, topY, cz);
+  grp.rotation.y = yaw;
+  grp.add(inst);
+  parent.add(grp);
+}
+
+/**
+ * Instanced perimeter fence/wall with concrete curb, masonry pillars, capstones,
+ * optional horizontal rails, optional solid masonry panel, and optional two-tone picket accents.
+ */
+function addCompoundFence(parent, name, segments, ground, opts) {
+  const {
+    baseMat,
+    pillarMat,
+    picketMat,
+    accentMat = null,
+    capMat = null,
+    railMat = null,
+    baseH = 0.62,
+    baseT = 0.34,
+    pillarH = 2.05,
+    pillarSize = 0.52,
+    pillarSpacing = 11.0,
+    picketH = 1.2,
+    picketSpacing = 0.62,
+    picketW = 0.09,
+    picketD = 0.1,
+    accentH = 0,
+    solidWall = false,
+    wallPanelH = 1.15,
+    wallPanelMat = null,
+  } = opts;
+
+  const grp = new THREE.Group();
+  grp.name = name;
+  const pillars = [];
+  const pickets = [];
+  const bases = [];
+  const walls = [];
+  const rails = [];
+  const pillarSeen = new Set();
+
+  const pushPillar = (x, z) => {
+    const key = `${Math.round(x * 2)},${Math.round(z * 2)}`;
+    if (pillarSeen.has(key)) return;
+    pillarSeen.add(key);
+    pillars.push([x, z]);
+  };
+
+  for (const [x0, z0, x1, z1] of segments) {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.8) continue;
+    const yaw = -Math.atan2(dz, dx);
+    bases.push({ x: (x0 + x1) * 0.5, z: (z0 + z1) * 0.5, len, yaw, y: (ground(x0, z0) + ground(x1, z1)) * 0.5 });
+
+    const nP = Math.max(1, Math.round(len / pillarSpacing));
+    for (let i = 0; i <= nP; i++) {
+      const t = i / nP;
+      pushPillar(x0 + dx * t, z0 + dz * t);
+    }
+
+    if (solidWall) {
+      walls.push({ x: (x0 + x1) * 0.5, z: (z0 + z1) * 0.5, len: Math.max(0.4, len - 0.3), yaw, y: (ground(x0, z0) + ground(x1, z1)) * 0.5 });
+      if (railMat) rails.push({ x: (x0 + x1) * 0.5, z: (z0 + z1) * 0.5, len, yaw, y: (ground(x0, z0) + ground(x1, z1)) * 0.5 });
+    } else {
+      for (let s = 0.5; s < len - 0.35; s += picketSpacing) {
+        const t = s / len;
+        pickets.push([x0 + dx * t, z0 + dz * t, yaw]);
+      }
+      if (railMat) rails.push({ x: (x0 + x1) * 0.5, z: (z0 + z1) * 0.5, len, yaw, y: (ground(x0, z0) + ground(x1, z1)) * 0.5 });
+    }
+  }
+
+  const dummy = new THREE.Object3D();
+  if (bases.length) {
+    const baseInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, baseH + 0.45, baseT), baseMat, bases.length);
+    baseInst.castShadow = true;
+    baseInst.receiveShadow = true;
+    bases.forEach((b, i) => {
+      dummy.position.set(b.x, b.y + baseH * 0.5 - 0.22, b.z);
+      dummy.rotation.set(0, b.yaw, 0);
+      dummy.scale.set(b.len, 1, 1);
+      dummy.updateMatrix();
+      baseInst.setMatrixAt(i, dummy.matrix);
+    });
+    grp.add(baseInst);
+  }
+  if (walls.length && wallPanelMat) {
+    const wallInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, wallPanelH, baseT * 0.72), wallPanelMat, walls.length);
+    wallInst.castShadow = true;
+    wallInst.receiveShadow = true;
+    walls.forEach((w, i) => {
+      dummy.position.set(w.x, w.y + baseH + wallPanelH * 0.5, w.z);
+      dummy.rotation.set(0, w.yaw, 0);
+      dummy.scale.set(w.len, 1, 1);
+      dummy.updateMatrix();
+      wallInst.setMatrixAt(i, dummy.matrix);
+    });
+    grp.add(wallInst);
+  }
+  if (pillars.length) {
+    const pInst = new THREE.InstancedMesh(new THREE.BoxGeometry(pillarSize, pillarH + 0.45, pillarSize), pillarMat, pillars.length);
+    pInst.castShadow = true;
+    pInst.receiveShadow = true;
+    pillars.forEach(([px, pz], i) => {
+      dummy.position.set(px, ground(px, pz) + pillarH * 0.5 - 0.22, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      pInst.setMatrixAt(i, dummy.matrix);
+    });
+    grp.add(pInst);
+    if (capMat) {
+      const capInst = new THREE.InstancedMesh(new THREE.BoxGeometry(pillarSize + 0.14, 0.14, pillarSize + 0.14), capMat, pillars.length);
+      pillars.forEach(([px, pz], i) => {
+        dummy.position.set(px, ground(px, pz) + pillarH + 0.07, pz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        capInst.setMatrixAt(i, dummy.matrix);
+      });
+      grp.add(capInst);
+    }
+  }
+  if (pickets.length) {
+    const kInst = new THREE.InstancedMesh(new THREE.BoxGeometry(picketW, picketH, picketD), picketMat, pickets.length);
+    kInst.castShadow = true;
+    pickets.forEach(([kx, kz, yaw], i) => {
+      dummy.position.set(kx, ground(kx, kz) + baseH + picketH * 0.5, kz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      kInst.setMatrixAt(i, dummy.matrix);
+    });
+    grp.add(kInst);
+    if (accentMat && accentH > 0) {
+      const aInst = new THREE.InstancedMesh(new THREE.BoxGeometry(picketW + 0.012, accentH, picketD + 0.012), accentMat, pickets.length);
+      pickets.forEach(([kx, kz, yaw], i) => {
+        dummy.position.set(kx, ground(kx, kz) + baseH + picketH - accentH * 0.5, kz);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        aInst.setMatrixAt(i, dummy.matrix);
+      });
+      grp.add(aInst);
+    }
+  }
+  if (rails.length && railMat) {
+    const rInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.1, 0.14), railMat, rails.length);
+    rails.forEach((r, i) => {
+      const ry = solidWall ? r.y + baseH + wallPanelH + 0.06 : r.y + baseH + picketH - 0.14;
+      dummy.position.set(r.x, ry, r.z);
+      dummy.rotation.set(0, r.yaw, 0);
+      dummy.scale.set(r.len, 1, 1);
+      dummy.updateMatrix();
+      rInst.setMatrixAt(i, dummy.matrix);
+    });
+    grp.add(rInst);
+  }
+  parent.add(grp);
+  return grp;
+}
+
+/**
+ * Simple 3D campus security guardhouse (walls, recessed glass ribbon, overhanging canopy roof).
+ */
+function addCampusGuardhouse(parent, name, x, z, yaw, ground, mats, w = 3.2, d = 2.6) {
+  const g = new THREE.Group();
+  g.name = name;
+  g.position.set(x, ground(x, z), z);
+  g.rotation.y = yaw;
+  addMesh(g, new THREE.BoxGeometry(w + 0.3, 0.65, d + 0.3), mats.stone, 0, -0.05, 0);
+  addMesh(g, new THREE.BoxGeometry(w, 2.55, d), mats.wall, 0, 1.48, 0);
+  addMesh(g, new THREE.BoxGeometry(w + 0.08, 0.92, d * 0.68), mats.glass, 0, 1.72, 0.22);
+  addMesh(g, new THREE.BoxGeometry(w * 0.72, 0.92, d + 0.08), mats.glass, 0, 1.72, 0);
+  addMesh(g, new THREE.BoxGeometry(w + 0.7, 0.24, d + 0.7), mats.trim, 0, 2.86, 0);
+  if (mats.hipRoof) {
+    addMesh(g, new THREE.ConeGeometry(Math.SQRT1_2, 1.05, 4).rotateY(Math.PI / 4), mats.hipRoof, 0, 3.48, 0).scale.set(w + 0.9, 1, d + 0.9);
+  }
+  parent.add(g);
+  return g;
+}
+
+/**
+ * Paved courtyard walkway following flat coordinate polyline [x0, z0, x1, z1, ...].
+ */
+function addCourtyardWalkway(parent, name, points, width, ground, mat, topOffset = 0.1) {
+  const grp = new THREE.Group();
+  grp.name = name;
+  for (let i = 0; i < points.length - 2; i += 2) {
+    const [x0, z0, x1, z1] = points.slice(i, i + 4);
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 0.2) continue;
+    const cx = (x0 + x1) * 0.5;
+    const cz = (z0 + z1) * 0.5;
+    const yaw = -Math.atan2(z1 - z0, x1 - x0);
+    addSkirtedApron(grp, '', cx, cz, len + width * 0.25, width, yaw, ground, mat, topOffset, 0.9);
+  }
+  parent.add(grp);
+  return grp;
+}
+
 export function buildUnsoedGrendeng(district, sampler, textures) {
   const root = new THREE.Group();
   root.name = 'landmarks-unsoed-grendeng';
@@ -333,29 +592,140 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
   board('FAKULTAS PERTANIAN', 1990, -1725, white, 1.8, '', 'unsoed-board-faperta');
   board('FKIK UNSOED', 1926, -1626, white, 1.8, '', 'unsoed-board-fkik');
 
-  // Short frontage sections seen in photos #05 and #08–#12. Leave the mapped driveways open.
-  const pickets = [];
-  for (const [x0, z0, x1, z1] of [
-    [1201, -2181, 1202, -2200], [1194, -2426, 1194, -2435], [1191.4, -2453, 1191, -2464],
-    [1978, -1953, 1983.2, -1942], [2000, -1940, 2005.5, -1928], [2049, -1827, 2053.5, -1814],
-  ]) {
-    const length = Math.hypot(x1 - x0, z1 - z0);
-    const y = (ground(x0, z0) + ground(x1, z1)) / 2;
-    addMesh(root, new THREE.BoxGeometry(length, 0.53, 0.28), cream, (x0 + x1) / 2, y + 0.24,
-      (z0 + z1) / 2, 0, -Math.atan2(z1 - z0, x1 - x0));
-    for (let i = 0; i < length; i += 0.56) pickets.push([x0 + (x1 - x0) * i / length, z0 + (z1 - z0) * i / length]);
+  // Short frontage sections seen in photos #05 and #08–#12. Leave mapped driveways open.
+  // Upgrade to complete campus compound fences, parking aprons, guardhouses & courtyard plazas!
+  const concreteLow = material('#d6d0c0');
+  const ironDark = material('#2c3136');
+  const unsoedFenceOpts = {
+    baseMat: concreteLow,
+    pillarMat: concreteLow,
+    capMat: stone,
+    picketMat: white,
+    accentMat: red,
+    railMat: ironDark,
+    baseH: 0.58,
+    pillarH: 2.0,
+    pillarSpacing: 10.5,
+    picketH: 1.15,
+    picketSpacing: 0.56,
+    picketW: 0.14,
+    picketD: 0.14,
+    accentH: 0.34,
+  };
+  const grahaWallOpts = {
+    baseMat: stone,
+    pillarMat: dustyPink,
+    capMat: dustyPink,
+    wallPanelMat: stone,
+    railMat: dustyPink,
+    solidWall: true,
+    baseH: 0.65,
+    wallPanelH: 1.15,
+    pillarH: 2.15,
+    pillarSize: 0.62,
+    pillarSpacing: 7.5,
+  };
+
+  // --- UNSOED Compound Fences (HR Bunyamin & Jl. Dr. Soeparno; strictly behind sidewalks!) ---
+  addCompoundFence(root, 'unsoed-rektorat-fence', [
+    // HR Bunyamin east verge: south & north of West Gate (w190030594 at z=-2150) and Taman Patung plaza (z=-2205..-2182)
+    [1207.8, -2142.0, 1209.5, -2089.0],
+    [1202.0, -2231.0, 1203.0, -2206.0],
+    [1204.2, -2181.0, 1205.5, -2159.0],
+    // South & east enclosure of Rektorat block (split cleanly around w190030882 at x=1273..1276)
+    [1209.5, -2089.0, 1269.5, -2089.0],
+    [1278.5, -2089.0, 1298.0, -2089.0],
+    [1298.0, -2089.0, 1298.0, -2143.0],
+  ], ground, unsoedFenceOpts);
+
+  addCompoundFence(root, 'unsoed-graha-wall', [
+    // Dusty-pink & black-stone perimeter wall along HR Bunyamin (photos #06 & #07 Mei 2026)
+    [1190.5, -2576.0, 1191.0, -2563.0],
+    [1192.0, -2548.5, 1192.6, -2514.0],
+    // North & east campus border of Graha Widyatama (strictly north of w926541917 & w292266188)
+    [1190.5, -2576.0, 1344.0, -2578.0],
+    [1344.0, -2578.0, 1344.0, -2510.0],
+  ], ground, grahaWallOpts);
+
+  addCompoundFence(root, 'unsoed-fisip-fence', [
+    // Leave w926539596 (-2421), w926539595 (-2455), w1250439368 (-2489) open
+    [1194.2, -2427.0, 1193.5, -2436.0],
+    [1192.5, -2448.0, 1192.1, -2450.0],
+    [1191.5, -2461.0, 1190.8, -2482.0],
+    [1190.0, -2495.0, 1189.6, -2503.0],
+  ], ground, unsoedFenceOpts);
+
+  addCompoundFence(root, 'unsoed-soeparno-fence', [
+    // PKM west frontage (photo #10 Mei 2026, strictly clear of w190002399)
+    [1969.0, -1962.0, 1976.5, -1945.5],
+    [1962.0, -1964.0, 1969.0, -1962.0],
+    // Fapet east frontage (photo #11 Mei 2026, strictly clear of w190002399 & w190161443)
+    [2004.0, -1942.0, 2010.0, -1928.5],
+    [2019.0, -1992.0, 2096.0, -1992.0],
+    [2096.0, -1992.0, 2096.0, -1905.0],
+    // FMIPA frontage flanking East Gate w1251105140 (clear of w190002399, w285423690 & w190161446)
+    [2050.5, -1827.5, 2056.0, -1816.0],
+    [2062.0, -1800.5, 2066.0, -1792.0],
+    [2091.5, -1800.0, 2160.0, -1800.0],
+    [2166.0, -1802.0, 2166.0, -1880.0],
+    // FIB flanking fence south of w1251105147 & w190161441 (photo #09 Mar 2024)
+    [1969.0, -2046.0, 1994.0, -2053.5],
+  ], ground, unsoedFenceOpts);
+
+  // --- UNSOED Guardhouses (West Gate, East Gate; Graha guardhouse already added above) ---
+  addCampusGuardhouse(root, 'pos-jaga-gerbang-barat-unsoed', 1216.0, -2142.0, -Math.PI / 2, ground, {
+    stone, wall: cream, glass, trim: red, hipRoof: terracotta,
+  }, 3.1, 2.5);
+  addCampusGuardhouse(root, 'pos-jaga-gerbang-timur-unsoed', 2069.5, -1827.5, -1.27, ground, {
+    stone, wall: cream, glass, trim: grayArch, hipRoof: darkRoof,
+  }, 2.9, 2.4);
+
+  // --- UNSOED Paved Courtyards, Parking Bays & Internal Walkways (strictly clear of OSM roads!) ---
+  const rektoratApronY = addSkirtedApron(root, 'parkir-rektorat-unsoed', 1244.0, -2166.5, 42.0, 20.0, 0, ground, paving, 0.09, 1.4);
+  addParkingStripes(root, 'marka-parkir-rektorat-unsoed', 1244.0, -2166.5, 0, 10, 2.6, 5.2, rektoratApronY, white, true);
+  // Courtyard drop-off walkway split cleanly across West Gate driveway w190030594
+  addCourtyardWalkway(root, 'jalur-rektorat-taman-soedirman', [1226.0, -2186.0, 1226.0, -2153.5], 3.8, ground, paving, 0.11);
+  addCourtyardWalkway(root, 'jalur-rektorat-utara-plaza', [1226.0, -2146.5, 1226.0, -2140.5, 1236.0, -2140.5], 3.6, ground, paving, 0.11);
+
+  // Graha Widyatama paved forecourt strip (between HR Bunyamin wall & w926540969) + east parking lot
+  const grahaParkY = addSkirtedApron(root, 'parkir-graha-widyatama', 1199.5, -2533.0, 9.5, 28.0, 0, ground, paving, 0.08, 1.4);
+  addParkingStripes(root, 'marka-parkir-graha-widyatama', 1199.5, -2533.0, Math.PI / 2, 9, 2.6, 4.6, grahaParkY, white, false);
+  // Sliding black iron gate leaf retracted beside Graha Widyatama south pier (photo #06 Mei 2026)
+  const gwGate = new THREE.Group();
+  gwGate.name = 'graha-widyatama-sliding-gate';
+  gwGate.position.set(1192.2, ground(1192.2, -2546.5), -2546.5);
+  addMesh(gwGate, new THREE.BoxGeometry(0.18, 1.85, 4.8), ironDark, 0, 0.92, 0);
+  root.add(gwGate);
+
+  // FISIP internal courtyard between Dekanat (w219612464) & rear 5-story block (w219612474)
+  const fisipYardY = addSkirtedApron(root, 'parkir-fisip-unsoed', 1220.0, -2441.0, 18.0, 22.0, 0, ground, paving, 0.07, 1.2);
+  addParkingStripes(root, 'marka-parkir-fisip-unsoed', 1220.0, -2441.0, Math.PI / 2, 5, 2.5, 4.6, fisipYardY, white, false);
+
+  // Masjid Fatimatuzzahra (Mafaza) courtyard apron & perimeter fence (clear of w190003421/w190002347/w661640697)
+  if (mafaza) {
+    const mb = ringBounds(mafaza.r);
+    addSkirtedApron(root, 'pelataran-masjid-fatimatuzzahra', mb.cx + 1.5, mb.cz, mb.w + 2.0, mb.d + 2.0, 0, ground, paving, 0.05, 1.2);
+    addCompoundFence(root, 'pagar-masjid-fatimatuzzahra', [
+      [mb.minX + 2.0, mb.minZ - 1.5, mb.maxX - 3.0, mb.minZ - 1.5],
+      [mb.minX + 1.0, mb.maxZ + 1.5, mb.maxX - 4.0, mb.maxZ + 1.5],
+      [mb.maxX + 1.5, mb.minZ + 3.0, mb.maxX + 1.5, mb.maxZ - 4.0],
+    ], ground, {
+      ...unsoedFenceOpts,
+      picketMat: white,
+      accentMat: domeBlue,
+      accentH: 0.25,
+    });
   }
-  const dummy = new THREE.Object3D();
-  for (const [height, lift, mat] of [[0.88, 0.9, white], [0.28, 1.22, red]]) {
-    const railings = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, height, 0.18), mat, pickets.length);
-    for (const [i, [x, z]] of pickets.entries()) {
-      dummy.position.set(x, ground(x, z) + lift, z);
-      dummy.updateMatrix();
-      railings.setMatrixAt(i, dummy.matrix);
-    }
-    railings.castShadow = true;
-    root.add(railings);
+
+  // PKM, Fapet & FMIPA internal paved motor parking aprons & walkways (photos #10–#12 Mei 2026)
+  if (pkmB) {
+    const pkmY = addSkirtedApron(root, 'parkir-pkm-unsoed', 1963.5, -1950.0, 13.0, 14.0, 0, ground, paving, 0.08, 1.2);
+    addParkingStripes(root, 'marka-parkir-pkm-unsoed', 1963.5, -1950.0, 0, 5, 1.8, 3.2, pkmY, white, false);
   }
+  const fapetYardY = addSkirtedApron(root, 'parkir-fapet-unsoed', 2013.0, -1939.0, 7.8, 22.0, 0, ground, paving, 0.07, 1.3);
+  addParkingStripes(root, 'marka-parkir-fapet-unsoed', 2013.0, -1939.0, Math.PI / 2, 7, 2.4, 4.2, fapetYardY, white, false);
+  const fmipaYardY = addSkirtedApron(root, 'parkir-fmipa-unsoed', 2081.0, -1856.0, 8.0, 17.0, 0, ground, paving, 0.07, 1.3);
+  addParkingStripes(root, 'marka-parkir-fmipa-unsoed', 2081.0, -1856.0, Math.PI / 2, 6, 2.4, 4.4, fmipaYardY, white, false);
 
   const stopX = 1188, stopZ = -2530;
   const stopY = ground(stopX, stopZ);
@@ -425,6 +795,37 @@ export function buildUnsoedGrendeng(district, sampler, textures) {
     const trackMat = material('#a14d44');
     trackMat.side = THREE.DoubleSide;
     addMesh(root, geometry, trackMat, 0, 0, 0, 0, 0, 0, 'stadion-soesilo-lintasan');
+
+    // Soccer pitch markings & twin 3D goalposts inside open infield (satellite #01 Mei 2026)
+    const sb = ringBounds(inner);
+    const sy = ground(sb.cx, sb.cz) + 0.42;
+    const pitch = new THREE.Group();
+    pitch.name = 'stadion-soesilo-lapangan';
+    pitch.position.set(sb.cx, sy, sb.cz);
+    const pw = Math.min(54, sb.w - 8);
+    const pl = Math.min(96, sb.d - 18);
+    for (const sx of [-pw * 0.5, pw * 0.5]) addMesh(pitch, new THREE.BoxGeometry(0.22, 0.05, pl), white, sx, 0, 0);
+    for (const sz of [-pl * 0.5, 0, pl * 0.5]) addMesh(pitch, new THREE.BoxGeometry(pw, 0.05, 0.22), white, 0, 0, sz);
+    const cRing = new THREE.Mesh(new THREE.RingGeometry(8.0, 8.22, 28).rotateX(-Math.PI / 2), white);
+    cRing.position.y = 0.02;
+    pitch.add(cRing);
+    for (const sz of [-pl * 0.5, pl * 0.5]) {
+      const dir = sz < 0 ? 1 : -1;
+      addMesh(pitch, new THREE.BoxGeometry(30, 0.05, 0.22), white, 0, 0, sz + dir * 13);
+      for (const sx of [-15, 15]) addMesh(pitch, new THREE.BoxGeometry(0.22, 0.05, 13), white, sx, 0, sz + dir * 6.5);
+      for (const gx of [-3.6, 3.6]) addMesh(pitch, new THREE.CylinderGeometry(0.08, 0.08, 2.4, 6), white, gx, 1.2, sz);
+      addMesh(pitch, new THREE.BoxGeometry(7.35, 0.14, 0.14), white, 0, 2.4, sz);
+    }
+    root.add(pitch);
+
+    // Perimeter red-white stadium fence outside w194859295 access loop (split cleanly around mapped roads)
+    addCompoundFence(root, 'pagar-stadion-soesilo', [
+      [1768.0, -1842.0, 1768.0, -1678.0],
+      [1940.0, -1838.0, 1940.0, -1801.0],
+      [1940.0, -1754.0, 1940.0, -1700.0],
+      [1796.0, -1640.0, 1832.0, -1640.0],
+      [1842.0, -1640.0, 1882.0, -1640.0],
+    ], ground, unsoedFenceOpts);
   }
   return root;
 }
@@ -878,19 +1279,22 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
             box(hall, glassBlueMat, 2.37, 1.22, 0.58, side * x, y, -7.52);
           }
         }
-        for (const x of [10.48, 14.29, 17.2]) {
-          const rib = new THREE.CatmullRomCurve3([[1.18, 6.2], [5.3, 7.18], [9.2, 7.04], [12.04, 6.12]]
+        for (const x of [9.0, 11.4, 13.8, 16.0, 17.7]) {
+          const rib = new THREE.CatmullRomCurve3([[1.15, 6.2], [5.3, 7.22], [9.2, 7.08], [12.15, 6.12]]
             .map(([y, z]) => new THREE.Vector3(side * x, y, z)));
-          addMesh(hall, new THREE.TubeGeometry(rib, 11, 0.27, 5, false), whiteMat, 0, 0, 0);
+          addMesh(hall, new THREE.TubeGeometry(rib, 12, 0.25, 5, false), whiteMat, 0, 0, 0);
         }
       }
+      // Tiered entry steps & dark stone base planter boxes matching photo #17
       box(hall, pavingMat, 29.0, 0.9, 5.4, 0, -0.03, 7.75);
+      box(hall, stoneDarkMat, 14.0, 0.45, 2.2, 0, 0.58, 7.8);
       box(hall, slateMat, 15.5, 0.48, 3.45, 0, 4.75, 7.75);
       for (const x of [-6.0, -2.1, 2.1, 6.0]) box(hall, whiteMat, 0.39, 4.15, 0.44, x, 2.47, 8.78);
       sign(hall, 'GEDUNG PROF. BAEDHOWI', 0.58, umpYellowMat, 0, 5.03, 9.27);
       for (const x of [-11.2, 11.2]) {
-        box(hall, stoneDarkMat, 5.0, 0.35, 1.65, x, 0.5, 9.28);
-        box(hall, grassMat, 4.86, 0.17, 1.53, x, 0.73, 9.28);
+        box(hall, stoneDarkMat, 5.0, 0.42, 1.65, x, 0.54, 9.28);
+        box(hall, whiteMat, 4.86, 0.10, 1.56, x, 0.78, 9.28);
+        box(hall, grassMat, 4.66, 0.14, 1.38, x, 0.87, 9.28);
       }
       box(hall, pavingMat, 28.4, 0.85, 5.8, -5.4, -0.1, 16.1);
       for (let i = 0; i < 7; i++) box(hall, whiteMat, 0.11, 0.025, 4, -18.3 + i * 4.1, 0.34, 16.1);
@@ -945,9 +1349,13 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
       for (const x of [-4, 4]) box(porch, whiteMat, 0.48, 4.9, 0.52, x, 2.51, 2.02);
       sign(porch, 'MASJID K.H. AHMAD DAHLAN', 0.31, whiteMat, 0, 5.49, 2.51);
 
-      addMesh(mDetail, new THREE.CylinderGeometry(5.5, 5.84, 1.34, 26), umpBlueMat, 0, hallH + 0.77, 0);
-      addMesh(mDetail, new THREE.SphereGeometry(5.5, 24, 12, 0, 2 * Math.PI, 0, Math.PI / 2), whiteMat, 0, hallH + 1.43, 0).scale.y = 0.83;
-      addMesh(mDetail, new THREE.CylinderGeometry(0.09, 0.19, 1.45, 8), umpYellowMat, 0, hallH + 6.63, 0);
+      // West serambi porch roof facing circular fountain (photos #08 & #09)
+      hipRoof(mDetail, 12.2, 15.6, 2.6, -11.6, 4.9, 0);
+      // Prominent bright-white ribbed dome matching May 2026 satellite #01 & aerial #16
+      addMesh(mDetail, new THREE.CylinderGeometry(6.9, 7.3, 1.5, 8), whiteMat, 0, hallH + 0.78, 0);
+      addMesh(mDetail, new THREE.CylinderGeometry(6.65, 6.95, 0.42, 8), umpBlueMat, 0, hallH + 1.58, 0);
+      addMesh(mDetail, new THREE.SphereGeometry(6.8, 28, 14, 0, 2 * Math.PI, 0, Math.PI / 2), whiteMat, 0, hallH + 1.72, 0).scale.y = 0.85;
+      addMesh(mDetail, new THREE.CylinderGeometry(0.11, 0.22, 1.65, 8), umpYellowMat, 0, hallH + 7.95, 0);
       for (const z of [-8.9, 8.9]) {
         const tower = new THREE.Group();
         tower.name = 'menara-masjid-ump';
@@ -990,16 +1398,21 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
       base.name = 'w863181568';
       tower.add(base, tGrp);
       const front = depth * 0.5 - 0.26;
+      // Crisp white top wrap-around roof parapet band (photos #15 & #16)
+      box(tGrp, whiteMat, span + 0.5, 1.05, depth + 0.4, 0, 40.55, 0);
       box(tGrp, roofDeckMat, span + 0.3, 0.55, depth + 0.2, 0, 40.82, 0);
-      addMesh(tGrp, new THREE.BoxGeometry(span * 0.28, 30.0, 0.86), slateMat, -span * 0.32, 20.5, front);
-      addMesh(tGrp, new THREE.BoxGeometry(span * 0.32, 30.0, 0.86), slateMat, span * 0.20, 20.5, front);
-      addMesh(tGrp, new THREE.BoxGeometry(2.9, 34.6, 0.52), glassBlueMat, -span * 0.13, 21.7, front + 0.1);
-      addMesh(tGrp, new THREE.BoxGeometry(span * 0.53, 2.6, 0.58), glassBlueMat, span * 0.14, 36.9, front + 0.2);
+      // Unified bold dark-charcoal ACP front panel framing vertical blue glass slot
+      addMesh(tGrp, new THREE.BoxGeometry(span * 0.72, 32.5, 0.86), slateMat, -span * 0.08, 21.8, front);
+      addMesh(tGrp, new THREE.BoxGeometry(3.2, 35.0, 0.54), glassBlueMat, -span * 0.14, 21.9, front + 0.12);
+      addMesh(tGrp, new THREE.BoxGeometry(span * 0.56, 2.7, 0.60), glassBlueMat, span * 0.14, 37.0, front + 0.2);
       box(tGrp, glassBlueMat, 3.8, 32.3, 0.65, span * 0.38, 20.8, front + 0.27);
-      box(tGrp, whiteMat, 0.36, 33.4, 0.73, span * 0.43, 20.7, front + 0.22);
+      box(tGrp, whiteMat, 0.40, 33.6, 0.75, span * 0.43, 20.8, front + 0.22);
+      // Recessed cream-white punched window column on front facade
+      box(tGrp, creamMat, 7.2, 30.2, 0.46, span * 0.045, 20.8, front + 0.32);
       for (let f = 1; f <= 9; f++) {
         const fy = f * 3.82 + 0.55;
-        addMesh(tGrp, new THREE.BoxGeometry(2.85, 0.9, 0.55), glassBlueMat, span * 0.045, fy, front + 0.17);
+        addMesh(tGrp, new THREE.BoxGeometry(3.1, 0.96, 0.58), glassBlueMat, span * 0.045, fy, front + 0.38);
+        box(tGrp, slateMat, 6.8, 0.18, 0.42, span * 0.045, fy - 0.62, front + 0.52);
         for (const side of [-1, 1]) {
           addMesh(tGrp, new THREE.BoxGeometry(0.54, 1.67, depth * 0.41), glassBlueMat,
             (span * 0.5 + 0.19) * side, fy, -depth * 0.09);
@@ -1039,7 +1452,68 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
       turf.computeVertexNormals();
       addMesh(field, turf, grassMat, 0, 0, 0).castShadow = false;
 
-      const hall = place('auditorium-ukhuwah-islamiyah', 4421, -1145, -Math.PI / 2);
+      // Crisp white soccer pitch lines & twin 3D goalposts (photos #16 & #18)
+      const lineY = 0.26;
+      const pitchW = 72;
+      const pitchL = 124;
+      for (const sx of [-pitchW / 2, pitchW / 2]) box(field, whiteMat, 0.24, 0.05, pitchL, sx, lineY, 0);
+      for (const sz of [-pitchL / 2, 0, pitchL / 2]) box(field, whiteMat, pitchW, 0.05, 0.24, 0, lineY, sz);
+      const centerRing = new THREE.Mesh(
+        new THREE.RingGeometry(9.0, 9.24, 32).rotateX(-Math.PI / 2),
+        whiteMat
+      );
+      centerRing.position.set(0, lineY + 0.01, 0);
+      field.add(centerRing);
+      for (const sz of [-pitchL / 2, pitchL / 2]) {
+        const dir = sz < 0 ? 1 : -1;
+        // Penalty box lines
+        box(field, whiteMat, 36, 0.05, 0.24, 0, lineY, sz + dir * 16.5);
+        for (const sx of [-18, 18]) box(field, whiteMat, 0.24, 0.05, 16.5, sx, lineY, sz + dir * 8.25);
+        // Goalposts
+        for (const gx of [-3.66, 3.66]) {
+          addMesh(field, new THREE.CylinderGeometry(0.08, 0.08, 2.44, 6), whiteMat, gx, 1.4, sz);
+        }
+        box(field, whiteMat, 7.45, 0.14, 0.14, 0, 2.6, sz);
+      }
+
+      // Continuous paved campus perimeter driveways & terracotta outdoor sports court (photos #01 & #16)
+      // Skirted pads use max corner DEM height so sloped terrain never pokes through.
+      const maxCornerY = (cx, cz, hw, hd) => Math.max(
+        sampler.getTerrainHeight(cx - hw, cz - hd),
+        sampler.getTerrainHeight(cx + hw, cz - hd),
+        sampler.getTerrainHeight(cx - hw, cz + hd),
+        sampler.getTerrainHeight(cx + hw, cz + hd),
+        sampler.getTerrainHeight(cx, cz)
+      );
+      const skirtedPad = (grp, mat, w, d, topOff, x, z, baseTopY) => {
+        const ly = baseTopY - grp.position.y + topOff;
+        const h = 1.8;
+        box(grp, mat, w, h, d, x, ly - h * 0.5, z);
+      };
+      const perimeterAsph = new THREE.MeshStandardMaterial({ color: '#585c62', roughness: 0.90 });
+      const courtRed = new THREE.MeshStandardMaterial({ color: '#b85b3f', roughness: 0.85 });
+      const courtGreen = new THREE.MeshStandardMaterial({ color: '#3b7454', roughness: 0.88 });
+      const perim = place('jalan-lingkar-lapangan-ump', 4330, -1178, 0);
+      // West, east, north & south campus drives around lapangan-timur-ump
+      for (const [pw, pd, px, pz] of [
+        [8.2, 158, -51.5, 0],
+        [7.8, 158, 51.0, 0],
+        [110, 7.2, 0, -74.5],
+        [110, 8.8, 0, 74.5],
+      ]) {
+        const topY = maxCornerY(4330 + px, -1178 + pz, pw * 0.5, pd * 0.5);
+        skirtedPad(perim, perimeterAsph, pw, pd, 0.24, px, pz, topY);
+      }
+      // Terracotta-red outdoor court + parking apron southeast of UMP Tower (#16)
+      const redCourt = place('lapangan-merah-ump', 4266, -1118, 0);
+      const redTopY = maxCornerY(4266, -1118, 12, 26);
+      skirtedPad(redCourt, pavingMat, 24, 52, 0.16, 0, 0, redTopY);
+      skirtedPad(redCourt, courtRed, 15.5, 27.5, 0.24, 0, -4, redTopY);
+      const rLineY = redTopY - redCourt.position.y + 0.26;
+      box(redCourt, whiteMat, 15.1, 0.04, 0.18, 0, rLineY, -4);
+      for (const sx of [-7.55, 7.55]) box(redCourt, whiteMat, 0.18, 0.04, 27.1, sx, rLineY, -4);
+
+      const hall = place('auditorium-ukhuwah-islamiyah', 4414, -1145, -Math.PI / 2);
       box(hall, stoneDarkMat, 54, 2.5, 60, 0, -0.75, 0);
       box(hall, concreteMat, 53, 13.7, 47.6, 0, 6.62, -6.9);
       box(hall, roofDeckMat, 53.8, 0.46, 48.1, 0, 13.63, -6.9);
@@ -1071,6 +1545,54 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
         for (const side of [-1, 1]) box(hall, glassBlueMat, 0.62, 1.39, 28, side * 26.5, y, -4);
         for (const x of [-16, 0, 16]) box(hall, glassBlueMat, 4.6, 1.54, 0.56, x, y, -30.96);
       }
+
+      // Additional real east-campus buildings visible in #01 satelit Mei 2026 & #16 aerial
+      // (strictly outside Dukuhwaluh boundary & existing buildings; names UNKNOWN unless verified).
+      const northHall = place('gedung-utara-lapangan-ump', 4330, -1268, 0);
+      box(northHall, stoneDarkMat, 72, 1.2, 18.5, 0, -0.35, 0);
+      box(northHall, creamMat, 70, 10.6, 17.5, 0, 5.3, 0);
+      hipRoof(northHall, 73, 20, 3.8, 0, 10.55, 0);
+      for (const fy of [2.2, 5.4, 8.6]) {
+        box(northHall, concreteMat, 70.6, 0.26, 18.1, 0, fy - 1.0, 0);
+        for (let wx = -28; wx <= 28; wx += 8) {
+          box(northHall, glassBlueMat, 4.6, 1.55, 0.52, wx, fy, 8.7);
+          box(northHall, glassBlueMat, 4.6, 1.55, 0.52, wx, fy, -8.7);
+        }
+      }
+
+      // Fakultas Ilmu Budaya dan Komunikasi (south perimeter of east field, #01 & #16)
+      const southHall = place('gedung-fibk-selatan-ump', 4335, -1080, 0);
+      box(southHall, stoneDarkMat, 66, 1.2, 24, 0, -0.35, 0);
+      box(southHall, creamMat, 64, 11.2, 22, 0, 5.6, 0);
+      box(southHall, slateMat, 65, 0.55, 22.8, 0, 11.3, 0);
+      hipRoof(southHall, 42, 23.5, 3.6, -10, 11.4, 0);
+      for (const fy of [2.2, 5.6, 9.0]) {
+        box(southHall, concreteMat, 64.6, 0.28, 22.6, 0, fy - 1.0, 0);
+        for (let wx = -24; wx <= 24; wx += 8) {
+          box(southHall, glassBlueMat, 4.8, 1.65, 0.52, wx, fy, -11.0);
+          box(southHall, glassBlueMat, 4.8, 1.65, 0.52, wx, fy, 11.0);
+        }
+      }
+
+      // L-shaped wing north of Auditorium (#01 satelit; identity UNKNOWN)
+      const neWing = place('gedung-timur-utara-ump', 4416, -1218, 0);
+      box(neWing, creamMat, 36, 10.2, 16, 0, 5.1, -6);
+      hipRoof(neWing, 38, 18, 3.4, 0, 10.1, -6);
+      box(neWing, creamMat, 16, 10.2, 28, 10, 5.1, 10);
+      hipRoof(neWing, 18, 30, 3.4, 10, 10.1, 10);
+      for (const fy of [2.2, 5.4, 8.6]) {
+        for (const wx of [-12, -4, 4, 12]) box(neWing, glassBlueMat, 4.2, 1.5, 0.5, wx, fy, 1.9);
+      }
+
+      // Outdoor green sports/tennis court south of Auditorium (#01 satelit)
+      const seCourt = place('lapangan-olahraga-selatan-auditorium', 4416, -1096, 0);
+      const seTopY = maxCornerY(4416, -1096, 17, 12);
+      skirtedPad(seCourt, pavingMat, 34, 24, 0.16, 0, 0, seTopY);
+      skirtedPad(seCourt, courtGreen, 28, 18, 0.24, 0, 0, seTopY);
+      const seLineY = seTopY - seCourt.position.y + 0.26;
+      box(seCourt, whiteMat, 0.20, 0.04, 17.6, 0, seLineY, 0);
+      for (const sx of [-13.8, 13.8]) box(seCourt, whiteMat, 0.20, 0.04, 17.6, sx, seLineY, 0);
+
       for (let i = 0; i < 10; i++) {
         const x = 4287 + (i % 5) * 20.6, z = i < 5 ? -1253 : -1102;
         addBroadleafTree(umpGrp, x, sampler.getTerrainHeight(x, z), z,
@@ -1132,6 +1654,58 @@ export function buildOuterLandmarks(bespokeShapes, sampler, textures, options = 
       const uy = sampler.getTerrainHeight(ux, uz);
       addBroadleafTree(umpGrp, ux, uy, uz, 0.85 + (i % 3) * 0.14, woodMat, i % 2 === 0 ? treeLeafDark : treeLeafMid);
     }
+
+    // --- UMP Kampus I Perimeter Walls/Fences with Pillars, Parking Stripes & Entry Connectors ---
+    const umpGround = (x, z) => sampler.getTerrainHeight(x, z);
+    addCompoundFence(umpGrp, 'pagar-keliling-ump', [
+      // East Auditorium & east-campus border (outside village boundary, clear of Auditorium east wall x=4445)
+      [4451.0, -1279.0, 4451.0, -1063.0],
+      // North east-campus border (south of w193632685 at z=-1284..-1295, leaving >=4.8m clearance)
+      [4280.0, -1279.0, 4375.0, -1279.0],
+      [4392.0, -1279.0, 4451.0, -1279.0],
+      // South FIBK & south-east sports court border
+      [4275.0, -1063.0, 4451.0, -1063.0],
+      [4275.0, -1063.0, 4275.0, -1086.0],
+      // West-campus courtyard edges (clear of w193632733, w661367010, w1364485412, w803515406 & 6 raycast pts)
+      [4100.0, -1255.0, 4158.0, -1255.0],
+      [4106.0, -1154.0, 4106.0, -1120.0],
+      [4116.0, -1096.0, 4158.0, -1096.0],
+      // Connector along east edge south of w658318456 (-1198.5) & north of w193632716 (-1088.8)
+      [4258.0, -1244.0, 4258.0, -1206.0],
+      [4258.0, -1191.0, 4258.0, -1148.0],
+    ], umpGround, {
+      baseMat: stoneMat,
+      pillarMat: whiteMat,
+      capMat: umpBlueMat,
+      picketMat: darkIronMat,
+      accentMat: umpBlueMat,
+      railMat: umpBlueMat,
+      baseH: 0.65,
+      pillarH: 2.15,
+      pillarSpacing: 11.5,
+      picketH: 1.25,
+      picketSpacing: 0.68,
+      picketW: 0.09,
+      picketD: 0.09,
+      accentH: 0.2,
+    });
+
+    // Paved entry connectors linking east campus perimeter drive to mapped OSM roads w193632716 & w658318456
+    const umpLinkAsph = new THREE.MeshStandardMaterial({ color: '#585c62', roughness: 0.90 });
+    addSkirtedApron(umpGrp, 'koneksi-jalan-ump-selatan', 4266.0, -1089.0, 22.0, 6.2, 0, umpGround, umpLinkAsph, 0.14, 1.5);
+    addSkirtedApron(umpGrp, 'koneksi-jalan-ump-tengah', 4266.0, -1198.5, 22.0, 6.2, 0, umpGround, umpLinkAsph, 0.14, 1.5);
+
+    // Parking aprons with crisp white bay stripes (Auditorium west apron + south of lapangan-merah-ump)
+    const audParkY = addSkirtedApron(umpGrp, 'parkir-auditorium-ump', 4392.0, -1145.0, 14.0, 50.0, 0, umpGround, pavingMat, 0.14, 1.6);
+    addParkingStripes(umpGrp, 'marka-parkir-auditorium-ump', 4392.0, -1145.0, Math.PI / 2, 16, 2.6, 4.8, audParkY, whiteMat, false);
+
+    const redParkY = addSkirtedApron(umpGrp, 'parkir-selatan-tower-ump', 4266.0, -1098.0, 18.0, 18.0, 0, umpGround, pavingMat, 0.12, 1.6);
+    addParkingStripes(umpGrp, 'marka-parkir-selatan-tower-ump', 4266.0, -1098.0, 0, 6, 2.5, 4.8, redParkY, whiteMat, false);
+
+    // East-campus security guardhouse at north gate gap (x=4383.5, z=-1279, clear of w193632685)
+    addCampusGuardhouse(umpGrp, 'pos-jaga-timur-ump', 4378.5, -1276.0, 0, umpGround, {
+      stone: stoneDarkMat, wall: creamMat, glass: glassBlueMat, trim: umpBlueMat, hipRoof: tileMat,
+    }, 3.2, 2.6);
 
     root.add(umpGrp);
   }
@@ -1756,6 +2330,112 @@ export function buildUinSaizuPurwokerto(district, sampler, textures) {
     ms.rotation.y = -Math.PI / 2;
     grp.add(ms);
   }
+
+  // --- UIN Saizu Kampus 1: Complete 1-Compound Parcel (Jl. A. Yani No. 40A) ---
+  const paving = new THREE.MeshStandardMaterial({
+    map: textures?.paving || null,
+    color: textures?.paving ? '#dcd5c6' : '#c6bfb0',
+    roughness: 0.9,
+  });
+  const grass = new THREE.MeshStandardMaterial({
+    map: textures?.grass || null,
+    color: textures?.grass ? '#b0cf98' : '#437933',
+    roughness: 0.94,
+  });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#64452b', roughness: 0.88 });
+  const leafDark = new THREE.MeshStandardMaterial({ color: '#225524', roughness: 0.88 });
+  const leafMid = new THREE.MeshStandardMaterial({ color: '#337230', roughness: 0.86 });
+  const darkIron = new THREE.MeshStandardMaterial({ color: '#262d2b', roughness: 0.52, metalness: 0.5 });
+
+  // Distinctive open-book portico canopy on UPT Perpustakaan (w850898782 west facade)
+  const libObj = root.getObjectByName('uin-saizu-perpustakaan');
+  const libB = byId.get('w850898782');
+  if (libObj && libB) {
+    const lb = ringBounds(insetPolygonRing(libB.r, 0.6));
+    const ly = ground(libB.cx, libB.cz);
+    const bookCanopy = new THREE.Group();
+    bookCanopy.name = 'uin-saizu-perpustakaan-canopy';
+    bookCanopy.position.set(lb.minX - 0.35, ly, lb.cz);
+    bookCanopy.rotation.y = -Math.PI / 2;
+    // Two tilted white-green open-book roof wings supported by twin columns
+    addMesh(bookCanopy, new THREE.BoxGeometry(5.6, 0.34, 4.4), white, -2.55, 5.2, 1.8, 0, 0, -0.34);
+    addMesh(bookCanopy, new THREE.BoxGeometry(5.6, 0.34, 4.4), white, 2.55, 5.2, 1.8, 0, 0, 0.34);
+    addMesh(bookCanopy, new THREE.BoxGeometry(5.7, 0.14, 4.5), green, -2.55, 5.42, 1.8, 0, 0, -0.34);
+    addMesh(bookCanopy, new THREE.BoxGeometry(5.7, 0.14, 4.5), green, 2.55, 5.42, 1.8, 0, 0, 0.34);
+    for (const cx of [-4.2, 4.2]) addMesh(bookCanopy, new THREE.CylinderGeometry(0.24, 0.28, 4.8, 8), cream, cx, 2.4, 3.2);
+    const ls = make3DChannelSign('PERPUSTAKAAN UIN SAIZU', 0.28, 0.06, gold, stone);
+    ls.position.set(0, 3.9, 3.55);
+    bookCanopy.add(ls);
+    libObj.add(bookCanopy);
+  }
+
+  // Perimeter fence/wall with pillars along Jl. A. Yani & side boundaries (strictly behind sidewalks & roads!)
+  addCompoundFence(root, 'uin-saizu-perimeter-fence', [
+    // West frontage along Jl. A. Yani (w190210958 primary, half surface = 7.35 m -> stay >= 8.2 m east)
+    [-384.2, -1531.0, -385.5, -1501.0],
+    [-386.0, -1488.0, -386.6, -1478.0],
+    [-386.0, -1463.0, -387.0, -1447.0],
+    // South boundary north of w726047184 (center z=-1543..-1528)
+    [-384.2, -1531.0, -331.0, -1529.0],
+    // East boundary framing Perpustakaan & academic spine (clear of w726047185, w211568633 & w726047186)
+    [-275.0, -1488.0, -275.0, -1447.0],
+    [-304.5, -1410.0, -304.5, -1356.0],
+    [-301.0, -1322.0, -301.0, -1261.5],
+    // North & west boundary of inner academic/Masjid block (clear of w211665628 & west residential homes)
+    [-340.0, -1261.5, -301.0, -1261.5],
+    [-340.0, -1444.0, -340.0, -1261.5],
+  ], ground, {
+    baseMat: cream,
+    pillarMat: white,
+    capMat: green,
+    picketMat: darkIron,
+    accentMat: green,
+    railMat: green,
+    baseH: 0.65,
+    pillarH: 2.15,
+    pillarSpacing: 11.0,
+    picketH: 1.25,
+    picketSpacing: 0.62,
+    picketW: 0.08,
+    picketD: 0.08,
+    accentH: 0.16,
+  });
+
+  // Guardhouse beside main gate (south edge of w1247544515, clear of carriageway & w903201648)
+  addCampusGuardhouse(root, 'uin-saizu-guardhouse', -381.2, -1500.2, -Math.PI / 2, ground, {
+    stone, wall: cream, glass, trim: green, hipRoof: roofGreen,
+  }, 2.8, 2.4);
+
+  // Paved courtyard plaza, drop-off aprons, parking bays & connecting walkways
+  const uinPlaza = new THREE.Group();
+  uinPlaza.name = 'uin-saizu-courtyard-plaza';
+  // Rectorate front drop-off apron & parking bays (clear of w211657005 & w903201648)
+  const rekParkY = addSkirtedApron(uinPlaza, 'parkir-rektorat-uin', -323.0, -1512.0, 14.0, 20.0, 0, ground, paving, 0.06, 1.2);
+  addParkingStripes(uinPlaza, 'marka-parkir-rektorat-uin', -323.0, -1512.0, Math.PI / 2, 6, 2.5, 4.6, rekParkY, white, false);
+  // Central green lawn plaza between Perpustakaan & academic spine
+  addSkirtedApron(uinPlaza, 'taman-tengah-uin', -340.0, -1478.0, 26.0, 16.0, 0, ground, grass, 0.04, 1.1);
+  // Perpustakaan drop-off plaza (west of w850898782)
+  addSkirtedApron(uinPlaza, 'pelataran-perpustakaan-uin', -321.5, -1475.5, 11.0, 28.0, 0, ground, paving, 0.06, 1.1);
+  // Masjid Darunnajah courtyard plaza
+  addSkirtedApron(uinPlaza, 'pelataran-masjid-darunnajah', -319.8, -1284.7, 36.0, 34.0, 0, ground, paving, 0.04, 1.2);
+  // Pedestrian walkway linking Rektorat -> Perpustakaan -> Akademik A–C -> Masjid Darunnajah (clear of w211657005)
+  addCourtyardWalkway(uinPlaza, 'jalur-utama-uin-saizu', [
+    -350.0, -1491.0, -327.0, -1491.0, -327.0, -1475.5,
+  ], 3.0, ground, paving, 0.09);
+  addCourtyardWalkway(uinPlaza, 'jalur-akademik-uin-saizu', [
+    -338.0, -1440.0, -338.0, -1290.0, -335.0, -1284.7,
+  ], 2.6, ground, paving, 0.08);
+  // Campus courtyard broadleaf shade trees (deterministic layout)
+  const uinTrees = [
+    [-348.0, -1482.0, 0.78], [-334.0, -1474.0, 0.72], [-348.0, -1473.0, 0.68],
+    [-342.0, -1418.0, 0.80], [-342.0, -1382.0, 0.74], [-342.0, -1340.0, 0.76],
+    [-339.0, -1272.0, 0.72], [-302.0, -1272.0, 0.70], [-378.0, -1478.0, 0.68],
+  ];
+  for (let i = 0; i < uinTrees.length; i++) {
+    const [tx, tz, sc] = uinTrees[i];
+    addBroadleafTree(uinPlaza, tx, ground(tx, tz), tz, sc, trunkMat, i % 2 === 0 ? leafDark : leafMid);
+  }
+  root.add(uinPlaza);
 
   return root;
 }

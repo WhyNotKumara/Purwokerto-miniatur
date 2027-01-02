@@ -19,3 +19,21 @@ test('network clipping keeps crossings and splits roads that leave and re-enter 
   assert.deepEqual(result.rails[1].p, [4, 10, 4, 0]);
   assert.deepEqual(result.bridges, []);
 });
+
+test('clipLine splits polylines that exit on the border and re-enter on the border', () => {
+  const result = clipNetwork({
+    roads: [{ id: 'border-reentry', p: [2, 5, 10, 5, 14, 5, 14, 8, 10, 8, 2, 8] }],
+  }, [0, 0, 10, 10]);
+  assert.deepEqual(result.roads, [
+    { id: 'border-reentry', p: [2, 5, 10, 5] },
+    { id: 'border-reentry', p: [10, 8, 2, 8] },
+  ]);
+
+  const corner = clipNetwork({
+    roads: [{ id: 'corner-touch', p: [2, 5, 10, 5, 12, 6, 10, 7, 2, 7] }],
+  }, [0, 0, 10, 10]);
+  assert.deepEqual(corner.roads, [
+    { id: 'corner-touch', p: [2, 5, 10, 5] },
+    { id: 'corner-touch', p: [10, 7, 2, 7] },
+  ]);
+});

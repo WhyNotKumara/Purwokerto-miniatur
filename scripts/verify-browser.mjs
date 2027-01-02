@@ -137,6 +137,9 @@ async function main() {
 
     const targets = [...SELECTED].filter((value) => /^point:[\w-]+:-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?(?::(?:plan|oblique(?:NE|NW|SE|SW)|grazing[NEWS])(?::\d+)?)?$/.test(value));
     const captures = [
+      { preset: 'uin', file: PREFIX + '-uin.png' },
+      { preset: 'abiyasa', file: PREFIX + '-abiyasa.png' },
+      { preset: 'malam', file: PREFIX + '-malam.png', target: [-477, 102, 72, 'obliqueNE'], hour: 20 },
       { preset: 'gor', file: PREFIX + '-gor.png' },
       { preset: 'overview', file: `${PREFIX}-overview-5wilayah.png` },
       { preset: 'bridge', file: `${PREFIX}-jembatan-kranji.png`, bridge: 'w189172332' },
@@ -180,8 +183,7 @@ async function main() {
     for (const cap of captures) {
       if (SELECTED.size && !SELECTED.has(cap.preset)) continue;
       if (!SELECTED.size && cap.preset.startsWith('ump-')) continue;
-      const contextPreset = SELECTED.has('dukuhwaluh') || cap.preset.startsWith('ump-')
-        ? 'dukuhwaluh' : SELECTED.has('unsoed') ? 'unsoed' : 'alun';
+      const contextPreset = cap.preset.startsWith('ump-') ? 'dukuhwaluh' : 'alun';
       console.log(`[verify] Framing ${cap.preset}`);
       await page.evaluate(async ({ preset, target, bridge, contextPreset, hour = 9.25 }) => {
         const api = window.__PURWOKERTOSIM_API;
@@ -199,6 +201,7 @@ async function main() {
           api.setPreset(preset);
         }
         window.__drawVerificationFrame();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       }, { ...cap, contextPreset });
       const out = path.join(OUT_DIR, cap.file);
       const { data } = await capture.send('Page.captureScreenshot', {

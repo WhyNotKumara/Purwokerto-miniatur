@@ -1,5 +1,10 @@
 # Riset Tier A — Alun-alun Purwokerto, Pendopo Si Panji & Masjid Agung Baitussalam
 
+## Pembaruan Kompleks 1-Persil (28 Desember 2026)
+
+- **Alun-alun Purwokerto (`w774902102`):** Diverifikasi ulang terhadap 8 foto primer April 2026 (`bahan/alun-alun-rita/`): ditambahkan **kanstin/curb granit keliling** (`alun-perimeter-granite-curb`), **semak pagar taman rendah** di tepi rumput (`alun-perimeter-hedges` dengan aksen bunga merah), bangku & lampu taman tambahan di koridor selatan/timur, pot tanaman di promenade selatan (`#02`), serta deretan pohon peneduh sisi timur tepi Jl. Pengadilan (`#01`, `#03`). `Makam Ragasemangsang` tetap utuh di `[-350.8, -14.4]` dengan kedua lajur jalan terbuka.
+- **Kompleks Kantor Bupati Banyumas / Pendopo Si Panji (`w190870205` & sayap Setda):** Dilengkapi menjadi persil 1-kompleks utuh: **pagar baluster putih berlis merah + pilar batu gelap** (`pendopo-perimeter-fence`) membungkus sisi depan Jl. Kabupaten (menyambung dinding BKAD di `x=-439, z=-33`), sisi barat (`x=-527.5`), celah timur (`x=-401.2`), dan batas belakang utara (`z=-172.5`); serta **jalan akses/putaran tapal kuda internal** (`pendopo-internal-driveway`) mengikuti cabang OSM `w924049894`–`w924049896` dan **apron parkir VIP bermarka putih** (`pendopo-vip-parking`) tanpa menumpangi badan Jl. Kabupaten. Sisi belakang/ekor Setda di luar batas pagar dan tata letak ruang parkir detail tetap **`UNKNOWN`**.
+
 ## Pembaruan Part 1 (27 Desember 2026 — paritas foto primer Apr 2026)
 
 Inspeksi ulang `bahan/alun-alun-rita/00-readme.md` dan 8 foto Google Maps satelit/Street View April 2026 (`#01`–`#08`, hanya referensi visual, bukan tekstur):

@@ -136,9 +136,19 @@ test('Auditorium and field render together outside the mapped village, without a
   const hall = campus.getObjectByName('auditorium-ukhuwah-islamiyah');
   assert.ok(field && hall, 'missing east-campus landmark block');
   assert.ok(new Box3().setFromObject(field).max.x < new Box3().setFromObject(hall).min.x);
-  for (const { position: { x, z } } of [field, hall]) {
-    assert.ok(!district.boundary.some((ring) => pointInFlatRing(x, z, ring)));
-    assert.ok(!district.buildings.some((building) => pointInFlatRing(x, z, building.r)));
+  for (const name of [
+    'lapangan-timur-ump',
+    'auditorium-ukhuwah-islamiyah',
+    'gedung-utara-lapangan-ump',
+    'gedung-fibk-selatan-ump',
+    'gedung-timur-utara-ump',
+    'lapangan-olahraga-selatan-auditorium',
+  ]) {
+    const obj = campus.getObjectByName(name);
+    assert.ok(obj, `missing east-campus structure ${name}`);
+    const { x, z } = obj.position;
+    assert.ok(!district.boundary.some((ring) => pointInFlatRing(x, z, ring)), `${name} inside district boundary`);
+    assert.ok(!district.buildings.some((building) => pointInFlatRing(x, z, building.r)), `${name} overlaps district building`);
   }
 });
 
@@ -224,4 +234,50 @@ test('Mapped UMP core building footprints do not overlap internal OSM road centr
       }
     }
   }
+});
+
+test('UMP Kampus I complete compound includes perimeter fences, parking aprons, entry connectors, and east guardhouse', async () => {
+  const { roadSurfaceWidth } = await import('../src/core/road-profile.js');
+  const { auditPlacements } = await import('../scripts/lib/placement-overlap.mjs');
+  for (const name of [
+    'pagar-keliling-ump',
+    'koneksi-jalan-ump-selatan',
+    'koneksi-jalan-ump-tengah',
+    'parkir-auditorium-ump',
+    'marka-parkir-auditorium-ump',
+    'parkir-selatan-tower-ump',
+    'marka-parkir-selatan-tower-ump',
+    'pos-jaga-timur-ump',
+  ]) {
+    assert.ok(campus.getObjectByName(name), `missing UMP compound group ${name}`);
+  }
+  const roads = district.roads.filter((r) => !r.underground).map((r) => ({ ...r, kind: 'road', width: roadSurfaceWidth(r) }));
+  const hits = [];
+  for (const name of ['pagar-keliling-ump', 'parkir-auditorium-ump', 'parkir-selatan-tower-ump', 'pos-jaga-timur-ump']) {
+    const grp = campus.getObjectByName(name);
+    grp.traverse((m) => {
+      if (!m.isMesh || (m.isInstancedMesh && m.count > 25)) return;
+      const checkMat = (wm) => {
+        const p = m.geometry.parameters;
+        if (m.geometry.type !== 'BoxGeometry' || !p) return;
+        const hw = p.width / 2;
+        const hd = p.depth / 2;
+        const e = wm.elements;
+        const pt = (x, z) => [x * e[0] + z * e[8] + e[12], x * e[2] + z * e[10] + e[14]];
+        const r = [...pt(-hw, -hd), ...pt(hw, -hd), ...pt(hw, hd), ...pt(-hw, hd)];
+        const res = auditPlacements([{ id: name, r }], roads)[0];
+        if (res.atGrade.road > 0.01) hits.push({ name, area: +res.atGrade.road.toFixed(2), roads: res.hits.map((h) => h.id) });
+      };
+      if (m.isInstancedMesh) {
+        const tmp = m.matrixWorld.clone();
+        for (let k = 0; k < m.count; k++) {
+          m.getMatrixAt(k, tmp);
+          checkMat(m.matrixWorld.clone().multiply(tmp));
+        }
+      } else {
+        checkMat(m.matrixWorld);
+      }
+    });
+  }
+  assert.equal(hits.length, 0, `UMP compound road overlaps: ${JSON.stringify(hits)}`);
 });

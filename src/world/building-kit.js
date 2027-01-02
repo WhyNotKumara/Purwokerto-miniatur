@@ -1,6 +1,8 @@
 import { umpFrontage } from '../core/road-profile.js';
 import * as THREE from 'three';
 import { HARDWARE_PROFILE } from '../config.js';
+import { createChunkColdStore } from '../core/geometry-cold-store.js';
+import { attachCpuDropOnUpload, optimizeStaticGeometry } from '../core/geometry-opt.js';
 import { clamp, hashString, mulberry32 } from '../core/math.js';
 import { GRAHA_WIDYATAMA_ID, UNSOED_UPGRADED_IDS } from '../core/unsoed-grendeng.js';
 import { PURWOKERTO_TIMUR_UPGRADED_IDS } from './landmarks/alun-alun-landmarks.js';
@@ -28,6 +30,7 @@ const RUNNING_FIELD_ANOMALY_ID = 'w867542264';
 // src/world/landmarks/purwokerto-barat-landmarks.js (skip box extrusion while
 // STILL incrementing renderedBuildings++ to preserve exact 18,806 count).
 const PURWOKERTO_BARAT_UPGRADED_IDS = Object.freeze(new Set([
+  'ov_c05dbbc646', // Madhang Maning Park
   'w1573340746', // Stasiun Purwokerto main overcapping roof (building=roof)
   'w1573340747', // Stasiun Purwokerto north platform/station wing
   'w255666186',  // Masjid Al Ikhlas (tiered red-tile mushola inside Gerbang Timur)
@@ -51,6 +54,8 @@ const PWT_BARAT_MARKET_RES_RX = /pasar\s*pon|bantarsoka/i;
 
 const NEAR_RELIEF_RADIUS_M = 340;
 const FULL_RELIEF_RADIUS_M = 250;
+const FAR_LOD_RADIUS_M = 1850;
+const FAR_DIAG_NORM = 90; // Math.round(127 * Math.SQRT1_2)
 
 function isInBagian4ExclusionBox(cx, cz) {
   return cx >= -660 && cx <= -250 && cz >= -210 && cz <= 260;
@@ -756,6 +761,97 @@ function packI8(v) {
 
 function makeBucket() {
   return { pos: [], norm: [], col: [], uv: [] };
+}
+
+function makeFarBucket() {
+  return { pos: [], norm: [], col: [], idx: [] };
+}
+
+function pushFarBuildingPrism(bucket, minX, maxX, minZ, maxZ, sinkY, roofTopY, style) {
+  let x0 = minX;
+  let x1 = maxX;
+  let z0 = minZ;
+  let z1 = maxZ;
+  if (x1 - x0 < 0.25) {
+    const mx = (x0 + x1) * 0.5;
+    x0 = mx - 0.125;
+    x1 = mx + 0.125;
+  }
+  if (z1 - z0 < 0.25) {
+    const mz = (z0 + z1) * 0.5;
+    z0 = mz - 0.125;
+    z1 = mz + 0.125;
+  }
+  const y0 = sinkY;
+  const y1 = Math.max(roofTopY, y0 + 0.5);
+
+  // Calibrate albedo to match average linear luminance of neutral textured detailed chunks
+  const wallMul = style.wallKind === 'comm' ? 0.68 : style.wallKind === 'civic' ? 0.70 : 0.72;
+  const roofMul = style.roofKind === 'rib' ? 0.62 : style.roofKind === 'deck' ? 0.70 : 0.64;
+
+  const wBotMul = wallMul * 0.72;
+  const wbr = packU8(style.wallColor[0] * wBotMul);
+  const wbg = packU8(style.wallColor[1] * wBotMul);
+  const wbb = packU8(style.wallColor[2] * wBotMul);
+  const wtr = packU8(style.wallColor[0] * wallMul);
+  const wtg = packU8(style.wallColor[1] * wallMul);
+  const wtb = packU8(style.wallColor[2] * wallMul);
+
+  const rr = packU8(style.roofColor[0] * roofMul);
+  const rg = packU8(style.roofColor[1] * roofMul);
+  const rb = packU8(style.roofColor[2] * roofMul);
+
+  const pos = bucket.pos;
+  const norm = bucket.norm;
+  const col = bucket.col;
+  const idx = bucket.idx;
+  const base = pos.length / 3;
+  const n = FAR_DIAG_NORM;
+
+  // 4 bottom wall verts (0..3), 4 top wall verts (4..7), 4 flat roof cap verts (8..11)
+  pos.push(
+    x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1,
+    x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1,
+    x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1
+  );
+  norm.push(
+    -n, 0, -n, n, 0, -n, n, 0, n, -n, 0, n,
+    -n, 0, -n, n, 0, -n, n, 0, n, -n, 0, n,
+    0, 127, 0, 0, 127, 0, 0, 127, 0, 0, 127, 0
+  );
+  col.push(
+    wbr, wbg, wbb, wbr, wbg, wbb, wbr, wbg, wbb, wbr, wbg, wbb,
+    wtr, wtg, wtb, wtr, wtg, wtb, wtr, wtg, wtb, wtr, wtg, wtb,
+    rr, rg, rb, rr, rg, rb, rr, rg, rb, rr, rg, rb
+  );
+  // CCW outward triangles: +Z, +X, -Z, -X, +Y (10 triangles total)
+  idx.push(
+    base + 3, base + 2, base + 6, base + 3, base + 6, base + 7,
+    base + 2, base + 1, base + 5, base + 2, base + 5, base + 6,
+    base + 1, base + 0, base + 4, base + 1, base + 4, base + 5,
+    base + 0, base + 3, base + 7, base + 0, base + 7, base + 4,
+    base + 8, base + 11, base + 10, base + 8, base + 10, base + 9
+  );
+}
+
+function buildFarProxyMesh(bucket, mat, name) {
+  if (!bucket.pos.length) return null;
+  const vertCount = bucket.pos.length / 3;
+  const indexArray = vertCount <= 65535 ? new Uint16Array(bucket.idx) : new Uint32Array(bucket.idx);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bucket.pos), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bucket.norm), 3, true));
+  g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(bucket.col), 3, true));
+  g.setIndex(new THREE.BufferAttribute(indexArray, 1));
+  g.computeBoundingSphere();
+
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.name = name;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
+  return mesh;
 }
 
 function signedAreaXZ(ring) {
@@ -1908,8 +2004,11 @@ function pickBuildingStyle(b, effKind, aspectRatio, canGable, h, n, area, isTwoT
  * colors, baked ground-contact AO, typological corridor differentiation, and
  * distance-based 3D facade relief + shadow LOD.
  */
-export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilustrasi') {
+export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilustrasi', options = {}) {
   const slug = districtData.slug || 'district';
+  const coldStore = options.coldStore || createChunkColdStore({ maxResidentChunks: 24, evictRadiusM: 2400 });
+  const lazyDetail = options.lazyDetail !== false;
+  const evictRadiusM = coldStore.evictRadiusM || 2400;
   const umpRoad = slug === 'dukuhwaluh' && districtData.roads.find(r => r.id === 'w277183434');
   const isPwtTimur = slug === 'purwokerto-timur';
   const isPwtBarat = slug === 'purwokerto-barat';
@@ -1976,6 +2075,11 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     roughness: 0.94,
     metalness: 0.01,
   });
+  const farMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: isIlus ? 0.90 : 0.82,
+    metalness: 0.02,
+  });
 
   // Materials for batched near-camera 3D recessed openings, frames & shophouse canopies
   const glazingMat = new THREE.MeshStandardMaterial({
@@ -2009,6 +2113,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     { mat: glazingMat, ilusR: 0.34, realR: 0.22 },
     { mat: frameMat, ilusR: 0.88, realR: 0.80 },
     { mat: awningMat, ilusR: 0.82, realR: 0.72 },
+    { mat: farMat, ilusR: 0.90, realR: 0.82 },
   ];
 
   // 1. Partition every building into 1,000 m x 1,000 m spatial chunks (NO cap!)
@@ -2035,106 +2140,20 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     entry.items.push(b);
   }
 
-  // 2. Build compact BufferGeometries per chunk
-  const chunks = [];
-  for (const entry of chunkMap.values()) {
+  // Helper to build detailed chunk meshes from pre-classified specs (runs on demand or eagerly)
+  function buildChunkDetailFromSpecs(entry, specs) {
     const wRes = makeBucket();
     const wComm = makeBucket();
     const wCivic = makeBucket();
     const rTile = makeBucket();
     const rRib = makeBucket();
     const rDeck = makeBucket();
-    const turfPad = makeBucket();
-    // Compact near-camera facade metadata (stride 10 floats per wall edge)
     const facadeEdgesArr = [];
 
-    for (let i = 0; i < entry.items.length; i++) {
-      const b = entry.items[i];
-
-      // Shared contract with alun-alun-landmarks.js & purwokerto-barat-landmarks.js:
-      // skip generic box extrusion for bespoke upgraded landmarks while preserving exact count.
-      if (
-        (upgradedPwtTimurIds && (upgradedPwtTimurIds.has(b.id) || GATOT_SUBROTO_UPGRADED_IDS.has(b.id))) ||
-        (upgradedPwtBaratIds && upgradedPwtBaratIds.has(b.id)) ||
-        (isPwtUtara && (b.id === GRAHA_WIDYATAMA_ID || UNSOED_UPGRADED_IDS.has(b.id) || UIN_SAIZU_UPGRADED_IDS.has(b.id))) ||
-        (isPwtSelatan && BERKOH_GERILYA_UPGRADED_IDS.has(b.id)) ||
-        (slug === 'dukuhwaluh' && UMP_UPGRADED_IDS.has(b.id))
-      ) {
-        renderedBuildings++;
-        continue;
-      }
-
-      const ring = ensureOutwardRing(umpRoad ? umpFrontage(b, umpRoad) : b.r);
-      if (!ring) continue;
-
-      // OSM tagging anomaly w867542264 ("running field" in Mersi, 8,430 m2):
-      // render cleanly as a flat ground-hugging green athletic turf field pad (0.22 m thick)
-      // while preserving exact renderedBuildings count and leaving raw OSM untouched.
-      if (b.id === RUNNING_FIELD_ANOMALY_ID) {
-        pushAthleticTurfPad(turfPad, ring, sampler);
-        renderedBuildings++;
-        continue;
-      }
-
-      const n = Math.floor(ring.length / 2);
-      const metrics = analyzeFootprint(ring);
-      const { area, spanX, spanZ, aspectRatio, gableRing } = metrics;
-
-      // Sample corners so sloped terrain buildings anchor cleanly without floating
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (let k = 0; k < n; k++) {
-        const vx = ring[k * 2];
-        const vz = ring[k * 2 + 1];
-        const vy = sampler.getTerrainHeight(vx, vz);
-        if (vy < minY) minY = vy;
-        if (vy > maxY) maxY = vy;
-      }
-
-      const groundY = sampler.getTerrainHeight(b.cx, b.cz);
-      const hSeed = hashString(String(b.id || `${Math.round(b.cx)},${Math.round(b.cz)}`));
-
-      // Typological classification: Rumah vs Ruko Koridor Komersial vs Gedung Besar / Civic
-      const inBagian4 = (isPwtTimur || isPwtBarat || isPwtSelatan) && isInBagian4ExclusionBox(b.cx, b.cz);
-      const inRailYard = isPwtBarat && isInStasiunRailCompound(b.cx, b.cz);
-      const campus = isPwtUtara && /unsoed|fisip|fakultas|rektorat/i.test(b.n || '');
-      const nearestCorr = (findNearestCorridor && !inBagian4 && !inRailYard && !campus && b.k !== 'civic' && area >= 30 && area <= 1400)
-        ? findNearestCorridor(b.cx, b.cz, 28)
-        : null;
-
-      const isCorridorRuko = nearestCorr !== null;
-      const isLargeCivic = !isCorridorRuko && (b.k === 'civic' || campus || area >= 450);
-
-      let effKind = 'residential';
-      if (isCorridorRuko || b.k === 'commercial') {
-        effKind = 'ruko';
-      } else if (isLargeCivic) {
-        effKind = 'civic';
-      } else if (b.k === 'industrial') {
-        effKind = 'industrial';
-      }
-
-      // Typological proportions
-      let h = Math.max(3.6, b.h || 5.5);
-      if (isCorridorRuko) {
-        // Prominent 2-3 story urban shophouse proportions (7.2..11.2 m deterministic)
-        const rukoTargetH = 7.2 + ((hSeed >>> 4) % 41) * 0.1;
-        h = Math.max(h, rukoTargetH);
-      } else if (isLargeCivic && !inBagian4) {
-        const civicMinH = b.k === 'civic'
-          ? 7.6 + ((hSeed >>> 5) % 21) * 0.1
-          : 6.8 + ((hSeed >>> 5) % 21) * 0.1;
-        h = Math.max(h, civicMinH);
-      }
-
-      const sinkY = Math.min(minY, groundY) - 2.2;
-      const topY = Math.max(groundY + h, maxY + Math.max(2.8, h * 0.55));
-      const isTwoTierComm = effKind === 'ruko' && h >= 10.6 && Math.min(spanX, spanZ) >= 11.0 && n <= 8;
-      const canGable = gableRing !== null && !isTwoTierComm;
-
-      const style = pickBuildingStyle(b, effKind, aspectRatio, canGable, h, n, area, isTwoTierComm);
-      renderedBuildings++;
-
+    for (let i = 0; i < specs.length; i++) {
+      const sp = specs[i];
+      const { b, ring, n, metrics, groundY, h, sinkY, topY, isTwoTierComm, style, nearestCorr, isCorridorRuko, effKind } = sp;
+      const { spanX, spanZ, gableRing } = metrics;
       const wBucket = style.wallKind === 'comm' ? wComm : style.wallKind === 'civic' ? wCivic : wRes;
       let roofRing = ring;
 
@@ -2149,7 +2168,6 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
         roofRing = shaftRing;
       } else if (effKind === 'ruko') {
         pushExtrudedWalls(wComm, ring, sinkY, topY, 15, 13, style.wallColor, 0.72, 1.00);
-        // Prominent ground-floor shophouse arcade cornice band
         if (topY > groundY + 4.2) {
           pushCorniceBand(wComm, ring, groundY + 3.45, 0.28, 0.42, style.wallColor);
         }
@@ -2159,7 +2177,6 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
         pushCorniceBand(wComm, ring, topY - 0.14, 0.28, 0.26, style.wallColor);
       } else if (effKind === 'civic') {
         pushExtrudedWalls(wCivic, ring, sinkY, topY, 14, 10.5, style.wallColor, 0.72, 1.00);
-        // Structured multi-story institutional plinth & cornice rhythm
         pushCorniceBand(wCivic, ring, groundY + 0.55, 0.32, 0.16, style.wallColor);
         for (let cy = groundY + 3.55; cy < topY - 1.2; cy += 3.55) {
           pushCorniceBand(wCivic, ring, cy, 0.24, 0.26, style.wallColor);
@@ -2240,6 +2257,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
         }
       } else if (style.roofForm === 'gable' && gableRing) {
         const pitch = clamp(Math.min(spanX, spanZ) * 0.25, 1.55, 3.35);
+        const effPitch = style.roofKind === 'rib' ? pitch * 0.82 : pitch;
         const rBucket = style.roofKind === 'rib' ? rRib : rTile;
         const rTileScale = style.roofKind === 'rib' ? 7.5 : 6.5;
         pushOverhangingGableRoof(
@@ -2247,7 +2265,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
           wBucket,
           gableRing,
           topY,
-          style.roofKind === 'rib' ? pitch * 0.82 : pitch,
+          effPitch,
           rTileScale,
           style.roofColor,
           style.wallColor,
@@ -2263,9 +2281,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       }
     }
 
-    const chunkGroup = new THREE.Group();
-    chunkGroup.name = `chunk-${slug}-${entry.key}`;
-    const meshes = [];
+    const detailMeshes = [];
     const pairs = [
       [wRes, wallResMat, `w-res-${entry.key}`, true],
       [wComm, wallCommMat, `w-comm-${entry.key}`, true],
@@ -2273,27 +2289,202 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
       [rTile, roofTileMat, `r-tile-${entry.key}`, true],
       [rRib, roofRibMat, `r-rib-${entry.key}`, true],
       [rDeck, roofDeckMat, `r-deck-${entry.key}`, true],
-      [turfPad, turfPadMat, `turf-pad-${entry.key}`, false],
     ];
     for (const [bkt, mat, mName, casts] of pairs) {
       const m = buildCompactMesh(bkt, mat, mName, casts);
       if (m) {
-        chunkGroup.add(m);
-        meshes.push(m);
+        optimizeStaticGeometry(m.geometry, { index: true, quantize: false, cpuDrop: true });
+        detailMeshes.push(m);
       }
     }
+    return {
+      detailMeshes,
+      facadeEdges: new Float32Array(facadeEdgesArr),
+    };
+  }
 
-    if (meshes.length > 0) {
+  // 2. Build ultra-lightweight far proxy meshes & turf pads immediately; hydrate detailed meshes on demand.
+  const chunks = [];
+  for (const entry of chunkMap.values()) {
+    const turfPad = makeBucket();
+    const farBucket = makeFarBucket();
+    const specs = [];
+
+    for (let i = 0; i < entry.items.length; i++) {
+      const b = entry.items[i];
+
+      // Shared contract with alun-alun-landmarks.js & purwokerto-barat-landmarks.js:
+      // skip generic box extrusion for bespoke upgraded landmarks while preserving exact count.
+      if (
+        (upgradedPwtTimurIds && (upgradedPwtTimurIds.has(b.id) || GATOT_SUBROTO_UPGRADED_IDS.has(b.id))) ||
+        (upgradedPwtBaratIds && upgradedPwtBaratIds.has(b.id)) ||
+        (isPwtUtara && (b.id === GRAHA_WIDYATAMA_ID || UNSOED_UPGRADED_IDS.has(b.id) || UIN_SAIZU_UPGRADED_IDS.has(b.id))) ||
+        (isPwtSelatan && BERKOH_GERILYA_UPGRADED_IDS.has(b.id)) ||
+        (slug === 'dukuhwaluh' && UMP_UPGRADED_IDS.has(b.id))
+      ) {
+        renderedBuildings++;
+        continue;
+      }
+
+      const ring = ensureOutwardRing(umpRoad ? umpFrontage(b, umpRoad) : b.r);
+      if (!ring) continue;
+
+      // OSM tagging anomaly w867542264 ("running field" in Mersi, 8,430 m2):
+      // render cleanly as a flat ground-hugging green athletic turf field pad (0.22 m thick)
+      // while preserving exact renderedBuildings count and leaving raw OSM untouched.
+      if (b.id === RUNNING_FIELD_ANOMALY_ID) {
+        pushAthleticTurfPad(turfPad, ring, sampler);
+        renderedBuildings++;
+        continue;
+      }
+
+      const n = Math.floor(ring.length / 2);
+      const metrics = analyzeFootprint(ring);
+      const { area, spanX, spanZ, aspectRatio, gableRing } = metrics;
+
+      // Sample corners so sloped terrain buildings anchor cleanly without floating
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (let k = 0; k < n; k++) {
+        const vx = ring[k * 2];
+        const vz = ring[k * 2 + 1];
+        const vy = sampler.getTerrainHeight(vx, vz);
+        if (vy < minY) minY = vy;
+        if (vy > maxY) maxY = vy;
+      }
+
+      const groundY = sampler.getTerrainHeight(b.cx, b.cz);
+      const hSeed = hashString(String(b.id || `${Math.round(b.cx)},${Math.round(b.cz)}`));
+
+      // Typological classification: Rumah vs Ruko Koridor Komersial vs Gedung Besar / Civic
+      const inBagian4 = (isPwtTimur || isPwtBarat || isPwtSelatan) && isInBagian4ExclusionBox(b.cx, b.cz);
+      const inRailYard = isPwtBarat && isInStasiunRailCompound(b.cx, b.cz);
+      const campus = isPwtUtara && /unsoed|fisip|fakultas|rektorat/i.test(b.n || '');
+      const nearestCorr = (findNearestCorridor && !inBagian4 && !inRailYard && !campus && b.k !== 'civic' && area >= 30 && area <= 1400)
+        ? findNearestCorridor(b.cx, b.cz, 28)
+        : null;
+
+      const isCorridorRuko = nearestCorr !== null;
+      const isLargeCivic = !isCorridorRuko && (b.k === 'civic' || campus || area >= 450);
+
+      let effKind = 'residential';
+      if (isCorridorRuko || b.k === 'commercial') {
+        effKind = 'ruko';
+      } else if (isLargeCivic) {
+        effKind = 'civic';
+      } else if (b.k === 'industrial') {
+        effKind = 'industrial';
+      }
+
+      // Typological proportions
+      let h = Math.max(3.6, b.h || 5.5);
+      if (isCorridorRuko) {
+        const rukoTargetH = 7.2 + ((hSeed >>> 4) % 41) * 0.1;
+        h = Math.max(h, rukoTargetH);
+      } else if (isLargeCivic && !inBagian4) {
+        const civicMinH = b.k === 'civic'
+          ? 7.6 + ((hSeed >>> 5) % 21) * 0.1
+          : 6.8 + ((hSeed >>> 5) % 21) * 0.1;
+        h = Math.max(h, civicMinH);
+      }
+
+      const sinkY = Math.min(minY, groundY) - 2.2;
+      const topY = Math.max(groundY + h, maxY + Math.max(2.8, h * 0.55));
+      const isTwoTierComm = effKind === 'ruko' && h >= 10.6 && Math.min(spanX, spanZ) >= 11.0 && n <= 8;
+      const canGable = gableRing !== null && !isTwoTierComm;
+
+      const style = pickBuildingStyle(b, effKind, aspectRatio, canGable, h, n, area, isTwoTierComm);
+      renderedBuildings++;
+
+      let farRoofTopY = topY + 0.4;
+      if (style.roofForm === 'flat') {
+        const paraH = isTwoTierComm ? 0.95 : effKind === 'ruko' ? 0.86 : h >= 10 ? 0.80 : 0.62;
+        farRoofTopY = topY + paraH * 0.5;
+      } else if (style.roofForm === 'gable' && gableRing) {
+        const pitch = clamp(Math.min(spanX, spanZ) * 0.25, 1.55, 3.35);
+        const effPitch = style.roofKind === 'rib' ? pitch * 0.82 : pitch;
+        farRoofTopY = topY + effPitch * 0.45;
+      } else {
+        const pitch = clamp(Math.min(spanX, spanZ) * 0.24, 1.55, 3.25);
+        farRoofTopY = topY + (style.roofKind === 'rib' ? pitch * 0.82 * 0.45 : pitch * 0.45);
+      }
+
+      pushFarBuildingPrism(farBucket, metrics.minX, metrics.maxX, metrics.minZ, metrics.maxZ, sinkY, farRoofTopY, style);
+      specs.push({ b, ring, n, metrics, groundY, h, sinkY, topY, isTwoTierComm, style, nearestCorr, isCorridorRuko, effKind });
+    }
+
+    const chunkGroup = new THREE.Group();
+    chunkGroup.name = `chunk-${slug}-${entry.key}`;
+    const turfMeshes = [];
+    const turfMesh = buildCompactMesh(turfPad, turfPadMat, `turf-pad-${entry.key}`, false);
+    if (turfMesh) {
+      optimizeStaticGeometry(turfMesh.geometry, { index: true, quantize: false, cpuDrop: true });
+      chunkGroup.add(turfMesh);
+      turfMeshes.push(turfMesh);
+    }
+
+    const farMesh = buildFarProxyMesh(farBucket, farMat, `far-${entry.key}`);
+    if (farMesh) {
+      attachCpuDropOnUpload(farMesh.geometry);
+      farMesh.visible = true;
+      chunkGroup.add(farMesh);
+    }
+
+    if (specs.length > 0 || turfMeshes.length > 0 || farMesh) {
       root.add(chunkGroup);
-      chunks.push({
+      const ch = {
         group: chunkGroup,
         cx: entry.cx,
         cz: entry.cz,
-        meshes,
+        specs,
+        detailMeshes: [],
+        turfMeshes,
+        meshes: [...turfMeshes],
+        farMesh,
         wallMats,
-        facadeEdges: new Float32Array(facadeEdgesArr),
+        facadeEdges: null,
         windowRelief: null,
-      });
+        detailHydrated: false,
+        inActiveRange: false,
+        hydrateDetail() {
+          if (this.detailHydrated || !this.specs.length) return;
+          const built = buildChunkDetailFromSpecs(entry, this.specs);
+          this.detailMeshes = built.detailMeshes;
+          for (let j = 0; j < this.detailMeshes.length; j++) {
+            this.group.add(this.detailMeshes[j]);
+          }
+          this.meshes = [...this.detailMeshes, ...this.turfMeshes];
+          this.facadeEdges = built.facadeEdges;
+          this.detailHydrated = true;
+          coldStore.registerHydrated(this);
+        },
+        evictDetail() {
+          if (this.windowRelief) {
+            this.group.remove(this.windowRelief);
+            disposeReliefGroup(this.windowRelief);
+            this.windowRelief = null;
+          }
+          if (!this.detailHydrated) {
+            if (this.farMesh) this.farMesh.visible = true;
+            return;
+          }
+          for (let j = 0; j < this.detailMeshes.length; j++) {
+            const m = this.detailMeshes[j];
+            this.group.remove(m);
+            if (m.geometry && typeof m.geometry.dispose === 'function') m.geometry.dispose();
+          }
+          this.detailMeshes = [];
+          this.meshes = [...this.turfMeshes];
+          this.facadeEdges = null;
+          this.detailHydrated = false;
+          if (this.farMesh) this.farMesh.visible = true;
+          coldStore.unregister(this);
+        },
+      };
+      if (!lazyDetail) {
+        ch.hydrateDetail();
+      }
+      chunks.push(ch);
     }
   }
 
@@ -2520,43 +2711,91 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     }
   }
 
-  let lastX, lastZ, lastDetail;
+  let lastX, lastZ, lastDetail, lastEvictions = -1;
   function updateLod(targetPos, showFacadeDetail = true) {
     if (!targetPos) return;
     const tx = targetPos.x;
     const tz = targetPos.z;
-    if (tx === lastX && tz === lastZ && showFacadeDetail === lastDetail) return;
+    const curEvictions = coldStore.getStats().totalEvictions;
+    if (
+      tx === lastX &&
+      tz === lastZ &&
+      showFacadeDetail === lastDetail &&
+      curEvictions === lastEvictions
+    ) {
+      return;
+    }
     lastX = tx;
     lastZ = tz;
     lastDetail = showFacadeDetail;
+    const closeRadius = chunkSize * Math.SQRT1_2 + NEAR_RELIEF_RADIUS_M;
     for (let i = 0; i < chunks.length; i++) {
       const ch = chunks[i];
       const dist = Math.hypot(ch.cx - tx, ch.cz - tz);
-      const cast = dist <= shadowRadiusM;
-      for (let j = 0; j < ch.meshes.length; j++) {
-        const m = ch.meshes[j];
-        m.castShadow = m.name.startsWith('turf-pad-') ? false : cast;
+      const isFar = !showFacadeDetail || dist > FAR_LOD_RADIUS_M;
+      const isClose = showFacadeDetail && dist <= closeRadius;
+      const cast = !isFar && dist <= shadowRadiusM;
+
+      for (let j = 0; j < ch.turfMeshes.length; j++) {
+        ch.turfMeshes[j].visible = true;
+        ch.turfMeshes[j].castShadow = false;
       }
-      if (ch.windowRelief) {
-        ch.group.remove(ch.windowRelief);
-        disposeReliefGroup(ch.windowRelief);
-        ch.windowRelief = null;
-      }
-      if (showFacadeDetail && dist <= chunkSize * Math.SQRT1_2 + NEAR_RELIEF_RADIUS_M) {
-        ch.windowRelief = buildFacadeRelief(ch, targetPos);
-        if (ch.windowRelief) ch.group.add(ch.windowRelief);
+
+      if (!isFar) {
+        ch.inActiveRange = true;
+        if (!ch.detailHydrated) {
+          ch.hydrateDetail();
+        } else {
+          coldStore.touch(ch);
+        }
+        for (let j = 0; j < ch.detailMeshes.length; j++) {
+          ch.detailMeshes[j].visible = true;
+          ch.detailMeshes[j].castShadow = cast;
+        }
+        if (ch.farMesh) ch.farMesh.visible = false;
+        if (ch.windowRelief) {
+          ch.group.remove(ch.windowRelief);
+          disposeReliefGroup(ch.windowRelief);
+          ch.windowRelief = null;
+        }
+        if (isClose) {
+          ch.windowRelief = buildFacadeRelief(ch, targetPos);
+          if (ch.windowRelief) ch.group.add(ch.windowRelief);
+        }
+      } else {
+        ch.inActiveRange = false;
+        if (ch.windowRelief) {
+          ch.group.remove(ch.windowRelief);
+          disposeReliefGroup(ch.windowRelief);
+          ch.windowRelief = null;
+        }
+        if (ch.detailHydrated) {
+          if (!showFacadeDetail || dist > evictRadiusM) {
+            coldStore.evictDistant(targetPos, !showFacadeDetail);
+          } else {
+            for (let j = 0; j < ch.detailMeshes.length; j++) {
+              ch.detailMeshes[j].visible = false;
+              ch.detailMeshes[j].castShadow = false;
+            }
+          }
+        }
+        if (ch.farMesh) ch.farMesh.visible = true;
       }
     }
+    coldStore.trim();
+    lastEvictions = coldStore.getStats().totalEvictions;
   }
 
   function setNightGlow(intensity) {
-    const val = clamp(intensity || 0, 0, 1) * 0.22;
+    const night = clamp(intensity || 0, 0, 1);
     for (let i = 0; i < wallMats.length; i++) {
       wallMats[i].emissive.setHex(0xffd28a);
-      wallMats[i].emissiveIntensity = val;
+      wallMats[i].emissiveIntensity = night * 0.035;
     }
     glazingMat.emissive.setHex(0xffcf7a);
-    glazingMat.emissiveIntensity = val * 1.45;
+    glazingMat.emissiveIntensity = night * 0.385;
+    farMat.emissive.setHex(0xffd28a);
+    farMat.emissiveIntensity = night * 0.045;
   }
 
   function applyMode(nextMode) {
@@ -2570,6 +2809,7 @@ export function buildDistrictChunks(districtData, sampler, textures, mode = 'ilu
     group: root,
     renderedBuildings,
     chunks,
+    coldStore,
     updateLod,
     setNightGlow,
     applyMode,

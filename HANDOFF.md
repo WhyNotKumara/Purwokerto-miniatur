@@ -3,7 +3,7 @@ tags:
   - proyek
   - purwokertosim
   - handoff
-diperbarui: 2026-12-28
+diperbarui: 2026-12-30
 ---
 
 # HANDOFF PurwokertoSim
@@ -139,6 +139,89 @@ Versi awal ini versi 0.1, diputuskan Paduka Raja 25 Desember 2026. Update beriku
 Papan mengikuti lima wilayah dengan margin 250 m. DEM utuh tetap dibaca. Jaringan garis dipotong di tepi papan. Ikhtisar kota menggantikan panorama gunung. Dinding dan atap tetap terlihat saat detail fasad dilepas pada tinggi pandangan di atas 1.200 m. Tajuk pohon dikelompokkan per kilometer untuk mengurangi render di luar kamera.
 Pemeriksaan lokal npm run check lulus 56 tes, dua audit dan build. Chrome memuat 92.062 bangunan, 34.090 pohon (sebelumnya 34.093), 202 kendaraan dan 693 pejalan kaki. Enam sudut diperiksa. Sampel 12 frame setelah zoom dan geser di Chrome headless 960×540, build lama ke baru, Alun-alun 4,3 ke 16,6 FPS, ikhtisar 6,2 ke 8,3 FPS dengan bingkai berubah, GOR 7,6 ke 18,6 FPS. Performa 30 FPS stabil belum tercapai.
 
+**Putaran 2 Prioritas 1 (LOD gedung 3 tingkat, LOD vegetasi 7,58× lebih ringan, bypass EffectComposer siang & DPR dinamis):**
+- File diubah: `src/engine/renderer.js`, `src/core/clip-network.js`, `src/world/building-kit.js`, `src/world/district-builder.js`, `tests/clip-network.test.mjs`, `tests/renderer-perf.test.mjs`, `tests/facade-lod.test.mjs`, `tests/vegetation-lod.test.mjs`.
+- **LOD gedung 3 tingkat (`building-kit.js`):** seluruh **92.062** bangunan tetap terlihat di semua tingkat zoom. `ch.farMesh` memakai 90 proxy mesh (920.190 tris, 1.104.228 verts, ~24,22 MB) vs 479 detailed mesh (2.833.627 tris, 8.500.881 verts) di `overview` (**-81,0%** draw call, **-67,5%** tris, **-87,0%** verts).
+- **LOD vegetasi (`district-builder.js`):** 2 tingkat tajuk pohon berdaun lebar (`11,46M → 1,51M` tris, **7,58×** lebih ringan pada **25.200** pohon), chunking 1 km + sembunyi jarak (`>1.250 m` & `overview`) untuk **180** chunk batang + **142** chunk semak, serta eksklusi anti-clipping lebih ketat (setback bangunan `2,6 m`, ruang bebas jalan `+2,2 m`).
+- **Renderer & clipping (`renderer.js`, `clip-network.js`):** Mode Ilustrasi siang mem-bypass `EffectComposer` (aktif lagi saat malam/Mode Realism), guard `activeShadows` pada `shadowMap.autoUpdate`, DPR dinamis `2 → 1 → 2` berbasis gerak kamera teramati (`hasPerceptibleCameraMotion`) + pengurasan sisa damping `OrbitControls` pada `flyTo(..., 0)`/`setPreset`, metrik `calls`/`triangles`/`geometries`/`textures` diekspos di `getRendererInfo()`, dan perbaikan reset `run = null` saat garis keluar-masuk di batas `clipLine`.
+- **Verifikasi:** `npm run check` lulus (**74/74** tes, `audit:perf` OK 23 src / 13 script / 16 raw SHA-256 utuh, `audit:geo` OK, `vite build` OK). Chrome WebGL2 1280×720 SwiftShader: `0` page/console error, `5/5` distrik aktif, **92.062** bangunan, **34.063** pohon, GC heap **384 MiB** (vs 397–410 MiB baseline); FPS `overview` **7,6 → 14,9** steady / **20,4** orbiting, `gor` **18,5 → 21,4** steady / **23,0** orbiting, `alun` **17,8 → 17,9** steady (median 50 ms). Catatan bottleneck `overview` tersisa: ~5.100 sub-mesh landmark bespoke belum di-batch.
+
+**Putaran 3 — Penyelarasan Fondasi Performa & Streaming ala JakSim (Three.js murni, nol paket npm baru):**
+- File baru: `src/core/geometry-opt.js` (`indexStaticTriangles`, `quantizeStaticGeometry`, `attachCpuDropOnUpload` guard browser-only, `wrapSharedGeometry`, `optimizeStaticGeometry`), `src/world/landmark-batcher.js` (`batchStaticLandmarkGroup` penggabung mesh statis yang mempertahankan referensi material bersama untuk `setDuskGlow` & membalik winding bila `det < 0`), `src/core/geometry-cold-store.js` (`createChunkColdStore` LRU cap `24` chunk, `evictRadiusM = 2400`), `src/workers/district-prep.worker.js`, `src/core/district-worker-client.js` (transfer `ArrayBuffer` zero-copy untuk decode JSON & `clipNetwork` di Web Worker dengan fallback main-thread), dan `tests/jaksim-perf-foundation.test.mjs`.
+- File diubah: `src/world/building-kit.js` (hidrasi detail chunk *on-demand* + eviksi LRU ke `farMesh` tanpa satu pun bangunan hilang; indeks & CPU-drop mesh detail/far/turf), `src/world/district-builder.js` (parameter opsional `options.coldStore`/`lazyDetail`/`batchLandmarks`, VAO `wrapSharedGeometry` & optimasi vegetasi/jalan/rel), `src/main.js` (integrasi `coldStore`, `prepClient`, batching 4 rig landmark utama + statistik `coldStore` di `getStats()`), `tests/facade-lod.test.mjs`, dan `tests/vegetation-lod.test.mjs` (cocokkan `_sharedBase`).
+- **Hasil & Verifikasi:** `npm run check` lulus (**79/79** tes, `audit:perf` OK 28 src / 13 script / 16 raw SHA-256 utuh, `audit:geo` OK, `vite build` 2,27 dtk termasuk `district-prep.worker-*.js` 1,01 kB). Chrome WebGL2 1280×720 SwiftShader: `0` page/console error, `5/5` distrik berurutan, **92.062** bangunan, **34.063** pohon, `purwokerto-barat` **2.121 → 83** mesh (**-96,1%** draw call), boot `17,8 dtk`; `overview` **5.525 → 895** draw call (**-83,8%**), **7,6 → 29,6 FPS** avg / **31,2 FPS** med (**37,1 FPS** orbiting, **`coldStore` 0 residen / 70 dieviksi**); `alun` **784 → 203** call (**22,8 FPS**); `gor` **530 → 197** call (**27,3 FPS**); `stasiun` **214** call (**24,7 FPS**); `dukuhwaluh` **109** call (**37,7 FPS**); JS heap **361 MiB** pre-GC / **201 MiB** post-GC (**-49%** RAM vs baseline 397–410 MiB). Enam screenshot (`overview`, `alun`, `gor`, `stasiun`, `dukuhwaluh`, `malam`) terinspeksi bersih tanpa artefak.
+
+### Prioritas 2 — Gelombang 1: Revisi Tanah & Item #1 UMP Kampus I (28 Desember 2026)
+- **File diubah:** `src/world/terrain-engine.js`, `src/world/landmarks/outer-landmarks.js`, `docs/research/ump-dukuhwaluh.md`, `tests/terrain-city.test.mjs`, `tests/purwokerto-dukuhwaluh.test.mjs`.
+- **Revisi Tanah (`terrain-engine.js`):** mengganti warna dasar hijau polos dengan FBM domain-warped 5 oktaf bernuansa tanah mineral/olive-loam/beton alami, menghapus grid kotak hijau artifisial di tepi Dukuhwaluh & barat, meredam palet `LAND_FILL_STYLE` (`residential` `'#84827b'`) & `makeSawahPattern`, menambahkan apron aspal/batu bersih di bawah Kampus I UMP, serta menambahkan `bumpMap` prosedural periodik seamless (`512×512`, `RepeatWrapping`, `bumpScale` `0.55` ilustrasi / `0.90` realism, nol shader patch).
+- **Item #1 UMP Kampus I (`outer-landmarks.js`):** mengacu foto `bahan/kampus-ump-unsoed/ump-dukuhwaluh/` Mei 2026 (`#01`, `#08`–`#09`, `#15`–`#17`) & `#18`. Ditambahkan marka sepak bola putih + 2 gawang 3D pada `lapangan-timur-ump`, jalan lingkar aspal 4 sisi berskirt elevasi (`jalan-lingkar-lapangan-ump`), `lapangan-merah-ump` (`[4266, -1118]`), `lapangan-olahraga-selatan-auditorium` (`[4416, -1096]`), serta 3 gedung akademik pengisi celah timur di luar poligon desa (`gedung-utara-lapangan-ump`, `gedung-fibk-selatan-ump`, `gedung-timur-utara-ump`; identitas resmi tak terbaca tetap `UNKNOWN`). Disempurnakan: `gedung-prof-baedhowi` (5 rusuk putih lengkung/sisi, tangga & planter bertingkat), `landmark-ump-tower` (parapet atap putih melingkar, panel ACP arang-gelap utuh; atap `131,1 m` & mahkota `143,3 m` tetap), dan `masjid-ahmad-dahlan-ump` (kubah putih `r = 6,8 m` + serambi barat genteng cokelat).
+- **Verifikasi:** `npm run check` keluar `0` (**80/80** tes, `audit:perf` OK 28 src / 13 script / 16 raw SHA-256 utuh, `audit:geo` OK, `vite build` 2,86 dtk). Chrome WebGL2: `0` page/console error, `5/5` distrik, **92.062** bangunan; seluruh screenshot (`overview`, `alun`, `gor`, `denah-kampus`, `masjid-dan-tower`, `gedung-baedhowi`, `auditorium-lapangan`) diinspeksi visual bersih setelah perbaikan *slope-skirt* pada jalan lingkar & kedua lapangan olahraga.
+
+### Prioritas 2 — Gelombang 2: 15 Target Kompleks Lengkap, Jalan/Rambu 3D, APILL Kantilever, Jembatan & Pejalan Kaki Trotoar (29 Desember 2026)
+- **File diubah/ditambah (5 penulis paralel + verifikasi independen, working tree belum di-commit):**
+  - Kampus (`@campuses`): `src/world/landmarks/outer-landmarks.js`, `docs/research/{unsoed,uin-saizu,ump-dukuhwaluh}.md`, `tests/purwokerto-utara.test.mjs`, `tests/purwokerto-dukuhwaluh.test.mjs`.
+  - Alun-alun / Teratai / Ir. Soekarno (`@alun-teratai`): `src/world/landmarks/alun-alun-landmarks.js`, `docs/research/{alun-alun-purwokerto,rita-supermall,menara-teratai,jembatan-ir-soekarno}.md`, `tests/alun-teratai-soekarno.test.mjs`.
+  - Koridor Dr. Angka / Gerilya (`@corridor-sites`): `src/world/landmarks/civic-corridor-landmarks.js`, `docs/research/{doktor-angka,tugu-estafet-andhang-pangrenan}.md`, `tests/doktor-angka.test.mjs`, `tests/tugu-estafet.test.mjs`.
+  - Barat / Tugu Gada / Kober (`@west-bridges-tugu`): `src/world/landmarks/purwokerto-barat-landmarks.js`, `docs/research/{stasiun-purwokerto,jembatan-sorjem}.md`, `tests/purwokerto-barat.test.mjs`.
+  - Jalan / Rambu / APILL / Pejalan Kaki (`@streets-signals`): `src/core/road-profile.js`, `src/core/traffic-signals.js`, `src/world/pilot-streetscape.js`, `src/world/district-builder.js`, `tests/pedestrians-roads-signals.test.mjs`.
+- **Hasil utama (semua kompleks 1-persil lengkap dengan pagar keliling, gerbang/pos jaga, driveway internal & parkir; nol `Math.random`, nol shader patch, nol stiker PNG datar, `data/raw/` utuh):**
+  - **#1 UMP Kampus I, #2 UNSOED (depan & Karangwangkal + Stadion), #10 UIN Saizu:** pagar berpilar, pos jaga, jalur/parkir bergaris & plaza lengkap (`auditPlacements` nol tumpang-tindih jalan); kanopi buku terbuka Perpustakaan UIN Saizu; Gerbang Barat Unsoed merah-putih Mei 2026 dipertahankan.
+  - **#5 Alun-alun, #6 Rita SuperMall, #7 Kantor Bupati/Pendopo, #9 Menara Teratai, #14 Jembatan Ir. Soekarno:** pagar & driveway/parkir lengkap (jalan belakang Rita `w182797766` tetap terbuka, `Makam Ragasemangsang` tetap di `[-350.8, -14.4]`); **Jembatan Ir. Soekarno** (`w997599878`, `[-293.05, 716.7]`) memakai 7 lengkung baja putih setengah lingkaran (`R=8,6 m`, ruang bebas `7,20 m >= 5,8 m`) + LED senja/malam.
+  - **#3 Masjid 17, #4 RSUD Margono Paviliun Abiyasa, #15 Tugu Estafet & Taman Andhang Pangrenan:** kompleks lengkap berpagar, driveway & marka parkir mengikuti lereng DEM Copernicus (termasuk perbaikan `addPavedPolygon` & `addParkingBays` agar tidak tenggelam maupun terbalik normal `-Y`); **Tugu Estafet** terpusat di bundaran `Jl. Gerilya × Wahid Hasyim × S. Parman` (`[1088.25, 1720.15]`).
+  - **#8 Jembatan Kober & #13 Bundaran Tugu Gada Rujak Polo:** `landmark-jembatan-kober` (`w188869091`) + pagar/parkir/drop-off Skybridge Stasiun Purwokerto; **Bundaran Tugu Gada** (`[-1214.5, -22.3]`, `w779485041`) menjadi lingkaran mulus konsentris (pulau 64-seg `R=12,50 m` + aspal 48-seg `R=12,50–21,50 m` + trotoar luar 48-seg `R=21,50–23,10 m`, nol celah/clipping setelah penghapusan guardrail lama di `R=23,45 m`).
+  - **#11 Jalan & Rambu 3D, #12 APILL Kantilever & Pejalan Kaki Trotoar:** `auditRoadWidthConsistency` `0` anomali di 5 distrik + garis tepi putih konsisten; 4 batch rambu 3D prosedural (STOP, peringatan, penyeberangan, RPPJ hijau, `0` di aspal); 10 simpang APILL (`30` tiang kantilever L + Dukuhwaluh 4 `apill` kantilever, `0` di aspal) dengan fase merah-kuning-hijau & antrean kendaraan; **100% pejalan kaki jalanan strictly di trotoar** (`sidewalkLateralOffset`, `0` tabrakan aspal; zebra cross & pejalan kaki dipindah menjauh dari tengah dek Jembatan Kober `w188869091`).
+- **Verifikasi penuh (`@verifier-2`):**
+  - `npm run check`: **99/99** unit test PASS (`0` fail), `audit:perf` OK (`28` src files, `13` scripts, `16` raw SHA-256 immutable files intact), `audit:geo` OK (`92.062` bangunan aktif di 5 distrik; Baturraden & Gunung Slamet tersimpan utuh di disk), `vite build` OK (`5,98 dtk`).
+  - Chrome WebGL2 (`scripts/verify-browser.mjs`): `0` page/console error, `hasWebGL2: true`, `mode: 'ilustrasi'`, `5/5` distrik aktif, **`92.062`** bangunan, **`34.063`** pohon, **`222`** kendaraan, **`659`** pejalan kaki strictly di trotoar, `jsHeapMiB: 363–424`, **31 screenshot** diinspeksi visual di seluruh 15 target (4 cacat visual nyata tertangkap & diperbaiki sebelum lulus: guardrail Tugu Gada, zebra cross/pejalan kaki Jembatan Kober, elevasi parkir/apron lereng DEM Abiyasa/Masjid 17/Andhang Pangrenan, serta winding `-Y` pada `addPavedPolygon`/`addParkingBays`).
+
+### Ronde 1 — Inventaris `bahan/` & Dossier Video (Alun-alun Purwokerto, Kantor Bupati & Pendopo Si Panji, Makam Ragasemangsang) (29 Desember 2026)
+- **Inventaris awal `D:\PurwokertoMiniatur\bahan` (read-only):** `52` file (`475.141.792` byte / `453,13 MiB`, `46` `.jpg`, `4` `.md`, `1` `.zip` `stasiun-tugu.zip` identik dgn `stasiun-tugu\`, `1` `.mp4`), termasuk video utama `Screen Recording 2026-12-29 212058.mp4` (`460.482.799` byte, `07:38.37` / `458,366633 s`, `1916×962`, `30 fps`, H.264+AAC, rekaman Google Maps Street View Apr 2026 dengan tambalan Dec 2023 sesaat di `01:33–01:36`; mencakup Underpass Jend. Soedirman `00:00–00:53`, Stasiun Purwokerto `00:54–02:41`, Alun-alun/Masjid Agung/Kantor Bupati-Pendopo-Setda/Videotron/Rita `02:42–04:35`, Makam Ragasemangsang `04:40–05:01`, RSUD Prof. Dr. Margono Soekarjo/Jl. Dr. Angka `05:02–06:44`, dan UIN SAIZU `06:45–07:38.37`; `UMP` & `UNSOED` **tidak ada** di video).
+- **23 frame pilihan tersimpan (hanya 3 folder di `bahan/frame-pilihan/`, semua `1916×962`, referensi mata saja bukan tekstur tempel):**
+  - `bahan/frame-pilihan/alun-alun/`: **`10` frame** (`depan-01..02`, `kiri-01..02`, `kanan-01..03`, `belakang-01..03`; `Atap` tidak ada di video).
+  - `bahan/frame-pilihan/kantor-bupati/`: **`6` frame** (`depan-01..04`, `kiri-01`, `kanan-01`; `Belakang` & `Atap` tampak atas tidak ada di video).
+  - `bahan/frame-pilihan/makam-ragasemangsang/`: **`7` frame** (`depan-01..02`, `kanan-01`, `kiri-01`, `belakang-01..02`, `atap-01` tampak miring ditinggikan).
+- **3 dossier satu-baris baru (tidak menyentuh `docs/research/alun-alun-purwokerto.md` maupun kode gedung `src/`, `0` penyebutan Gacoan/Dikichi, `0` commit/push):**
+  - `docs/research/dossier-alun-alun-purwokerto.md` — **`46` klaim** (`VERIFIED: 4`, `OBSERVED: 34`, `INFERRED: 0`, `UNKNOWN: 8`; `Depan` 14, `Kiri` 8, `Kanan` 11, `Belakang` 12, `Atap` 1). Koreksi piksel terverifikasi: `14` bollard merah (`belakang-01`), `6` pot cokelat (`belakang-02`), alas hitam `5` pilar kiri videotron tanpa list merah & pilar kanan bertingkat (`depan-02`), atap logam `Radar Banyumas` limasan (`kanan-02`).
+  - `docs/research/dossier-kantor-bupati-pendopo-si-panji.md` — **`36` klaim** (`VERIFIED: 0`, `OBSERVED: 20`, `INFERRED: 0`, `UNKNOWN: 16`; `Depan` 17, `Kiri` 5, `Kanan` 6, `Belakang` 2, `Atap` 6). Koreksi piksel terverifikasi: lampu jalan antik dua lentera kaca bersegi bertudung gelap (`depan-03`/`depan-04`) & lambang bundar kecil `SEKRETARIAT DAERAH` (`depan-04`).
+  - `docs/research/dossier-makam-ragasemangsang.md` — **`43` klaim** (`VERIFIED: 0`, `OBSERVED: 30`, `INFERRED: 1`, `UNKNOWN: 12`; `Depan` 15, `Kanan` 8, `Kiri` 6, `Belakang` 8, `Atap` 6). Posisi tetap di tengah pertigaan **`Jl. Kabupaten × Jl. Raga Semangsang`** (jangan dipindah/dihapus), asal-usul penghuni dicatat sebagai **legenda warga** / `UNKNOWN`. Koreksi piksel terverifikasi: puncak 4 kemuncak terpotong tepi atas frame & teks UI `Kabupaten` pada `belakang-02`, serta rambu terpisah `BATAS ZONA BEBAS PKL` papan putih/krem bertuliskan merah pada pagar belakang (`kanan-01`).
+- **Temuan audit independensi (`#51`/`#55`):** foto Street View statis `02`, `03`, `05`, `06`, dan `08` di `bahan/alun-alun-rita/` berasal dari **tangkapan panorama Google Street View Apr 2026 yang sama** dengan video (bukan sumber independen kedua), sehingga tidak sah dipakai untuk `VERIFIED`. Hanya `01-satelit-alun-alun-masjid-agung.jpg` (citra satelit independen) yang sah mem-`VERIFIED` 4 fitur makro Alun-alun.
+- **Ringkasan sisi yang masih `UNKNOWN` (Ronde 1):**
+  - **Alun-alun Purwokerto:** `Atap` (tidak ada tampilan udara di video); pos kecil beratap biru bermural sudut barat daya (`Depan`); sisi belakang videotron `KAB. BANYUMAS` & lambang ornamen bulat pilar paling kiri (`Depan`); isi teks papan baca `Radar Banyumas` (`Kanan`); seluruh tinggi/dimensi terukur.
+  - **Kantor Bupati & Pendopo Si Panji:** `Belakang` (utara, 100% tidak ada di video); `Kiri` (fasad samping barat tertutup pohon tinggi, teks papan putih & rambu hijau sudut tak terbaca); `Kanan` (dinding samping timur Pendopo, batas tegas persil timur, teks papan putih halaman timur); `Atap` (denah atap penuh tampak atas & sisi utara); detail relief bundar pilar gerbang, benda bundar datar serambi Pendopo, kelanjutan teks kanan papan `KANTOR BUP...`, detail lambang bundar kecil `SEKRETARIAT DAERAH`, fasad penuh gedung belakang pohon barat gerbang, serta seluruh tinggi/dimensi.
+  - **Makam Ragasemangsang:** `Atap` tampak atas tegak lurus/drone, ketebalan pelat cor & pelapis kedap air; `Kiri` separuh kanan bawah tertutup spanduk rangka A sementara; `Belakang` jalur atas-tengah miring/terpotong teks UI `Jl. Kabupaten` (`belakang-01`) & tepi atas/teks UI `Kabupaten` (`belakang-02`) serta ada-tidaknya lubang kecil/ventilasi/tulisan sisi timur; `Depan` isi di balik pintu/terali besi gelap & pembacaan pasti aksara bergaya Jawa berlumut; identitas tokoh (legenda warga); seluruh tinggi/dimensi terukur.
+- **Verifikasi audit (`@dossier-verifier`, `#55`):** `LOLOS 100%` setelah 1 putaran perbaikan (`BAD_LINES=0`, `Gacoan/Dikichi=0`, 5 sisi lengkap di ketiga dossier, scratch sementara bersih, nol perubahan oleh Ronde 1 pada `src/`, `tests/`, `scripts/`, `data/`, `public/`, maupun `docs/research/*.md` lama; `HEAD` tetap `029fd95`).
+
+## Penugasan Alun-alun, Kantor Bupati dan Rita Mall
+
+- Tahap 1 memeriksa tiga objek terhadap rekaman `bahan/Screen Recording 2026-12-29 212058.mp4`, 22 frame dalam `bahan/frame-pilihan/audit-alun-bupati-rita/`, dua dossier lama, dan `docs/research/dossier-rita-supermall-purwokerto.md`. Cakupan Alun-alun 02:42–04:35, Bupati 03:21–03:55, Rita 04:12–04:15 dan 04:27–04:35. Frame panorama yang sama dihitung satu sumber.
+- Tahap 2 giliran pertama hanya Alun-alun. `src/world/landmarks/alun-alun-purwokerto.js` dimuat lewat `src/world/landmarks/alun-alun-landmarks.js` pada `w774902102`. Tidak ada ID generik duplikat pada payload distrik. Plaza selatan dibuka, videotron diperbarui dari tampak selatan dan sisi belakang yang terlihat di 04:14, dan deret bollard utara berjumlah 14 berdasarkan frame 03:38. Satu putaran koreksi setelah render awal memperbaiki planter barat dan timur serta pola paving utara.
+- Posisi dan ukuran komponen memakai tapak OSM, dimensi model lama, atau proporsi geometrinya. Tinggi dan dimensi fisik belum terukur. Tampak atas pada video tetap `UNKNOWN`; render atas dipakai untuk inspeksi model. Tulisan pada papan baca timur belum ditambahkan.
+- Bukti pemeriksaan tersimpan di `docs/screenshots/alun-alun-review/` untuk selatan, utara, barat, timur, dan atas. Tes, audit, build, dan pemeriksaan browser dijalankan setelah revisi. Status perubahan tetap bekerja lokal pada HEAD `029fd95a540db1499e60cab4ff6c7452fd8bb0e2`.
+- Berikutnya tunggu penilaian dan acc atas Alun-alun. Setelah acc, tangani hanya Kantor Bupati dan Pendopo Si Panji pada `w190870205`. Rita Mall `w196614979` menunggu giliran berikutnya. Jalan dan marka tidak termasuk ketiga giliran.
+
+### Enam revisi Alun-alun setelah acc
+
+- Videotron dan tulisan KAB. BANYUMAS berputar sekitar 26° ke barat dari arah sebelumnya. Pusat pemasangan masing-masing dipertahankan. Sudut 39° ke barat dari selatan adalah orientasi model yang disetujui; sudut fisik tetap UNKNOWN.
+- Model memuat empat pohon dengan pangkal di bidang cor, satu per sisi. Beringin timur memakai setengah skala model lama agar dasar planternya muat di bidang cor. Dua bangku ada di masing-masing sisi utara, timur, dan barat, dengan enam bangku di sisi selatan. Jumlah pohon mengikuti arahan pengguna.
+- Pelebaran dilakukan dari tepi rumput ke dalam tapak. Lebar sampel barat sekitar 3,9 ke 6,3 m di Z=36 dan selatan sekitar 7,4 ke 9,5 m di sumbu tulisan. Angka adalah satuan koordinat model dari poligon tapak dan garis tepi rumput. Tulisan PURWOKERTO berpindah ke batas selatan rumput sekitar Z=78,8.
+- Tiang, panggung, bollard, dan pelataran utara bergeser pada sumbu X ke pusat gerbang yang sudah ada di X=-474,6. Pengecekan membandingkan tiang dengan titik tengah dua pilar gerbang. File kode yang berubah untuk enam revisi ini hanya `src/world/landmarks/alun-alun-purwokerto.js`.
+- Bukti render ada di `docs/screenshots/alun-alun-review/enam-revisi/`. Tampak atas memuat utara di atas dan gerbang untuk pembanding sumbu. Sudut serong memakai render sebelumnya karena lampiran baru tidak terlihat. Koreksi setelah render pertama mengembalikan batas selatan ke target tulisan yang disetujui.
+- Perubahan masih di working tree. Tunggu penilaian revisi Alun-alun sebelum memulai giliran Kantor Bupati dan Pendopo Si Panji.
+
+### Beringin dan penyesuaian tepi jalan Alun-alun
+
+- Alun-alun memiliki empat beringin besar, satu per sisi dengan pangkal di cor. Skala kanopi dan batang memakai 0,75 model beringin lama, atau 1,5 kali skala beringin timur sebelum revisi. Diameter bak dibatasi oleh lebar cor. Koordinat pusat keempat pohon mengikuti hasil enam revisi sebelumnya.
+- Setelah klarifikasi pengguna, tepi cor diperluas pada sisi barat, timur, dan utara dalam ruang yang tersedia. Batas selatan mengikuti garis yang sudah ada di sisi Jl. Jenderal Sudirman. Tapak OSM sumber tetap dipakai sebagai acuan. Pembesaran penuh panjang dan lebar 1,5 kali akan masuk ke jalan dan tapak tetangga. Lebar model cor dari titik ekstrem sekitar 113,3 m, panjang sekitar 125,1 m.
+- Jalan Kabupaten di depan Kantor Bupati `w189196437` dan Jalan Pengadilan di timur Alun-alun `w189196365` memakai lebar aspal model 6,5 m, sama dengan Jalan Masjid di barat `w188861358`. Profil diuji bahwa hanya dua ID tersebut yang berubah dari 4,5 m. Pemeriksaan jarak tepi cor terhadap badan aspal memberi minimum 1,98 m di utara dan 3,71 m di timur.
+- Kode berubah di `src/world/landmarks/alun-alun-purwokerto.js` dan `src/core/road-profile.js`. Screenshot tampak atas, serong, dan ruas utara–timur tersimpan di `docs/screenshots/alun-alun-review/beringin-dan-jalan/`. Perubahan lokal belum di-stage, commit, atau push. Giliran bangunan berikutnya tetap menunggu acc pengguna.
+
+## Percobaan rekonstruksi Pendopo Si Panji
+
+- Tahap baca-saja membandingkan JakSim commit `dc8f46d` dan contoh Anjungan Sarinah. Setelah acc, panduan `docs/reconstruction-playbook.md`, template `docs/research/_TEMPLATE.md`, dan `docs/research/dossier-pendopo-si-panji.md` dibuat untuk Purwokerto.
+- Percobaan hanya Pendopo dan kuncungan. Modul `src/world/landmarks/pendopo-si-panji.js` menggantikan blok Pendopo lama lewat satu panggilan pada pemilik kompleks yang ada. Atap disusun sebagai satu bidang bertingkat kemiringan, serambi memiliki 36 tiang, dan kuncungan berada di sisi timur sesuai survei historis. Pendopo menempati bagian selatan fitur OSM gabungan `w190870205`; dimensi fisik dan sisi yang belum tampak dicatat di dossier.
+- Render awal dibandingkan dengan video 03:21–03:55. Satu koreksi menambah tepi atap gelap. Render akhir empat sisi, atas, dan konteks ada di `docs/screenshots/pendopo-si-panji-review/`. Massa di depan Pendopo menghalangi sebagian sudut selatan dalam model. Pemeriksaan lokal mengonfirmasi satu model, 36 tiang, dan geometri dalam poligon sumber. Hasil terbatas pada sudut yang tersedia.
+- Belum stage, commit, atau push. Tunggu penilaian percobaan ini sebelum menerapkan metode ke landmark lain. Kebutuhan foto tersisa tercatat di dossier Pendopo.
+
 ## Statistik wilayah v0.1 (5 wilayah aktif + 1 arsip nonaktif)
 
 | Status | Wilayah | Luas (km²) | Bangunan OSM | Overture Enriched | Overture Added | Total Bangunan | Segmen Jalan OSM | Rel Aktif | Fitur Air | Jembatan OSM | Penyeberangan `UNKNOWN` | Disaring (Bgn / Jln / Rel / Ovt) |
@@ -154,9 +237,141 @@ Pemeriksaan lokal npm run check lulus 56 tes, dua audit dan build. Chrome memuat
 
 \*Fitur air dapat melintasi batas kecamatan. Riset sungai, jembatan, dan rel ada di `docs/research/sungai-dan-jembatan.md` serta `docs/research/stasiun-purwokerto.md`. Penyeberangan air tanpa tag jembatan di OSM (`5` di 5 wilayah aktif, `9` di arsip Baturraden) **tidak dikarang jembatannya** dan tetap dicatat sebagai `UNKNOWN`.
 
-## Sedang dikerjakan
+## Penugasan aktif — Stasiun Purwokerto, 30 Desember 2026
 
-Prioritas 1 selesai untuk putaran awal. Tunggu peninjauan sebelum melanjutkan per kawasan.
+PurwokertoSim adalah miniatur Purwokerto bergaya diorama JakSim. Repo referensi [JakSim](https://github.com/alexandephilia/JakSim).
+
+- Satu gedung per tugas, dengan satu file landmark terpisah. Batasi sesi ini ke eksterior Stasiun Purwokerto, persil dan aksesnya, sisi rel dan peron, serta Jembatan Kober menuju stasiun.
+- Pakai foto dan frame hanya sebagai pembanding. Detail yang belum terbukti tetap `UNKNOWN`. Pertahankan perubahan pending dari sesi lain, termasuk posisi Makam Ragasemangsang. Jangan tambahkan signage Gacoan atau Dikichi. Commit dan push hanya setelah izin eksplisit pengguna.
+- Bahan utama ada di `D:\PurwokertoMiniatur\bahan`. Video `Screen Recording 2026-12-29 212058.mp4` berisi Underpass 00:00–00:53, Stasiun 00:54–02:41, Alun-alun/Masjid Agung/Kantor Bupati–Pendopo–Setda/Videotron/Rita 02:42–04:35, Makam 04:40–05:01, RSUD Margono/Jl. Dr. Angka 05:02–06:44, dan UIN Saizu 06:45–07:38.37. Pembagian di luar segmen Stasiun berasal dari inventaris Ronde 1 di atas. Foto stasiun pelengkap tersedia di `bahan/stasiun-tugu/`.
+- Bukti sesi ini meliputi 12 frame FFmpeg yang diperiksa satu per satu di `bahan/frame-pilihan/stasiun/` dan daftar klaim per sisi di `docs/research/dossier-stasiun-purwokerto.md`. Bagian barat, dinding ujung utara dan selatan yang tertutup, denah atap penuh, tinggi terukur, dan pembacaan pasti angka kecil jembatan berstatus `UNKNOWN`. Rel dan posisi kanopi peron di barat mendapat dukungan citra satelit.
+- `src/world/landmarks/stasiun-purwokerto.js` menampung model stasiun pada tapak yang sudah dipetakan. `src/world/landmarks/purwokerto-barat-landmarks.js` memasangnya lewat satu panggilan. Penyaringan tapak generik stasiun memakai daftar ID yang sudah ada. Dua cabang akses di selatan mengikuti jaringan OSM. Fasad yang terlihat, atap, parkir, pagar, portal, dan lokomotif pajangan ditinjau terhadap frame.
+- Pengguna menyetujui bentang Kober `w188869091`, yaitu dek Jl. Kober di atas Jl. Pemuda, dan penyesuaian tinggi khusus bentang serta kedua pendekatnya untuk kendaraan. Posisi dan profil baru digunakan oleh geometri jalan dan lalu lintas di `src/core/road-profile.js`, `src/world/district-builder.js`, dan `src/world/pilot-streetscape.js`. Tinggi dek adalah kebutuhan ruang bebas simulasi. Tulisan `+280 M` mengikuti instruksi pengguna, dengan transkripsi angka kecil tetap `UNKNOWN` di dossier.
+- Render pertama dibandingkan dengan referensi. Satu putaran koreksi menambah dinding penahan pada pendekat Kober, meneruskan bukaan di fasad timur, dan mengisi petak parkir. Bukti Mode Cerah tersimpan di `docs/screenshots/stasiun-review/`. Penilaian visual menunggu pengguna.
+- Verifikasi sesi ini menghasilkan 99/99 tes, audit performa dan geometri lulus, build Vite lulus ke direktori verifikasi, dan Chrome WebGL2 menampilkan 92.062 bangunan pada lima distrik aktif tanpa page error atau console error saat mengambil screenshot. Perubahan lokal belum di-stage, commit, atau push.
+
+### Tahap 2 — Pertigaan pintu keluar Stasiun
+
+- Pengguna menyetujui pusat blok oranye-putih `(-1346,0; -401,5)` pada simpul OSM `1995036829`. Pergeseran dari posisi model lama `(-1345,2; -406,0)` sepanjang 4,57 m. Posisi terukur blok di lapangan tetap `UNKNOWN`. Acuan bentuk bidang terbuka dan posisi relatif pulau diambil dari frame video 00:59.050, 01:00.233, 01:02.400, dan 01:49.100.
+- `src/world/landmarks/stasiun-purwokerto.js` menyimpan pusat bundaran. `src/world/district-builder.js` menyatukan segmen akhir tiga ruas umum dan satu akses keluar, memotong duplikasi aspal lapisan kota dan distrik, memotong trotoar di batas aspal, serta menghentikan marka pendekat sebelum bidang terbuka. `src/world/terrain-engine.js` memotong sapuan bahu jalan lama hanya pada panjang ruas yang diganti.
+- Satu putaran koreksi setelah render pertama menghapus garis putih dari tekstur aspal di dalam simpang dan memotong sapuan bahu jalan lama. Render akhir masih memperlihatkan bidang gelap kecil di luar trotoar Jl. Pemuda. Pemeriksaan mesh jalan dan landmark pada titik itu tidak menemukan permukaan yang menonjol. Sumber bidang gelap tetap `UNKNOWN`.
+- Bukti akhir tersimpan di `docs/screenshots/stasiun-review/pertigaan/`. Dua sudut pertigaan diperiksa terhadap frame, lalu diambil juga tampak atas kawasan Stasiun dan Jembatan Kober. Pemeriksaan geometri lokal mengonfirmasi pusat bundaran, satu lapisan aspal di titik uji, dan tidak menemukan tumpang tindih trotoar dengan aspal pada sampel. Tes 103/103, audit performa, audit geometri, dan build Vite lulus. Render Chrome WebGL2 mencatat 0 error halaman dan konsol.
+- Lintasan kendaraan simulasi belum diuji khusus saat mengitari bundaran. Perubahan Tahap 2 belum di-stage, commit, atau push. Berikutnya tunggu penilaian visual pengguna atas screenshot pertigaan.
+
+### Koreksi posisi bundaran dan belokan pertigaan
+
+- Pusat blok oranye-putih dipindah sekitar 7,5 m ke timur laut dalam koordinat model, dari `(-1346, -401.5)` ke `(-1342.25, -408)`, pada ruang aspal di pertemuan Jl. Stasiun, Jl. Pemuda, dan Jl. Kober. Titik baru mengikuti koreksi pada screenshot pengguna. Frame 00:59.050, 01:00.233, 01:02.400, dan 01:49.100 memperlihatkan posisi relatif blok, cabang dan bentuk tepi jalan. Koordinat blok di lapangan tetap `UNKNOWN`.
+- `src/world/landmarks/stasiun-purwokerto.js` menyimpan pusat pulau dan radius model. `src/world/district-builder.js` membulatkan sudut aspal dan tepi trotoar, menambahkan ruang putar, serta mengikuti lengkung pendekat untuk marka. `src/world/pilot-streetscape.js` membuat jalur searah jarum jam dengan transisi melengkung pada kendaraan simulasi di pertigaan.
+- Pemeriksaan lokal mencakup 12 jalur mobil dan 8 jalur bus pada dua offset lajur. Sampel sapuan kendaraan tetap di aspal dan di luar blok. Pada pengujian animasi 160 detik, enam mobil, satu bus, dan dua angkot tercatat melewati lingkar putar. Uji tersebut mengukur ruang kendaraan terhadap geometri jalan. Interaksi kendaraan yang datang bersamaan belum diuji.
+- Render [tampak atas](docs/screenshots/stasiun-review/pertigaan-bundaran/bundaran-stasiun-atas.png) dan [tampak serong](docs/screenshots/stasiun-review/pertigaan-bundaran/bundaran-stasiun-serong.png) telah dilihat dan dibandingkan dengan screenshot pengguna serta frame pilihan. Bidang gelap kecil di luar trotoar Jl. Pemuda masih tampak, sumbernya `UNKNOWN`. Tes repo 104/104, audit performa dan geometri, serta build Vite lulus. Chrome WebGL2 mencatat 0 error halaman dan konsol.
+- Koreksi ini masih di working tree. Berikutnya tunggu penilaian pengguna atas kedua screenshot. HEAD saat verifikasi `029fd95a540db1499e60cab4ff6c7452fd8bb0e2`.
+
+### Kondisi working tree
+
+Daftar di bawah mencakup perubahan lama dan hasil sesi Stasiun. `bahan/` diabaikan Git dan frame dibuktikan di disk.
+
+Branch main pada HEAD 029fd95a540db1499e60cab4ff6c7452fd8bb0e2.
+
+    ## main
+     M HANDOFF.md
+     M docs/08-handoff.md
+     M docs/research/alun-alun-purwokerto.md
+     M docs/research/doktor-angka.md
+     M docs/research/jembatan-sorjem.md
+     M docs/research/menara-teratai.md
+     M docs/research/rita-supermall.md
+     M docs/research/stasiun-purwokerto.md
+     M docs/research/uin-saizu.md
+     M docs/research/ump-dukuhwaluh.md
+     M docs/research/unsoed.md
+     M scripts/verify-browser.mjs
+     M src/core/clip-network.js
+     M src/core/road-profile.js
+     M src/engine/renderer.js
+     M src/main.js
+     M src/ui/hud.js
+     M src/world/building-kit.js
+     M src/world/district-builder.js
+     M src/world/landmarks/alun-alun-landmarks.js
+     M src/world/landmarks/civic-corridor-landmarks.js
+     M src/world/landmarks/outer-landmarks.js
+     M src/world/landmarks/purwokerto-barat-landmarks.js
+     M src/world/pilot-streetscape.js
+     M src/world/terrain-engine.js
+     M tests/clip-network.test.mjs
+     M tests/doktor-angka.test.mjs
+     M tests/facade-lod.test.mjs
+     M tests/purwokerto-barat.test.mjs
+     M tests/purwokerto-dukuhwaluh.test.mjs
+     M tests/purwokerto-utara.test.mjs
+     M tests/terrain-city.test.mjs
+    ?? docs/research/dossier-alun-alun-purwokerto.md
+    ?? docs/research/dossier-kantor-bupati-pendopo-si-panji.md
+    ?? docs/research/dossier-makam-ragasemangsang.md
+    ?? docs/research/dossier-stasiun-purwokerto.md
+    ?? docs/research/jembatan-ir-soekarno.md
+    ?? docs/research/tugu-estafet-andhang-pangrenan.md
+    ?? docs/screenshots/stasiun-review/stasiun-depan.png
+    ?? docs/screenshots/stasiun-review/stasiun-gerbang-timur.png
+    ?? docs/screenshots/stasiun-review/stasiun-jembatan-kober.png
+    ?? docs/screenshots/stasiun-review/stasiun-parkiran-pagar.png
+    ?? docs/screenshots/stasiun-review/stasiun-pintu-keluar.png
+    ?? docs/screenshots/stasiun-review/stasiun-rel-peron.png
+    ?? src/core/district-worker-client.js
+    ?? src/core/geometry-cold-store.js
+    ?? src/core/geometry-opt.js
+    ?? src/core/traffic-signals.js
+    ?? src/workers/district-prep.worker.js
+    ?? src/world/landmark-batcher.js
+    ?? src/world/landmarks/stasiun-purwokerto.js
+    ?? tests/alun-teratai-soekarno.test.mjs
+    ?? tests/jaksim-perf-foundation.test.mjs
+    ?? tests/pedestrians-roads-signals.test.mjs
+    ?? tests/renderer-perf.test.mjs
+    ?? tests/traffic-signals.test.mjs
+    ?? tests/tugu-estafet.test.mjs
+    ?? tests/vegetation-lod.test.mjs
+
+## Penugasan aktif — Underpass Jenderal Soedirman & Bundaran Tugu Gada Rujak Polo, 30 Desember 2026
+
+- **Lingkup ketat:** hanya Underpass Jenderal Soedirman (`w749670387`/`w749670388`, pendekat `w749670389`/`w749670390`/`w749670393`/`w749670395`), Bundaran Tugu Gada Rujak Polo (`w779485041`, pusat `[-1214.5, -22.3]`), jalan & pulau pemisah penghubung, pembatas tengah jalan kontinu, serta marka & rambu 3D yang terbukti dari frame. Bagian Stasiun, Alun-alun, Rita, Kantor Bupati, Makam Ragasemangsang, RSUD, UIN, UMP, Unsoed, GOR, `data/raw/*`, dan `src/world/landmarks/purwokerto-barat-landmarks.js` **tidak disentuh**. Belum commit dan belum push.
+- **Frame terpilih (`13` file `1916×962`, referensi mata saja bukan tekstur tempel):** `D:\PurwokertoMiniatur\bahan\frame-pilihan\underpass\` diekstrak dengan `ffmpeg` dari `D:\PurwokertoMiniatur\bahan\Screen Recording 2026-12-29 212058.mp4` (`00:00`–`00:53`, Google Street View Apr 2026): `underpass-pendekat-timur-01.jpg`, `underpass-portal-tinggi-timur-01.jpg`, `underpass-dinding-timur-01.jpg`, `underpass-mulut-timur-01.jpg`, `underpass-plakat-portal-timur-01.jpg`, `underpass-terowongan-dalam-01.jpg`, `underpass-tikungan-barat-01.jpg`, `underpass-rambu-barat-01.jpg`, `underpass-mulut-barat-01.jpg`, `underpass-relief-soedirman-01.jpg`, `underpass-trotoar-rambu-01.jpg`, `pembatas-tengah-01.jpg`, `pembatas-tengah-02.jpg`. Acuan bundaran (tidak masuk segmen video `00:00`–`00:53`): `bahan/stasiun-tugu/01-tugu-gada-rujak-polo-jl-raya-tegal.jpg`, `02-satelit-tugu-gada-rujak-polo-bundaran.jpg`, dan 2 lampiran pengguna.
+- **Dossier satu-baris:** `docs/research/dossier-underpass-purwokerto.md` (status `VERIFIED` / `OBSERVED` / `INFERRED` / `UNKNOWN`, tanpa mengarang angka rambu yang tidak terbaca maupun dimensi tanpa skala ukur).
+- **File baru & mount 1 baris:** `src/world/landmarks/underpass-bundaran-landmarks.js` (pure Three.js + Canvas2D prosedural, nol `Math.random`, nol shader patch, nol stiker foto), dipasang lewat satu baris `mountUnderpassBundaranLandmark(pwtBaratLandmarkRig, payload, sampler, textures);` di `src/main.js` (menghapus & me-dispose grup lama `landmark-tugu-gada-rujak-polo` dan `landmark-underpass-jenderal-soedirman` agar nol geometri ganda).
+- **Yang dibangun & dibenarkan:**
+  - **Bundaran Tugu Gada Rujak Polo:** pulau tengah konsentris 64-seg (`R = 12,50 m`), kanstin hitam-putih, kolam air mancur batu abu-abu berbidang vertikal, 8 pot trapesium, drum hitam berlis merah, 8 Kudi, Gada emas; dua pulau pemisah segitiga mengikuti elevasi DEM per titik (`bundaran-south-splitter-island`, `bundaran-ne-splitter-island`) dengan tutup beton solid dan kanstin vertikal hitam-putih (cakram datar `bundaran-concrete-apron` yang mengambang di DEM miring telah dihapus pada putaran perbaikan).
+  - **Underpass Jenderal Soedirman:** kedua mulut terowongan persegi panjang di bawah rel aktif (`w1218571677`/`w1218571678`), balok portal beton abu-abu gelap bertuliskan timbul `UNDERPASS JENDERAL SOEDIRMAN PURWOKERTO` (wajah pucat bertepi merah-oranye), 3 plakat putih di portal timur & 4 plakat putih di portal barat, pilar tengah (`SBSN`, logo `T`, kotak panel listrik, kanstin dasar), kisi drainase besi melintang di mulut, pagar picket baja vertikal di atas portal, dinding penahan hijau berlapis lis emas/merah muda-terakota/putih dengan panel selang-seling relief potret emas Jenderal Soedirman & kisi pohon kehidupan (prosedural Canvas2D), dinding sisi dalam pendekat timur beton polos abu-abu, serta trotoar paving gelap + tutup bak kontrol.
+  - **Pembatas tengah jalan kontinu:** dihaluskan dengan `CatmullRomCurve3` (`3,0 m`), menyambung tanpa putus dari puncak selatan pulau pemisah bundaran (`[-1212.0, 34.8]`) ke pilar tengah portal timur (`[-1307.2, 187.6]`) dan berlanjut dari portal barat (`[-1328.1, 185.1]`) ke utara (`[-1366.9, -17.1]`); kanstin hitam-putih, selang-seling pot beton berlengkung atas salem/hijau bermotif bunga dan blok pot hitam berlis batik emas dengan semak hijau & bunga putih, serta tiang PJU ganda melengkung di tengah median.
+  - **Marka & rambu 3D terbukti dari frame:** garis tepi putih padat sepanjang kedua sisi median dan tepi luar lajur; rambu bulat `S` (`Dilarang Berhenti`) di pendekat timur & sisi utara pendekat barat; rambu belah ketupat kuning peringatan tanjakan curam di tikungan barat; deret rambu chevron kuning-hitam (`>`) di tikungan barat dan puncak tikungan timur; portal pembatas tinggi baja tipis hitam/cokelat tua belang kuning-hitam di lajur masuk timur dengan cakram bundar putih bertepi merah dua sisi (angka dibiarkan kosong karena tidak terbaca di video).
+- **Verifikasi otomatis & browser (Mode Cerah):**
+  - `tests/underpass-bundaran.test.mjs` (4 tes baru: penggantian tanpa duplikasi, kontinuitas median & jarak bebas kendaraan, jarak bebas pulau pemisah terhadap bundaran `R = 21,5 m`, audit bangunan & invarian).
+  - `npm run check` exit `0`: **`103/103`** tes PASS, `audit:perf` OK (`30` src files, `13` scripts, `16` raw SHA-256 utuh), `audit:geo` OK (`6/6` distrik, `115.255` total / `92.062` aktif), `vite build` exit `0` (`4,11 dtk`).
+  - Chrome WebGL2 (`scripts/verify-browser.mjs`): `0` page error, `0` console error, `5/5` distrik aktif, `92.062` bangunan, `34.063` pohon, `224` kendaraan, `659` pejalan kaki; **`11` screenshot akhir** diinspeksi di `docs/screenshots/underpass-review/up-rev2-{bundaran-atas,bundaran-plan,lengan-baratlaut,lengan-selatan,lengan-timur,mulut-barat,mulut-timur,pembatas-tikungan,pembatas-utara,tugu-banjaran,underpass}.png` (screenshot putaran 1 `up-rev-*.png` sudah dibersihkan).
+- **Catatan `UNKNOWN` jujur (sesuai `docs/research/dossier-underpass-purwokerto.md`):** lebar & tinggi bersih terukur terowongan; tinggi terukur kanstin/pot pembatas tengah; diameter terukur survei bundaran; angka pada cakram rambu portal batas tinggi timur; portal batas tinggi sisi barat; rambu pagar dinding pendekat luar; tampak Bundaran Tugu di video `00:00`–`00:53`; panah arah aspal & zebra cross di sepanjang pendekat underpass; muka depan rambu yang menghadap menjauh dari kamera; serta rambu bundaran/penunjuk arah di kaki bundaran.
+- **Status perubahan kerja kita di `git status`:** file baru `docs/research/dossier-underpass-purwokerto.md`, `src/world/landmarks/underpass-bundaran-landmarks.js`, `tests/underpass-bundaran.test.mjs`, `docs/screenshots/underpass-review/up-rev2-*.png`; modifikasi 1 import + 1 baris mount di `src/main.js`; pembaruan sinkron `HANDOFF.md` dan `docs/08-handoff.md`. Perubahan pending lain (termasuk sesi Stasiun) tetap utuh dan tidak disentuh.
+
+### Tahap 2 — Perbaikan Marka, Rambu & Kehalusan Belokan (30 Desember 2026)
+
+- **File diubah/ditambah (5 file kode/tes/handoff):**
+  - Baru: `src/core/underpass-bundaran-roads.js` (`smoothRoadPolyline`, `trimPolylineOutsideCircle`, `computeMiteredRibbonFrames`, `pushSmoothMiteredRibbon`, `pushSmoothCircularRingRibbon`, `clipStrayUnderpassCrossing` untuk `w774908333` — nol `Math.random`, nol shader patch, data mentah OSM/Overture tidak disentuh).
+  - Ubah terbatas ID (`isPwtBarat`): `src/world/district-builder.js` (mengarahkan hanya `w779485041`, `w774907066`, `w771943999`, `w749670392`, `w774905366`, `w749670387..w749670395`, `UNDERPASS_CENTERLINE_FLAT`, dan klip render `w774908333`; `pushTexturedRibbon`, `pushDashedCenterline`, `stationExitApproach`, Jembatan Kali Banjaran, dan semua kawasan lain tidak diubah).
+  - Ubah: `src/world/landmarks/underpass-bundaran-landmarks.js` (patung Tugu, kolam, dinding penahan, portal, dan boks underpass tidak diubah; menghapus `bundaran-ne-splitter-island`, menghapus duplikasi garis tepi putih, memindah rambu chevron timur & `sign-no-stop-east` ke sisi selatan/luar `side = -1`, memindah `sign-steep-grade-west` & chevron barat ke sisi luar barat `side = -1`, memindah `sign-no-stop-west` ke sisi utara `side = +1`, menambah `sign-bundaran-prohibition` polos di bahu luar SW bundaran `r = 23,4 m`).
+  - Ubah: `tests/underpass-bundaran.test.mjs` (mengunci shared-vertex mitered ribbon tanpa celah V, UV interior `0.16..0.84`, pemangkasan marka di luar lingkar, klip render `w774908333` di `z >= 250`, dan posisi/sisi rambu terbukti).
+- **Perbaikan yang diterapkan (berdasarkan 5 temuan screenshot):**
+  1. Marka lingkar bundaran memakai UV interior aspal tanpa garis bahu bawaan `roadMajor`; seluruh marka kaki bundaran dipangkas sebelum persimpangan V (`R = 37,0 m`) agar tidak bersilangan di dalam maupun di mulut lingkar.
+  2. Segitiga beton terang `bundaran-ne-splitter-island` di mulut timur dihapus; ujung aspal & trotoar kaki bundaran dihaluskan dan berhenti rapi di tepi lingkar.
+  3. Keenam way underpass & sub-floor diubah menjadi kurva menerus `CatmullRomCurve3` (`2,8 m`) dengan pita berbagi verteks ber-miter (lebar konstan, nol celah V, nol lancip putih).
+  4. Serpihan jalan di bawah lengkungan timur teridentifikasi sebagai way OSM `w774908333` (`node 7010378695` menempel di `w749670389`, lalu memotong galian & Kali Banjaran tanpa tag jembatan); bagian `z < 250` diklip pada render saja.
+  5. Rambu terbukti dari frame dipasang di sisi luar yang benar dengan ukuran terbaca: `sign-bundaran-prohibition` (isi polos, `UNKNOWN`), `sign-no-stop-east`, `sign-no-stop-west`, `sign-steep-grade-west`, `sign-chevron-east`, `sign-chevron-west`, plus cakram portal tinggi timur polos (`UNKNOWN`).
+- **Verifikasi:**
+  - `npm run check` exit `0`: **`104/104`** tes PASS, `audit:perf` OK (`31` src, `13` scripts, `16` raw SHA-256 utuh), `audit:geo` OK (`6/6` distrik, `115.255` total / `92.062` aktif), `vite build` exit `0` (`4,65 dtk`).
+  - Chrome WebGL2 (`scripts/verify-browser.mjs`): `0` page error, `0` console error, `5/5` distrik aktif, `92.062` bangunan, `34.063` pohon, `224` kendaraan, `659` pejalan kaki; **`13` screenshot akhir** di `docs/screenshots/underpass-review/up-t2-{bundaran-atas,bundaran-plan,lengan-baratlaut,lengan-selatan,lengan-timur,mulut-barat,mulut-timur,pembatas-plan,pembatas-tikungan,pembatas-utara,tugu-banjaran,underpass,underpass-plan}.png` (screenshot lama `up-rev2-*.png` sudah dibersihkan).
+- **Catatan di luar lingkup:** pada `up-t2-lengan-timur.png` tampak bidang segitiga abu-abu terang di atas dek Jembatan Kali Banjaran (`w189171478`) — tidak diubah karena jembatan dilarang disentuh pada tugas ini.
+- **Belum commit, belum push; penilaian visual menunggu Paduka Raja.**
+
+## Status sebelum penugasan Stasiun
+
+**Ronde 1 dossier video selesai — berhenti, belum mengubah kode gedung, belum commit, belum push, menunggu acc Paduka Raja** sebelum masuk ke ronde/rekonstruksi berikutnya. Sebelumnya, Gelombang 2 (15 target kompleks lengkap, konsistensi jalan + rambu 3D, lampu merah APILL kantilever, Bundaran Tugu Gada konsentris, Jembatan Ir. Soekarno, Jembatan Kober, Tugu Estafet & Andhang Pangrenan, serta pejalan kaki 100% di trotoar) telah selesai diverifikasi penuh oleh `@verifier-2` (**99/99** tes, `audit:perf` OK, `audit:geo` OK, `vite build` 5,98 dtk, Chrome WebGL2 `0` error & 31 screenshot) dan seluruh perubahan masih uncommitted di working tree.
 
 ## Belum dikerjakan
 
@@ -169,10 +384,12 @@ Prioritas 1 selesai untuk putaran awal. Tunggu peninjauan sebelum melanjutkan pe
 ### UNKNOWN per bagian
 
 - **Bagian 1 / Timur** — signage Sasana Krida Raga, identitas tiga hall GOR, detail tenant Living Plaza dan Pasar Wage, warna atau sisi tertutup, lokasi halte dan gang yang tidak tercakup atlas. Rincian di `docs/research/gor-satria.md` dan `docs/research/purwokerto-timur.md`.
+- **Underpass & Bundaran Tugu (30 Desember 2026)** — lebar & tinggi bersih terukur terowongan, tinggi terukur kanstin/pot median, diameter terukur survei bundaran, angka pada rambu portal tinggi timur, portal tinggi sisi barat, pagar dinding pendekat, panah arah/zebra cross di dalam pendekat, muka rambu yang membelakangi kamera, dan rambu di kaki-kaki bundaran. Rincian lengkap di `docs/research/dossier-underpass-purwokerto.md`.
 - **Bagian 2 / Barat** — penyeberangan Gang Rambutan tanpa tag jembatan, detail bentang/pilar Kali Banjaran, portal underpass, sisi stasiun dan fasad/tenant yang belum didukung foto. Rincian di `docs/research/purwokerto-barat.md`.
 - **Bagian 3 / Utara** — tapak pasti UMCC, pahatan crest kecil, detail belakang dan atap tertutup, serta empat penyeberangan tanpa tag jembatan. Rincian di `docs/research/unsoed.md`.
 - **Bagian 4 / Selatan** — identitas penghuni Makam Ragasemangsang, batas kolam retensi Menara Teratai, tampak portal underpass setelah pembersihan, isi mural/videotron, ukuran rinci serta sisi tertutup kawasan Alun-alun. Rincian di `docs/research/alun-alun-purwokerto.md`.
 - **Bagian 5 / Dukuhwaluh** — padanan tapak Gedung Q, Gedung Pendaftaran Mahasiswa Baru, dan gedung foto `#13`, nama gedung `#13`, pergeseran sekitar 30–40 m pada citra masjid, warna/material Auditorium yang tak terlihat, dudukan persis huruf atap, serta ruas/gang dan tapak Auditorium/lapangan yang hilang dari ekstrak lokal. Rincian di `docs/research/ump-dukuhwaluh.md`.
+- **Gelombang 2 (`UNKNOWN` jujur dari `docs/research/*.md`):** batas eksak poligon kolam retensi 5–8 ha **Menara Teratai**, penamaan resmi DPU Kober I/II serta status `w294442461`/`w778730746` pada **Jembatan Kober**, warna/tampak belakang & fasad tertutup **UNSOED** (termasuk cat 2026 Gerbang Timur), **UIN Saizu Kampus 1** (pemetaan tiap gedung & detail fasad), **UMP Kampus I** (gedung foto `#13` & celah timur), dimensi survei/ornamen **Jembatan Ir. Soekarno** & **Tugu Estafet**, serta lokasi pasti marka/fase asli tiap simpang APILL.
 
 ## Keputusan yang sudah diambil
 
@@ -208,9 +425,15 @@ Prioritas 1 selesai untuk putaran awal. Tunggu peninjauan sebelum melanjutkan pe
 
 ## Langkah berikutnya yang persis
 
-1. Setelah persetujuan, mulai Prioritas 2 di GOR Satria. Verifikasi tapak, jarak antargedung, akses dan arah hadap dengan peta serta foto sebelum memoles fasad. Lanjut per kawasan sesuai urutan proyek.
-2. Landmark pilihan lainnya meliputi UNSOED Grendeng, UIN Saizu Purwanegara, Alun-alun, Rita Mall, gedung Bupati, Masjid Agung, Masjid 17, RSUD Margono (pastikan lokasi yang dimaksud), dan UMP Kampus I. Prioritas 3 meliputi jalan, marka, lampu lalu lintas dan penerangan malam.
-3. **Step 0 dan Parts 1–7 selesai dan terverifikasi lokal (BELUM di-push).** Tunggu arahan Paduka Raja untuk: (a) meninjau & menyetujui `git push origin main` bila diinginkan, (b) foto langsung penutup item `UNKNOWN` (bawah Jembatan Sorjem / `w190006884` vs `w188869091`, UIN Saizu Kampus 1, koridor Gatot Subroto / PN Purwokerto / bundaran Berkoh, status cat 2026 Gerbang Timur Unsoed, dan konflik jalur sepeda Jl. RA. Wiriatmaja), serta (c) pemasangan opsional CLI `ocr` bila ingin menjalankan `ocr delegate preview`/`rule` secara lokal. UMP masuk daftar Prioritas 2 pengguna.
+1. Tunggu acc pengguna atas screenshot **Underpass & Bundaran Tahap 2** di `docs/screenshots/underpass-review/up-t2-*.png` (dan screenshot **Stasiun & Kober** di `docs/screenshots/stasiun-review/`).
+2. Jika pengguna memberi catatan, tangani satu per satu sesuai lingkup yang diminta, lalu verifikasi dan perbarui kedua file handoff.
+3. Tunggu instruksi eksplisit sebelum commit, push, atau mulai kawasan lain.
+
+### Arsip langkah sebelum penugasan Stasiun
+
+1. **Tinjauan & persetujuan Paduka Raja atas Ronde 1 dossier video (dan Gelombang 2 uncommitted):** Paduka Raja meninjau 3 dossier baru (`docs/research/dossier-alun-alun-purwokerto.md`, `docs/research/dossier-kantor-bupati-pendopo-si-panji.md`, `docs/research/dossier-makam-ragasemangsang.md`), 23 frame di `bahan/frame-pilihan/{alun-alun,kantor-bupati,makam-ragasemangsang}/`, serta perubahan Gelombang 2 yang masih uncommitted (`99/99` tes & 31 screenshot Chrome WebGL2 lulus). **Berhenti di sini — belum mengubah kode gedung, belum commit, belum push, menunggu acc Paduka Raja** sebelum masuk ke ronde dossier/rekonstruksi berikutnya.
+2. **Penutup data `UNKNOWN` opsional:** foto tambahan independen untuk sisi yang belum terlihat/tak terverifikasi pada Ronde 1 (tampak atas/belakang Alun-alun, utara/samping Kantor Bupati & Pendopo Si Panji, atas tegak lurus & detail terhalang Makam Ragasemangsang), batas kolam retensi Menara Teratai, DPU Jembatan Kober I/II (`w294442461`/`w778730746`), fasad belakang/tertutup UNSOED/UIN/UMP, Jembatan Sorjem, dan konflik jalur sepeda Jl. RA. Wiriatmaja.
+3. **Prioritas berikutnya (hanya atas perintah Paduka Raja):** ronde dossier video berikutnya (`Underpass`, `Stasiun`, `Rita`, `RSUD Margono`, `UIN`), rekonstruksi kode gedung berbasis dossier, pengaktifan kembali **Baturraden** (46,10 km²) & **Gunung Slamet**, kecamatan baru (`Sokaraja`, `Karanglewas`, `Sumbang`, dll.), atau pemasangan opsional CLI `ocr`.
 
 ## Aturan memperbarui file ini
 
@@ -219,3 +442,27 @@ Prioritas 1 selesai untuk putaran awal. Tunggu peninjauan sebelum melanjutkan pe
 3. Keputusan baru dari Paduka Raja masuk ke Keputusan yang sudah diambil, jangan hanya disimpan di ingatan agent.
 4. Jangan menghapus riwayat tahap selesai, tambahkan saja.
 5. Pastikan ketiga file handoff (`HANDOFF.md`, `docs/08-handoff.md`, dan `C:\Users\marsa_kumara\Documents\Obsidian Vault\PwtMiniatur\08-handoff.md`) selalu identik dan sinkron.
+
+## Tinjauan koridor Menara Pandang Teratai
+- Revisi menggantikan catatan parkir selatan dan kolam kecil tenggara. Model di src/world/landmarks/sekitar-teratai.js. Sembilan render di docs/screenshots/teratai-koridor. Menunggu penilaian pengguna.
+- OBSERVED | lampiran 1–6, 8 | Parkir timur laut, Hall beratap lengkung dan DPRD bersayap lengkung di timur. Acuan Hall ov_c052a120d5.
+- OBSERVED | lampiran 7, 9, 12, 13 | Madhang Maning Park di sisi timur jalan, kolam L dan gerbang di barat.
+- INFERRED | lampiran 10–11 | Detail rusuk diterapkan pada model w997599878 yang sudah ada. Identitas lokasi lengkung pada foto belum terverifikasi.
+- UNKNOWN | Dimensi riil, kontur kolam presisi, detail belakang dan akses internal. Ukuran model berupa pendekatan visual. Belum commit atau push.
+
+### Polesan Teratai
+Tekstur prosedural proyek untuk panel menara, Hall, DPRD, Madhang Maning, plaza, parkiran dan kolam. Rangka lengkung w997599878 termasuk LED dan pengikat dinaikkan 14% secara visual, bukan hasil survei. Lebar, dek dan jalan tetap. Sepuluh gambar di docs/screenshots/teratai-koridor/tekstur. Tajuk pohon menutupi sebagian sisi lengkung. 104 tes lulus dan build berhasil. Menunggu penilaian pengguna.
+
+## Jembatan Gerilya–Soedirman dan simpang utara
+- Revisi lokal pada w997599880 dan pendekat Jl. Jend. Sudirman × Jl. Bung Karno. Rangka terpisah di src/world/landmarks/jembatan-gerilya-soedirman.js. Aspal sambungan tunggal, belokan melengkung, arsir pulau, dek berpagar, air TESDA melebar dan dek bundar di barat. Pohon disaring setelah penyemaian, di batas tampak satelit.
+- Sumber berupa satelit lampiran, Street View, dan atlas lokal. Sepuluh lengkung yang dapat dibedakan dipakai pada model. Tinggi, lebar, dan panjang fisik keseluruhan belum terukur. Dimensi model merupakan pendekatan visual. Lima screenshot di docs/screenshots/gerilya-soedirman-review. 104 tes lulus, build berhasil, dan render tanpa error browser.
+- Belum commit atau push. Patch rollback hanya untuk ronde ini disimpan di folder artefak sesi gerilya-tahap2.
+- Revisi tinggi lengkung Gerilya–Soedirman. Puncak profil model naik dari 10,4 m menjadi 12 m di atas kaki. Tinggi dipilih secara visual. Lihat tinggi-mulut.png dan tinggi-sisi.png di folder screenshot Gerilya.
+- Revisi profil dari Street View. Kaki lengkung lebih tegak, puncak membulat dengan tinggi model 15,5 m dari kaki, rangka baja ganda dan batang pendek di atasnya. Tinggi belum terukur di lapangan. Render profil-mulut.png dan profil-sisi.png diverifikasi tanpa error browser.
+- Profil terbaru memakai mahkota setengah lingkaran di atas kaki putih yang sedikit masuk. Puncak model 15,5 m dari kaki. Screenshot setengah-mulut.png dan setengah-sisi.png.
+- Posisi marka segitiga bergeser sekitar 1,35 m ke kanan dari sudut mulut utara. Garis tepi dan 14 arsir tetap di atas aspal. Screenshot segitiga-mulut.png dan segitiga-atas.png.
+- Marka segitiga digeser lagi sekitar 1,1 m mendekati sumbu lengkung dari pandangan mulut utara. Garis tepi dan seluruh arsir diverifikasi berada dalam aspal. Screenshot tengah-mulut.png dan tengah-atas.png.
+- Revisi terakhir menggeser marka segitiga sekitar 0,8 m lagi ke kanan menurut sudut mulut utara. Semua arsir tetap di aspal. Screenshot kanan-mulut.png dan kanan-atas.png.
+- Sambungan Sudirman diperhalus di dua sisi, pagar dipasang di kedua tepi persilangan dekat air, dan sembilan ruas Bung Karno menuju Gerilya disamakan ke lebar badan jalan model Sudirman 11,5 m. Trotoar berpaving abu-abu dan cokelat dengan garis kuning serta kanstin selang-seling. Trotoar dihentikan di mulut simpang Gerilya. Lima screenshot akhir-trotoar-*.png. Seluruh 104 tes lulus dan build berhasil.
+- Koreksi marka simpang Jl. Gerilya di district-builder.js. Marka pendekat dihentikan sebelum bertemu cabang atau jalan utama. Tepi utara Gerilya terbuka di mulut simpang dan penghubung median bebas marka memanjang. Bagian jalan lain memakai marka yang sama. Tiga screenshot marka-akhir-*.png. 104 tes lulus, build berhasil, nol error browser.
+- Percabangan Bung Karno sisi Gerilya dibentuk dari satu permukaan dengan pulau dan belokan membulat. Median Gerilya terinspirasi Underpass Sudirman dengan kanstin hitam-putih dan pot tanaman. Bukaan w1252509159 dipertahankan. Lokasi median merupakan pilihan visual dari sumbu dua jalur atlas. Data OSM dan rute kendaraan tetap. Empat screenshot median-akhir-*.png. 104 tes lulus dan build berhasil.

@@ -70,6 +70,16 @@ const PRESET_META = Object.freeze({
     coord: '-7.41402°, 109.27278°',
     scale: '100 m',
   },
+  uin: {
+    label: 'Purwanegara › UIN Saizu',
+    coord: '-7.41039°, 109.23123°',
+    scale: '100 m',
+  },
+  abiyasa: {
+    label: 'Jl. Doktor Angka › Masjid 17 & Paviliun Abiyasa',
+    coord: '-7.41633°, 109.23136°',
+    scale: '100 m',
+  },
   unsoed: {
     label: 'Purwokerto Utara › Unsoed Grendeng',
     coord: '-7.40477°, 109.24554°',
@@ -195,6 +205,8 @@ export function createHud(rootEl, labelLayerEl, options) {
         <button class="pill-btn" data-preset="gor">GOR</button>
         <button class="pill-btn" data-preset="dukuhwaluh">UMP</button>
         <button class="pill-btn" data-preset="unsoed">Unsoed</button>
+        <button class="pill-btn" data-preset="uin">UIN Saizu</button>
+        <button class="pill-btn" data-preset="abiyasa">Masjid 17 & RSUD</button>
         ${baturradenActive ? '<button class="pill-btn" data-preset="baturraden">Baturraden</button>' : ''}
         <button class="pill-btn" data-preset="overview">${activeCount} Wilayah</button>
         <button class="pill-btn" id="btn-drawer" title="Daftar lapisan ${activeCount} wilayah">☰ Layer</button>
@@ -426,6 +438,9 @@ export function createHud(rootEl, labelLayerEl, options) {
     basePriority: 82,
     primaryFor: 'unsoed',
   });
+  addLabel('UIN Saizu', 'Purwanegara', -355, -1516, 18, 'pilot', { primaryFor: 'uin' });
+  addLabel('Masjid 17', '', -353.8, -909.7, 24, 'pilot', { primaryFor: 'abiyasa' });
+  addLabel('RSUD Margono', 'Paviliun Abiyasa', -314.7, -765.4, 19, 'pilot', { primaryFor: 'abiyasa' });
   addLabel('Gerbang Unsoed', '', 1208.3, -2149.9, 14, 'pilot', { basePriority: 81, primaryFor: 'unsoed' });
   addLabel('Graha Widyatama', '', 1280, -2537.1, 25, 'pilot', { basePriority: 78 });
   addLabel('Stadion Gelora Soesilo Soedarman', '', 1857, -1760, 7, 'pilot', { basePriority: 76 });

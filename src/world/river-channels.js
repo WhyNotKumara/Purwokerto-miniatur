@@ -1,3 +1,4 @@
+import { BUNG_KARNO_CORRIDOR, roadSurfaceWidth } from '../core/road-profile.js';
 import * as THREE from 'three';
 import { PALETTE } from '../config.js';
 import { pointInFlatRing } from '../core/math.js';
@@ -178,7 +179,7 @@ export function buildRiverBridges(bridges, sampler) {
   for (const bridge of bridges) {
     const { p, c, w } = bridge;
     const mainRoad = ['trunk', 'primary', 'secondary', 'tertiary'].includes(c);
-    const deckWidth = bridge.deckWidth || (c ? mainRoad ? Math.max(w, c === 'tertiary' ? 6.6 : w) + 3.2
+    const deckWidth = BUNG_KARNO_CORRIDOR.has(bridge.id) ? roadSurfaceWidth(bridge) : bridge.deckWidth || (c ? mainRoad ? Math.max(w, c === 'tertiary' ? 6.6 : w) + 3.2
       : c === 'residential' ? Math.max(w, 4.6) : c === 'service' ? 3.5 : w : 5.4);
     const half = deckWidth * 0.5;
     const thickness = mainRoad || !c ? 0.7 : 0.35;
